@@ -1,0 +1,44 @@
+# E04 — Generation Engine
+
+**Phase** 1 · MVP
+
+**Completion status** Planned
+
+## Objective
+
+Generate grounded answers from retrieved evidence using the OpenAI Responses API.
+
+## Scope
+
+Provider contracts, prompt templates, context construction and budgeting, generation, citation and fallback behavior, telemetry, and provider error handling.
+
+## Dependencies
+
+[E03](epic-03-retrieval-engine.md).
+
+## Tasks
+
+- [ ] **E04-01** Define generation provider contracts.
+- [ ] **E04-02** Integrate OpenAI Responses API.
+- [ ] **E04-03** Implement prompt templates.
+- [ ] **E04-04** Implement context construction.
+- [ ] **E04-05** Implement context token budgeting.
+- [ ] **E04-06** Generate grounded responses.
+- [ ] **E04-07** Handle insufficient retrieved context.
+- [ ] **E04-08** Implement source citations.
+- [ ] **E04-09** Capture input and output token usage.
+- [ ] **E04-10** Calculate estimated execution costs.
+- [ ] **E04-11** Capture generation latency.
+- [ ] **E04-12** Implement error handling and retry policies.
+
+## Acceptance criteria
+
+- The generation provider builds a prompt with retrieved context within the configured token budget and returns a grounded answer with source citations.
+- Insufficient context and external API failures follow defined behavior and retry policies.
+- Generation records input and output token usage, estimated execution cost, and latency.
+
+## Expected deliverable
+
+Users can execute a complete RAG query and inspect the generated response and supporting evidence.
+
+[Back to the roadmap](../roadmap.md)

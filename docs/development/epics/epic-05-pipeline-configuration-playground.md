@@ -1,0 +1,51 @@
+# E05 — Pipeline Configuration and Playground
+
+**Phase** 1 · MVP
+
+**Completion status** Planned
+
+## Objective
+
+Let developers configure, version, execute, and inspect multiple RAG pipelines.
+
+## Scope
+
+Pipeline and index versioning, configurable orchestration, persisted stage details, a form-based builder, and an interactive playground.
+
+## Dependencies
+
+[E02](epic-02-knowledge-base-ingestion.md), [E03](epic-03-retrieval-engine.md), [E04](epic-04-generation-engine.md).
+
+## Tasks
+
+- [ ] **E05-01** Implement pipeline management.
+- [ ] **E05-02** Implement pipeline versioning.
+- [ ] **E05-03** Implement index versioning.
+- [ ] **E05-04** Support embedding model configuration.
+- [ ] **E05-05** Support generation model configuration.
+- [ ] **E05-06** Support chunking configuration.
+- [ ] **E05-07** Support retrieval configuration.
+- [ ] **E05-08** Support prompt configuration.
+- [ ] **E05-09** Implement pipeline orchestration.
+- [ ] **E05-10** Persist pipeline runs.
+- [ ] **E05-11** Record execution details for each pipeline stage.
+- [ ] **E05-12** Create the pipeline configuration interface.
+- [ ] **E05-13** Create the interactive playground.
+- [ ] **E05-14** Display retrieved chunks and similarity scores.
+- [ ] **E05-15** Display the context provided to the LLM.
+- [ ] **E05-16** Display generated responses and citations.
+- [ ] **E05-17** Display token usage, cost, and latency.
+- [ ] **E05-18** Support pipeline duplication in the builder.
+- [ ] **E05-19** Expose retrieval decisions in the playground trace.
+
+## Acceptance criteria
+
+- Users can create, configure, duplicate, and version pipelines through a form with supported chunking, embedding, retrieval, model, and prompt settings.
+- Orchestration uses the applicable index version and persists runs and stage details.
+- The playground displays retrieved chunks and scores, retrieval decisions, context, answers and citations, token usage, estimated cost, latency, and the execution trace.
+
+## Expected deliverable
+
+Users can create, configure, version, and test multiple RAG pipelines.
+
+[Back to the roadmap](../roadmap.md)

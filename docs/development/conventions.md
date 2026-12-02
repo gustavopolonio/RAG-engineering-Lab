@@ -1,0 +1,18 @@
+# Development conventions
+
+## Code quality
+
+- Use strict TypeScript, descriptive names, and focused functions. Justify any use of `any`.
+- Prefer composition over unnecessary inheritance. Introduce abstractions for an existing problem or a clearly defined upcoming requirement.
+- Validate external inputs at application boundaries and validate generated structured outputs. Use centralized API error handling and handle external API failures gracefully.
+- Keep credentials outside source code and redact secrets from logs and error responses. Avoid logging sensitive document content by default.
+- Treat retrieved content as untrusted data and never execute instructions found in documents.
+- Use database migrations for schema changes. Keep them aligned with the [domain model](../architecture/domain-model.md) and approved design decisions.
+
+## Verification
+
+Use Vitest for relevant unit and integration coverage and add end-to-end tests where appropriate. Cover core logic, including deterministic retrieval behavior, with automated tests. Run applicable test, lint, and type checks and verify the epic's acceptance criteria before changing task status. Report commands actually executed, their results, and remaining issues.
+
+## Project records
+
+Use [agent instructions](../../AGENTS.md) for the development workflow. Keep the appropriate product, design, setup, evaluation, and epic records synchronized with implementation. Use relative links between docs. Put decisions in [ADRs](../architecture/decisions/README.md), measured runs in [experiments](../experiments/README.md), and technical findings in [learning notes](../learning/README.md). State the evidence for outcomes and whether behavior is planned, approved, or implemented.

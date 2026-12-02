@@ -1,0 +1,60 @@
+# E06 — Evaluation Engine
+
+**Phase** 1 · MVP
+
+**Completion status** Planned
+
+## Objective
+
+Measure pipeline quality and execution performance using versioned test cases and configurable scorers.
+
+## Scope
+
+Dataset and case management, scoring, batch execution, persisted results, and the dataset interface. See the [metric catalog](../../evaluation/metrics.md) and [methodology](../../evaluation/methodology.md).
+
+## Dependencies
+
+[E05](epic-05-pipeline-configuration-playground.md).
+
+## Tasks
+
+- [ ] **E06-01** Implement evaluation dataset management.
+- [ ] **E06-02** Implement dataset versioning.
+- [ ] **E06-03** Implement test case management.
+- [ ] **E06-04** Support expected answers and outcomes.
+- [ ] **E06-05** Support expected relevant sources.
+- [ ] **E06-06** Support test case categories and tags.
+- [ ] **E06-07** Support configurable scoring methods.
+- [ ] **E06-08** Implement deterministic scorers.
+- [ ] **E06-09** Implement rubric-based evaluation.
+- [ ] **E06-10** Implement LLM-as-a-Judge.
+- [ ] **E06-11** Implement structured judge outputs.
+- [ ] **E06-12** Implement Answer Accuracy.
+- [ ] **E06-13** Implement Retrieval Recall\@K.
+- [ ] **E06-14** Implement Faithfulness.
+- [ ] **E06-15** Implement binary safety violation checks.
+- [ ] **E06-16** Capture latency and cost metrics.
+- [ ] **E06-17** Implement batch evaluation.
+- [ ] **E06-18** Implement bounded concurrency.
+- [ ] **E06-19** Persist individual evaluation results.
+- [ ] **E06-20** Create the evaluation dataset interface.
+- [ ] **E06-21** Create the initial e-commerce evaluation dataset.
+
+### Proposed delivery placement
+
+The bootstrap specifies this work. Placement in this epic needs owner confirmation.
+
+- [ ] **E06-22** Implement Retrieval Precision@K.
+
+## Acceptance criteria
+
+- Users can manage dataset versions, cases, expected answers or outcomes, relevant sources, categories, tags, and scoring methods.
+- The runner evaluates batches with bounded concurrency, validates structured judge outputs, and persists per-case results and applicable evidence.
+- Scoring supports deterministic, rubric-based, and LLM judge approaches and records the required accuracy, recall, faithfulness, safety, latency, and cost measures.
+- The initial dataset satisfies the case count and coverage in the [methodology](../../evaluation/methodology.md).
+
+## Expected deliverable
+
+Users can create datasets and automatically evaluate RAG pipeline quality.
+
+[Back to the roadmap](../roadmap.md)

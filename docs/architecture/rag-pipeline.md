@@ -1,0 +1,31 @@
+# RAG pipeline
+
+These flows describe planned behavior. See [domain model](domain-model.md) for versioning and provenance requirements and the [roadmap](../development/roadmap.md) for delivery order.
+
+## Ingestion
+
+```text
+Data source → document loading → text extraction → text normalization
+            → chunking → embedding generation → vector storage
+```
+
+Initial ingestion uses TXT and Markdown sources and token-aware fixed-size chunking with configurable size and overlap. In the MVP, preserve original content and metadata, track processing status, prevent accidental duplicate ingestion, and support deletion and cleanup. The [ingestion epic](../development/epics/epic-02-knowledge-base-ingestion.md) also includes conditional PDF support.
+
+## Initial query
+
+```text
+User query → query embedding → vector similarity search → retrieved chunks
+           → context construction → LLM generation → grounded response
+```
+
+Use cosine similarity with configurable Top-K and a similarity threshold. Return scores and metadata, filter by project and index, and make retrieval independently inspectable. Build context within a token budget. Generate grounded answers with source citations, handle insufficient context, and capture token usage, estimated cost, and latency. Persist pipeline runs and expose stage details in the playground as the configuration and orchestration work lands.
+
+## Advanced query
+
+```text
+User query → query transformation → routing → retrieval strategies → result fusion
+           → reranking → context optimization → LLM generation → grounding validation
+           → final response
+```
+
+Advanced stages are optional and configurable per pipeline. Phase 2 extends the baseline with alternative chunking and retrieval strategies, query rewriting and decomposition, context compression, and agentic and multi-source retrieval. The [roadmap](../development/roadmap.md) links to the full tasks and records grounding validation as a future stage whose delivery placement is open.

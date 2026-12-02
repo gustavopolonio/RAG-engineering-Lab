@@ -1,0 +1,46 @@
+# E01 — Project Foundation
+
+**Phase** 1 · MVP
+
+**Completion status** Planned
+
+## Objective
+
+Establish the application and development foundation and expose project management.
+
+## Scope
+
+Monorepo, local development services, application configuration, shared engineering checks, and project CRUD.
+
+## Dependencies
+
+[E00](epic-00-planning-and-poc.md).
+
+## Tasks
+
+- [ ] **E01-01** Initialize the monorepo.
+- [ ] **E01-02** Configure pnpm workspaces.
+- [ ] **E01-03** Initialize Next.js application.
+- [ ] **E01-04** Initialize Express.js API.
+- [ ] **E01-05** Configure TypeScript.
+- [ ] **E01-06** Configure ESLint and Prettier.
+- [ ] **E01-07** Configure Docker Compose.
+- [ ] **E01-08** Configure PostgreSQL with pgvector.
+- [ ] **E01-09** Configure Drizzle ORM and migrations.
+- [ ] **E01-10** Configure environment variable validation.
+- [ ] **E01-11** Implement centralized error handling.
+- [ ] **E01-12** Configure structured logging.
+- [ ] **E01-13** Configure testing infrastructure.
+- [ ] **E01-14** Implement project CRUD operations.
+
+## Acceptance criteria
+
+- The pnpm workspace provides a Next.js web app and an Express API with TypeScript, linting, formatting, and tests configured.
+- The local environment uses Docker Compose for PostgreSQL with pgvector and Drizzle-managed schema changes. Required configuration is validated.
+- Project CRUD works. The API uses centralized error handling and structured logging.
+
+## Expected deliverable
+
+A functional application foundation with project management capabilities.
+
+[Back to the roadmap](../roadmap.md)
