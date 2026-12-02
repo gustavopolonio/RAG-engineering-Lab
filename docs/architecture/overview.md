@@ -4,7 +4,7 @@
 
 The workspace contains project documentation. Application code, infrastructure, persistence, and integrations are planned.
 
-## Proposed design
+## Initial design
 
 Start with a modular monolith. A Next.js web app calls an Express API that owns the application modules and orchestrates a custom RAG engine. PostgreSQL holds application data and retrieval indexes. Source file storage and OpenAI calls sit behind the relevant application or engine boundaries. Evaluation runs use the same pipeline behavior as the playground and compare versioned inputs.
 
@@ -20,7 +20,7 @@ Support interchangeable document loaders, text extractors, chunkers, embedding p
 
 ## Candidate repository layout
 
-This layout preserves the bootstrap proposal. Create application directories and abstractions when work needs them. See the [foundation decision](decisions/0001-application-and-poc-boundaries.md) for approval questions.
+The accepted [foundation decision](decisions/0001-application-and-poc-boundaries.md) places the Phase 0 terminal program in `poc/` and introduces the application workspace in Phase 1. Use this candidate layout when work starts on the application and create directories and abstractions as needed.
 
 ```text
 apps/

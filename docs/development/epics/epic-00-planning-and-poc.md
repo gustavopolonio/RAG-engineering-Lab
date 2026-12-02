@@ -2,7 +2,7 @@
 
 **Phase** 0 · Planning and proof of concept
 
-**Completion status** Planning documents prepared. Owner review and proof-of-concept implementation pending.
+**Completion status** Planning documents prepared and architecture decisions recorded. Proof-of-concept implementation pending.
 
 ## Objective
 
@@ -10,7 +10,7 @@ Validate the manual RAG path end to end from a local TypeScript terminal program
 
 ## Scope
 
-Planning documentation, sample e-commerce knowledge documents, and an inspectable terminal run. The [foundation decision](../../architecture/decisions/0001-application-and-poc-boundaries.md) covers the proposed proof-of-concept boundaries.
+Planning documentation, sample e-commerce knowledge documents, and an inspectable terminal run. The [foundation decision](../../architecture/decisions/0001-application-and-poc-boundaries.md) defines the approved proof-of-concept boundaries.
 
 ## Dependencies
 

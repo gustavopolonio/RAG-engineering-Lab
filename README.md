@@ -10,7 +10,7 @@ The project is in planning. Implementation starts after the owner reviews and ap
 | User journeys and planned screens | [User flows](docs/product/user-flows.md) |
 | Topics to study and practice | [Learning objectives](docs/product/learning-objectives.md) |
 | System design, technology, data model, and RAG stages | [Architecture overview](docs/architecture/overview.md) |
-| Proposals and decisions awaiting approval | [Architecture decision records](docs/architecture/decisions/README.md) |
+| Accepted and proposed architecture decisions | [Architecture decision records](docs/architecture/decisions/README.md) |
 | Implementation sequence, status, and task checklists | [Roadmap](docs/development/roadmap.md) |
 | Environment prerequisites and setup status | [Local setup](docs/development/setup.md) |
 | Engineering workflow and quality requirements | [Development conventions](docs/development/conventions.md) |
