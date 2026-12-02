@@ -2,6 +2,14 @@ import { chunkDocument, defaultChunkOptions } from "./chunk-document.mts";
 import { loadDocuments } from "./load-documents.mts";
 
 try {
+  const [option, ...extraOptions] = process.argv.slice(2);
+  if (extraOptions.length > 0 || (option !== undefined && option !== "--embed")) {
+    throw new Error("Usage: node poc/index.mts [--embed]");
+  }
+  if (option === "--embed" && !process.env.OPENAI_API_KEY?.trim()) {
+    throw new Error("Set OPENAI_API_KEY to use --embed.");
+  }
+
   const documents = await loadDocuments();
   const chunks = documents.flatMap((document) => chunkDocument(document));
   const summary = {
@@ -15,7 +23,20 @@ try {
       endOffset,
     })),
   };
-  console.log(JSON.stringify(summary, null, 2));
+
+  if (option === "--embed") {
+    const { embedChunks } = await import("./embed-chunks.mts");
+    const batch = await embedChunks(chunks);
+    const embeddings = {
+      count: batch.chunks.length,
+      model: batch.model,
+      dimensions: batch.dimensions,
+      inputTokens: batch.inputTokens,
+    };
+    console.log(JSON.stringify({ ...summary, embeddings }, null, 2));
+  } else {
+    console.log(JSON.stringify(summary, null, 2));
+  }
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

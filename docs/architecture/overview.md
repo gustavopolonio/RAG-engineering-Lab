@@ -2,7 +2,7 @@
 
 ## Current state
 
-The Phase 0 terminal program loads and chunks local Markdown documents. Embeddings, retrieval, generation, persistence, and the web and API applications are planned.
+The Phase 0 terminal program loads and chunks local Markdown documents and supports an explicit OpenAI embedding run. The embedding integration has been verified with simulated responses and awaits a live check. Retrieval, generation, persistence, and the web and API applications are planned.
 
 ## Initial design
 

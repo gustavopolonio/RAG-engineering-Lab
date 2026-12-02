@@ -2,7 +2,7 @@
 
 **Phase** 0 · Planning and proof of concept
 
-**Completion status** Planning, sample corpus, document loading, and fixed-size chunking complete. Embedding generation is next.
+**Completion status** Planning, sample corpus, document loading, and fixed-size chunking complete. Embedding generation is implemented and awaiting a live API check.
 
 ## Objective
 
@@ -32,7 +32,7 @@ Owner approval of the planning foundation before implementation. See [Phase 0 pr
 - [ ] **E00-12** Manually inspect retrieval and generation results.
 - [ ] **E00-13** Document findings and technical decisions.
 
-The [terminal command](../setup.md#phase-0-requirements) was verified against all six DemoShop documents and produced 18 chunks. Next, implement **E00-07** to generate embeddings from those chunks. Then work through storage and search, contextual generation, and manual inspection in task order.
+The [terminal command](../setup.md#phase-0-requirements) produced 18 chunks from the six DemoShop documents. The E00-07 implementation was verified through the OpenAI SDK with simulated responses, including item ordering and invalid responses. Run the [live embedding command](../setup.md#generate-embeddings) with a configured API key and confirm that all 18 chunks receive a 1,536-dimensional vector. Then proceed to **E00-08** to store the vectors.
 
 ### Sample retrieval checks
 
