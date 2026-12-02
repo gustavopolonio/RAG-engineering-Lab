@@ -1,0 +1,11 @@
+{
+  "name": "rag-engineering-lab-poc",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^7.0.2"
+  }
+}

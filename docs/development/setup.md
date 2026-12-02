@@ -14,6 +14,15 @@ node poc/index.mts
 
 The loader reads regular UTF-8 Markdown files directly inside [poc/knowledge-base](../../poc/knowledge-base/) in filename order and gives each document its original filename and text. The command prints the count and filenames. The current corpus contains six fictional DemoShop documents. Loading requires only Node.js and the local files.
 
+Install the proof of concept's development dependencies and run its strict TypeScript check from the repository root.
+
+```sh
+pnpm --dir poc install --frozen-lockfile
+pnpm --dir poc run typecheck
+```
+
+The [local TypeScript configuration](../../poc/tsconfig.json) loads the Node.js 22 type declarations so the editor and compiler can resolve Node globals and built-in modules.
+
 The end-to-end [terminal proof of concept](epics/epic-00-planning-and-poc.md) will also need PostgreSQL with pgvector and OpenAI API access to the selected embedding and generation models. Keep provider credentials and database connection details in local configuration outside source control.
 
 ## Phase 1 requirements
