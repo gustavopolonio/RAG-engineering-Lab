@@ -2,11 +2,11 @@
 
 ## Current state
 
-The workspace contains project documentation. Setup commands, dependency versions, environment variable names, and runnable services will be documented and verified as the proof of concept and application foundation are implemented.
+The workspace contains project documentation and the Phase 0 sample corpus. Setup commands, dependency versions, environment variable names, and runnable services will be documented and verified as the proof of concept and application foundation are implemented.
 
 ## Phase 0 requirements
 
-The [terminal proof of concept](epics/epic-00-planning-and-poc.md) needs a supported Node.js and TypeScript toolchain, PostgreSQL with pgvector, OpenAI API access with access to the selected embedding and generation models, and local e-commerce sample documents. Keep provider credentials and database connection details in local configuration outside source control.
+The [terminal proof of concept](epics/epic-00-planning-and-poc.md) needs a supported Node.js and TypeScript toolchain, PostgreSQL with pgvector, OpenAI API access with access to the selected embedding and generation models. Its fictional DemoShop Markdown files live in [poc/knowledge-base](../../poc/knowledge-base/). Keep provider credentials and database connection details in local configuration outside source control.
 
 ## Phase 1 requirements
 

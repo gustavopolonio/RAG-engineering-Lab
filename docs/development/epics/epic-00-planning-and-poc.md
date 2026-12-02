@@ -2,7 +2,7 @@
 
 **Phase** 0 · Planning and proof of concept
 
-**Completion status** Planning documents prepared and architecture decisions recorded. Proof-of-concept implementation pending.
+**Completion status** Planning and sample corpus complete. Document loader and remaining proof-of-concept work pending.
 
 ## Objective
 
@@ -21,7 +21,7 @@ Owner approval of the planning foundation before implementation. See [Phase 0 pr
 - [x] **E00-01** Create initial product requirements documentation.
 - [x] **E00-02** Define MVP scope and non-goals.
 - [x] **E00-03** Define initial architecture and domain entities.
-- [ ] **E00-04** Create sample e-commerce knowledge documents.
+- [x] **E00-04** Create sample e-commerce knowledge documents.
 - [ ] **E00-05** Implement basic document loading.
 - [ ] **E00-06** Implement fixed-size chunking.
 - [ ] **E00-07** Generate embeddings using the OpenAI API.
@@ -32,7 +32,19 @@ Owner approval of the planning foundation before implementation. See [Phase 0 pr
 - [ ] **E00-12** Manually inspect retrieval and generation results.
 - [ ] **E00-13** Document findings and technical decisions.
 
-After approval, start with **E00-04**. Prepare payment, shipping, and return sample documents and confirm that their policy statements are distinct enough to identify the expected evidence in later retrieval checks. Then work through loading, chunking, embeddings, storage and search, contextual generation, and manual inspection in task order.
+Next, implement **E00-05** to load the [DemoShop Markdown corpus](../../../poc/knowledge-base/). Then work through chunking, embeddings, storage and search, contextual generation, and manual inspection in task order.
+
+### Sample retrieval checks
+
+These questions identify expected evidence for later manual checks. Keep them outside the ingested corpus.
+
+| Question | Expected answer | Evidence |
+| --- | --- | --- |
+| Can I pay a USD 60 order in installments? | A credit card order qualifies for up to three interest-free installments. | [DOC-001](../../../poc/knowledge-base/DOC-001_payment_policy.md) |
+| When will DemoShop issue an approved refund? | Within seven business days after inspecting the item, to the original payment method. | [DOC-002](../../../poc/knowledge-base/DOC-002_return_refund_policy.md) |
+| Which shipping option is free on a USD 75 order, and how long does it take? | Standard shipping is free and takes an estimated five to eight business days after dispatch. | [DOC-003](../../../poc/knowledge-base/DOC-003_shipping_policy.md) |
+| Does the Adjustable Reading Lamp qualify for the limited electronics warranty? | Yes. It is a physical electronic product and the warranty lasts 12 months from delivery, subject to its coverage terms. | [DOC-004](../../../poc/knowledge-base/DOC-004_product_warranty.md), [DOC-005](../../../poc/knowledge-base/DOC-005_product_catalog.md) |
+| Can you confirm that my order was canceled? | The corpus cannot confirm an individual order's status. DemoShop support handles cancellation requests. | [DOC-006](../../../poc/knowledge-base/DOC-006_faq.md) |
 
 ## Acceptance criteria
 

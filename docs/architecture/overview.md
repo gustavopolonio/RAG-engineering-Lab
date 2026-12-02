@@ -2,7 +2,7 @@
 
 ## Current state
 
-The workspace contains project documentation. Application code, infrastructure, persistence, and integrations are planned.
+The workspace contains project documentation and the Phase 0 sample corpus. Application code, infrastructure, persistence, and integrations are planned.
 
 ## Initial design
 
