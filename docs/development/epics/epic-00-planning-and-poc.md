@@ -2,7 +2,7 @@
 
 **Phase** 0 · Planning and proof of concept
 
-**Completion status** Planning, sample corpus, and document loading complete. Fixed-size chunking is next.
+**Completion status** Planning, sample corpus, document loading, and fixed-size chunking complete. Embedding generation is next.
 
 ## Objective
 
@@ -23,7 +23,7 @@ Owner approval of the planning foundation before implementation. See [Phase 0 pr
 - [x] **E00-03** Define initial architecture and domain entities.
 - [x] **E00-04** Create sample e-commerce knowledge documents.
 - [x] **E00-05** Implement basic document loading.
-- [ ] **E00-06** Implement fixed-size chunking.
+- [x] **E00-06** Implement fixed-size chunking.
 - [ ] **E00-07** Generate embeddings using the OpenAI API.
 - [ ] **E00-08** Store embeddings in PostgreSQL with pgvector.
 - [ ] **E00-09** Implement basic vector similarity search.
@@ -32,7 +32,7 @@ Owner approval of the planning foundation before implementation. See [Phase 0 pr
 - [ ] **E00-12** Manually inspect retrieval and generation results.
 - [ ] **E00-13** Document findings and technical decisions.
 
-The [loader command](../setup.md#phase-0-requirements) has been verified against all six DemoShop documents. Next, implement **E00-06** to split the loaded text into fixed-size chunks. Then work through embeddings, storage and search, contextual generation, and manual inspection in task order.
+The [terminal command](../setup.md#phase-0-requirements) was verified against all six DemoShop documents and produced 18 chunks. Next, implement **E00-07** to generate embeddings from those chunks. Then work through storage and search, contextual generation, and manual inspection in task order.
 
 ### Sample retrieval checks
 

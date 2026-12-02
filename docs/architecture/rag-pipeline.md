@@ -1,6 +1,6 @@
 # RAG pipeline
 
-These flows describe planned behavior. See [domain model](domain-model.md) for versioning and provenance requirements and the [roadmap](../development/roadmap.md) for delivery order.
+These flows describe the target pipeline. See [domain model](domain-model.md) for versioning and provenance requirements and the [roadmap](../development/roadmap.md) for delivery status.
 
 ## Ingestion
 
@@ -9,7 +9,9 @@ Data source → document loading → text extraction → text normalization
             → chunking → embedding generation → vector storage
 ```
 
-Initial ingestion uses TXT and Markdown sources and token-aware fixed-size chunking with configurable size and overlap. In the MVP, preserve original content and metadata, track processing status, prevent accidental duplicate ingestion, and support deletion and cleanup. The [ingestion epic](../development/epics/epic-02-knowledge-base-ingestion.md) also includes conditional PDF support.
+The Phase 0 program loads local Markdown and chunks it with fixed character windows. See the [local command and defaults](../development/setup.md#phase-0-requirements).
+
+MVP ingestion uses TXT and Markdown sources and token-aware fixed-size chunking with configurable size and overlap. Preserve original content and metadata, track processing status, prevent accidental duplicate ingestion, and support deletion and cleanup. The [ingestion epic](../development/epics/epic-02-knowledge-base-ingestion.md) also includes conditional PDF support.
 
 ## Initial query
 

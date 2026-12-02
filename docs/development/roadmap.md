@@ -4,7 +4,7 @@ The four initial architecture decisions are accepted. Application implementation
 
 | Phase | Epic | Prerequisites | Status |
 | --- | --- | --- | --- |
-| 0 · Planning and proof of concept | [E00 · Planning and terminal RAG proof of concept](epics/epic-00-planning-and-poc.md) | Owner approval before application implementation | Document loader ready, fixed-size chunking next |
+| 0 · Planning and proof of concept | [E00 · Planning and terminal RAG proof of concept](epics/epic-00-planning-and-poc.md) | Owner approval before application implementation | Loading and chunking ready, embeddings next |
 | 1 · MVP | [E01 · Project Foundation](epics/epic-01-project-foundation.md) | E00 | Planned |
 | 1 · MVP | [E02 · Knowledge Base and Data Ingestion](epics/epic-02-knowledge-base-ingestion.md) | E01 | Planned |
 | 1 · MVP | [E03 · Retrieval Engine](epics/epic-03-retrieval-engine.md) | E02 | Planned |

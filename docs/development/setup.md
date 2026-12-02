@@ -2,17 +2,17 @@
 
 ## Current state
 
-The Phase 0 Markdown loader runs locally. Setup for the remaining proof-of-concept stages and the application will be documented as they are implemented.
+The Phase 0 Markdown loader and chunker run locally. Setup for the remaining proof-of-concept stages and the application will be documented as they are implemented.
 
 ## Phase 0 requirements
 
-Run the Markdown loader from the repository root. It was verified on Node.js 22.21.1 and uses built-in TypeScript execution, enabled by default on the Node.js 22 line starting at 22.18.0. [Node.js TypeScript documentation](https://nodejs.org/download/release/v22.21.1/docs/api/typescript.html#type-stripping)
+Run the Markdown loader and chunker from the repository root. The command uses built-in TypeScript execution, enabled by default on the Node.js 22 line starting at 22.18.0, and was verified on Node.js 22.21.1. [Node.js TypeScript documentation](https://nodejs.org/download/release/v22.21.1/docs/api/typescript.html#type-stripping)
 
 ```sh
 node poc/index.mts
 ```
 
-The loader reads regular UTF-8 Markdown files directly inside [poc/knowledge-base](../../poc/knowledge-base/) in filename order and gives each document its original filename and text. The command prints the count and filenames. The current corpus contains six fictional DemoShop documents. Loading requires only Node.js and the local files.
+The loader reads regular UTF-8 Markdown files directly inside [poc/knowledge-base](../../poc/knowledge-base/) in filename order and preserves the original filenames and text. The chunker defaults to 400 Unicode code points with 80 code points of overlap. Each chunk carries zero-based source offsets with an exclusive end. A partial final chunk is preserved. The command prints the document and chunk counts, chunking settings, and source ranges. Loading and chunking require only Node.js and the local files.
 
 Install the proof of concept's development dependencies and run its strict TypeScript check from the repository root.
 
