@@ -17,6 +17,8 @@ Developers need to build, configure, test, evaluate, compare, and optimize RAG p
 
 The MVP is complete when users can create a knowledge base, configure at least two pipelines, test them, run evaluations, and compare the results. The [roadmap](../development/roadmap.md) links to the individual epic acceptance criteria.
 
+The MVP is for local, private use. The [runtime decision](../architecture/decisions/0004-runtime-security-and-deployment.md) defines when external access and external users' private data are allowed.
+
 ## MVP non-goals
 
 Keep visual drag-and-drop pipeline editing, microservices, multiple LLM providers, Graph RAG, agentic RAG, multi-agent orchestration, LangChain.js, LangSmith, real-time collaboration, billing and subscriptions, a public pipeline-template marketplace, and complex cloud infrastructure outside the MVP. A concrete requirement to change scope needs owner approval. The [roadmap](../development/roadmap.md) identifies the specified future work and optional extensions.
@@ -27,4 +29,4 @@ Keep visual drag-and-drop pipeline editing, microservices, multiple LLM provider
 - What upload sizes, workspace scale, supported document characteristics, and performance expectations should the MVP target? Limits and targets are unspecified.
 - What should pipeline duplication retain besides settings, and what is the minimum useful visibility into retrieval decisions in the MVP? Both capabilities appear in the initial UI scope, while the bootstrap leaves their behavior unspecified.
 
-See the [user flows](user-flows.md) for screen responsibilities and the [security decision](../architecture/decisions/0004-runtime-security-and-deployment.md) for the external access gate.
+See the [user flows](user-flows.md) for screen responsibilities.

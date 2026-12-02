@@ -45,6 +45,7 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 
 - Users can manage dataset versions, cases, expected answers or outcomes, relevant sources, categories, tags, and scoring methods.
 - The runner evaluates batches with bounded concurrency, validates structured judge outputs, and persists per-case results and applicable evidence.
+- Evaluation runs within the [MVP request and process limits](../../architecture/decisions/0004-runtime-security-and-deployment.md). Completed results remain available after an interruption and failed work can be retried explicitly.
 - Scoring supports deterministic, rubric-based, and LLM judge approaches and records accuracy, recall, precision, faithfulness, safety, latency, token usage, cost, and execution outcomes for comparison.
 - The initial dataset satisfies the case count and coverage in the [methodology](../../evaluation/methodology.md).
 

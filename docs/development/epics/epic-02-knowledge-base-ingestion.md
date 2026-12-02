@@ -39,6 +39,7 @@ Knowledge base management, initial TXT and Markdown ingestion, source preservati
 - Users can manage knowledge bases and upload valid TXT and Markdown documents. Unsupported or invalid input receives a validation error.
 - Original content is preserved. Token-aware fixed-size chunking honors configured size and overlap, and chunks, embeddings, and metadata are persisted.
 - Users can inspect ingestion status and document and chunk data. Duplicate ingestion, deletion, and cleanup follow the [accepted data lifecycle rules](../../architecture/decisions/0002-versioning-and-data-lifecycle.md), including invalidation and removal of affected historical evidence.
+- Ingestion honors request and upload limits, records interruptions, and supports an explicit retry under the [MVP runtime decision](../../architecture/decisions/0004-runtime-security-and-deployment.md).
 - PDF support is added after the initial flow meets the stability criteria agreed for that task.
 
 ## Expected deliverable

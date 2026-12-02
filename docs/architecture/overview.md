@@ -16,6 +16,8 @@ Start with a modular monolith. A Next.js web app calls an Express API that owns 
 | Evaluation | Metric contracts, scorers, and runner for individual and batch evaluation |
 | Integrations | Persistence, file storage, and provider adapters |
 
+The local MVP runs ingestion and evaluation in the API process. Phase 3 adds durable jobs and a worker deployment from the same codebase. See the [runtime decision](decisions/0004-runtime-security-and-deployment.md).
+
 Support interchangeable document loaders, text extractors, chunkers, embedding providers, retrievers, rerankers, query transformers, context builders, generation providers, evaluation metrics, and evaluation scorers. Semantic, keyword, and hybrid retrieval share a retriever contract. Apply the same interchangeability to chunking, generation, and evaluation. Use separation of concerns, composition, strategies, adapters, or dependency injection where they solve a concrete problem. Use a repository pattern where justified. Consider microservices only when a concrete technical requirement warrants them.
 
 ## Candidate repository layout

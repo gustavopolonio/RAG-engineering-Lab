@@ -43,7 +43,7 @@ External access controls, durable operations, defenses and limits, telemetry, st
 
 - Authentication and project isolation are verified before external access or intake of external users' private data. Verify that authorization enforces project boundaries.
 - API rate limits, execution cost limits, prompt injection defenses, sensitive data protections, and document upload safeguards are verified.
-- Ingestion and evaluation can run as background work with cancellation, retry, and recovery. Langfuse and OpenTelemetry are integrated, and Langfuse and LangSmith observability have been compared.
+- Ingestion and evaluation use durable background jobs with cancellation, retry, and recovery. Langfuse and OpenTelemetry are integrated, and Langfuse and LangSmith observability have been compared using the telemetry rules in the [runtime decision](../../architecture/decisions/0004-runtime-security-and-deployment.md).
 - Database performance improvements, S3 integration, production images, CI/CD, and the authorized AWS deployment are verified and operational procedures are documented.
 
 ## Expected deliverable
