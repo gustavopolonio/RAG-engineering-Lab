@@ -30,18 +30,13 @@ Experiment and run management, aggregate comparisons, a dashboard, per-case insp
 - [ ] **E07-10** Display retrieved context and generated responses.
 - [ ] **E07-11** Export evaluation results as JSON or CSV.
 - [ ] **E07-12** Create an experiment comparison dashboard.
-
-### Proposed delivery placement
-
-The bootstrap specifies this work. Placement in this epic needs owner confirmation.
-
 - [ ] **E07-13** Report Latency P50 and P95 in experiment comparisons.
 - [ ] **E07-14** Report Error Rate in experiment comparisons.
 
 ## Acceptance criteria
 
 - Users can select pipeline versions and an evaluation dataset version and execute reproducible comparisons using immutable version references.
-- The dashboard presents aggregate quality, cost, and latency and lets users inspect per-case results, failures, retrieved context, and generated responses.
+- The dashboard presents aggregate quality, token usage, estimated cost, latency P50 and P95, Error Rate, and scoring coverage. Users can inspect per-case results, failures, retrieved context, and generated responses.
 - Users can export evaluation results as JSON or CSV.
 
 ## Expected deliverable

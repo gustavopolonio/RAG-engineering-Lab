@@ -20,7 +20,7 @@ The planning foundation is ready for owner review. Application implementation be
 ## Scope and gates
 
 - **Phase 0** validates the baseline end to end in a local terminal before the application foundation.
-- **Phase 1** delivers the [MVP](../product/prd.md#mvp-capabilities). PDF support is gated on stable initial ingestion. The delivery placement of several [framework metrics](../architecture/decisions/0003-evaluation-and-reporting.md) needs confirmation.
+- **Phase 1** delivers the [MVP](../product/prd.md#mvp-capabilities) with all named [evaluation metrics](../evaluation/metrics.md). PDF support is gated on stable initial ingestion.
 - **Phase 2** adds configurable advanced strategies. Grounding validation is in the future query design with [proposed placement in E08](epics/epic-08-advanced-ingestion-retrieval.md). Graph RAG is an optional extension if use cases justify it.
 - **Phase 3** keeps both custom and LangChain-backed pipelines available for comparison and adds production capabilities. The [external-access gate](../architecture/decisions/0004-runtime-security-and-deployment.md) applies whenever external users or their private data are in scope.
 

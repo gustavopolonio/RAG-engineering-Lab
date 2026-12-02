@@ -39,18 +39,13 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 - [ ] **E06-19** Persist individual evaluation results.
 - [ ] **E06-20** Create the evaluation dataset interface.
 - [ ] **E06-21** Create the initial e-commerce evaluation dataset.
-
-### Proposed delivery placement
-
-The bootstrap specifies this work. Placement in this epic needs owner confirmation.
-
 - [ ] **E06-22** Implement Retrieval Precision@K.
 
 ## Acceptance criteria
 
 - Users can manage dataset versions, cases, expected answers or outcomes, relevant sources, categories, tags, and scoring methods.
 - The runner evaluates batches with bounded concurrency, validates structured judge outputs, and persists per-case results and applicable evidence.
-- Scoring supports deterministic, rubric-based, and LLM judge approaches and records the required accuracy, recall, faithfulness, safety, latency, and cost measures.
+- Scoring supports deterministic, rubric-based, and LLM judge approaches and records accuracy, recall, precision, faithfulness, safety, latency, token usage, cost, and execution outcomes for comparison.
 - The initial dataset satisfies the case count and coverage in the [methodology](../../evaluation/methodology.md).
 
 ## Expected deliverable

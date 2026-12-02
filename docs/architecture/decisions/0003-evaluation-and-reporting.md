@@ -1,19 +1,21 @@
 # ADR-0003 — Evaluation and reporting
 
-**Status** Proposed
+**Status** Accepted on 2026-12-02 under authority delegated by the owner.
 
 ## Context
 
-The evaluation framework names Retrieval Precision@K, Latency P50, Latency P95, and Error Rate, while the MVP epics have no explicit tasks for those measures. The framework also expects relevance labels that allow comparisons across chunking configurations.
+The evaluation framework named Retrieval Precision@K, Latency P50, Latency P95, and Error Rate without assigning them to an epic. Relevance labels must allow comparisons across chunking configurations.
 
-## Proposal
+## Decision
 
-Use versioned evaluation inputs and comparable settings, record the scoring method and supporting evidence, and plan explicit work for each framework metric. Confirm the MVP placement of the unassigned metrics before using them as release criteria. Define retrieval matching and deduplication at the approved relevance-label granularity. Use structured judge outputs and keep judge scores open to review.
+- Deliver all named evaluation metrics in the MVP. E06 implements Retrieval Precision@K. E07 reports Latency P50, Latency P95, and Error Rate.
+- Use document-version relevance labels and deduplicate document matches within the original ranked Top-K chunks. Record scorer configuration, rationale, and supporting evidence. Compare candidates on the same dataset version and scoring configuration. The [metric catalog](../../evaluation/metrics.md) defines calculation rules and treatment of missing results.
+- Use deterministic checks when practical and version rubrics and judge configurations. Validate structured judge outputs and treat them as estimates. Use experiment-specific targets when needed. MVP sign-off requires metric availability and comparable reporting, with no universal score threshold.
 
 ## Alternatives and consequences
 
-Confirming all named measures for the MVP gives comparison reports wider coverage and adds implementation work. Deferring some requires explicit scope approval and a delivery assignment. Document-level labels simplify comparison across chunking strategies. Evidence-level labels can distinguish finer retrieval behavior and need a matching rule.
+Full metric coverage adds implementation work and gives comparisons visibility into retrieval quality and runtime reliability. Document-level labels simplify comparisons across chunking strategies. An evidence-level scorer would need versioned spans and its own matching rules.
 
-## Approval and open questions
+## Implementation choices
 
-Approve MVP metric coverage and delivery placement. Before implementation, define score scales and rubrics, judge model and prompt defaults, safety violation criteria, evidence matching, aggregation and error handling, latency measurement boundaries, percentile method, and cost estimation inputs. Confirm whether any release or comparison thresholds are needed. The [metric catalog](../../evaluation/metrics.md) records the source definitions.
+Select the supported judge model, write versioned rubrics and prompts against the initial dataset, and specify safety constraints per applicable test case. Record provider pricing assumptions when cost reporting is implemented.
