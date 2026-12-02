@@ -27,4 +27,4 @@ These are candidate entities and responsibilities. Design the persistence schema
 - Version pipeline configurations. Experiments reference immutable pipeline, dataset, and index versions so historical results remain reproducible as far as possible.
 - Record model identifiers, prompt versions, and execution parameters. Preserve traceability from generated responses to retrieved chunks and original documents.
 
-Dataset and index versions are required concepts. The bootstrap leaves their persistence representation open. Review [version identity, retention, and deletion](decisions/0002-versioning-and-data-lifecycle.md) before choosing a schema.
+The accepted [data lifecycle decision](decisions/0002-versioning-and-data-lifecycle.md) defines version identity, index compatibility, duplicate detection, provenance, and what survives deletion. Choose the persistence representation incrementally within those rules.

@@ -26,7 +26,6 @@ Keep visual drag-and-drop pipeline editing, microservices, multiple LLM provider
 - Should conditional PDF support be required for MVP sign-off once TXT and Markdown ingestion is stable, or can it ship after the MVP? The bootstrap lists it in the ingestion epic and leaves the stability criteria undefined. [Ingestion epic](../development/epics/epic-02-knowledge-base-ingestion.md)
 - What upload sizes, workspace scale, supported document characteristics, and performance expectations should the MVP target? Limits and targets are unspecified.
 - What should pipeline duplication retain besides settings, and what is the minimum useful visibility into retrieval decisions in the MVP? Both capabilities appear in the initial UI scope, while the bootstrap leaves their behavior unspecified.
-- What does project or document deletion mean for retained experiment evidence and exported results? [Data versioning and lifecycle decision](../architecture/decisions/0002-versioning-and-data-lifecycle.md)
 - Which named evaluation metrics are required for MVP sign-off, and how should the undefined scoring and reporting details work? [Evaluation decision](../architecture/decisions/0003-evaluation-and-reporting.md)
 
 See the [user flows](user-flows.md) for screen responsibilities and the [security decision](../architecture/decisions/0004-runtime-security-and-deployment.md) for the external access gate.
