@@ -2,7 +2,7 @@
 
 RAG Engineering Lab is a domain-agnostic playground for developers to configure, inspect, and compare Retrieval-Augmented Generation (RAG) pipelines. It is an educational and portfolio project that treats evaluation and the ability to explain results as core product capabilities.
 
-The initial architecture decisions are accepted. The Phase 0 sample corpus is ready and the terminal pipeline is planned.
+The initial architecture decisions are accepted. The Phase 0 terminal program can load the sample corpus. Chunking, retrieval, and generation are planned.
 
 | Find | Start here |
 | --- | --- |

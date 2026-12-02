@@ -2,7 +2,7 @@
 
 ## Current state
 
-The workspace contains project documentation and the Phase 0 sample corpus. Application code, infrastructure, persistence, and integrations are planned.
+The Phase 0 terminal program loads local Markdown documents from the sample corpus. Chunking, retrieval, generation, persistence, and the web and API applications are planned.
 
 ## Initial design
 

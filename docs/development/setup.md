@@ -2,11 +2,19 @@
 
 ## Current state
 
-The workspace contains project documentation and the Phase 0 sample corpus. Setup commands, dependency versions, environment variable names, and runnable services will be documented and verified as the proof of concept and application foundation are implemented.
+The Phase 0 Markdown loader runs locally. Setup for the remaining proof-of-concept stages and the application will be documented as they are implemented.
 
 ## Phase 0 requirements
 
-The [terminal proof of concept](epics/epic-00-planning-and-poc.md) needs a supported Node.js and TypeScript toolchain, PostgreSQL with pgvector, OpenAI API access with access to the selected embedding and generation models. Its fictional DemoShop Markdown files live in [poc/knowledge-base](../../poc/knowledge-base/). Keep provider credentials and database connection details in local configuration outside source control.
+Run the Markdown loader from the repository root. It was verified on Node.js 22.21.1 and uses built-in TypeScript execution, enabled by default on the Node.js 22 line starting at 22.18.0. [Node.js TypeScript documentation](https://nodejs.org/download/release/v22.21.1/docs/api/typescript.html#type-stripping)
+
+```sh
+node poc/index.mts
+```
+
+The loader reads regular UTF-8 Markdown files directly inside [poc/knowledge-base](../../poc/knowledge-base/) in filename order and gives each document its original filename and text. The command prints the count and filenames. The current corpus contains six fictional DemoShop documents. Loading requires only Node.js and the local files.
+
+The end-to-end [terminal proof of concept](epics/epic-00-planning-and-poc.md) will also need PostgreSQL with pgvector and OpenAI API access to the selected embedding and generation models. Keep provider credentials and database connection details in local configuration outside source control.
 
 ## Phase 1 requirements
 
