@@ -2,7 +2,7 @@
 
 RAG Engineering Lab is a domain-agnostic playground for developers to configure, inspect, and compare Retrieval-Augmented Generation (RAG) pipelines. It is an educational and portfolio project that treats evaluation and the ability to explain results as core product capabilities.
 
-The initial architecture decisions are accepted. The Phase 0 terminal program loads and chunks the sample corpus and can request OpenAI embeddings. The live embedding check is pending. Retrieval and generation are planned.
+The initial architecture decisions are accepted. The Phase 0 terminal program loads and chunks the sample corpus and generates OpenAI embeddings. Vector storage, retrieval, and generation are planned.
 
 | Find | Start here |
 | --- | --- |

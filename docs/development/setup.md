@@ -2,7 +2,7 @@
 
 ## Current state
 
-The Phase 0 Markdown loader and chunker run locally. OpenAI embedding generation is available as an explicit terminal option and awaits a live check.
+The Phase 0 Markdown loader and chunker run locally. The optional OpenAI embedding stage has been verified against the live API.
 
 ## Phase 0 requirements
 
@@ -31,7 +31,12 @@ With `OPENAI_API_KEY` set in your local environment, run the embedding stage fro
 node poc/index.mts --embed
 ```
 
-You can also load `OPENAI_API_KEY` from the ignored file `poc/.env` with `node --env-file=poc/.env poc/index.mts --embed`.
+To load `OPENAI_API_KEY` from the ignored file `poc/.env`, use the command that matches your working directory.
+
+| Working directory | Command |
+| --- | --- |
+| Repository root | `node --env-file=poc/.env poc/index.mts --embed` |
+| Inside `poc/` | `node --env-file=.env index.mts --embed` |
 
 The embedding stage sends all DemoShop chunks in one request using `text-embedding-3-small` at 1,536 dimensions. The terminal summary reports how many embeddings were returned, the model, dimensions, and input tokens. The six fixtures should yield 18 embeddings. [OpenAI Embeddings API reference](https://developers.openai.com/api/reference/resources/embeddings/methods/create)
 
