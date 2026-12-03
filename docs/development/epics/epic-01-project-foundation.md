@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The web and API apps have shared TypeScript, linting, and formatting checks. Docker Compose is next.
+**Completion status** In progress. The MVP database container starts through Docker Compose. PostgreSQL and pgvector configuration is next.
 
 ## Objective
 
@@ -24,7 +24,7 @@ Monorepo, local development services, application configuration, shared engineer
 - [x] **E01-04** Initialize Express.js API.
 - [x] **E01-05** Configure TypeScript.
 - [x] **E01-06** Configure ESLint and Prettier.
-- [ ] **E01-07** Configure Docker Compose.
+- [x] **E01-07** Configure Docker Compose.
 - [ ] **E01-08** Configure PostgreSQL with pgvector.
 - [ ] **E01-09** Configure Drizzle ORM and migrations.
 - [ ] **E01-10** Configure environment variable validation.

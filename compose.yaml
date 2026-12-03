@@ -1,0 +1,21 @@
+name: rag-engineering-lab
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
+    environment:
+      POSTGRES_DB: rag_lab
+      POSTGRES_USER: rag_lab
+      POSTGRES_PASSWORD: ${MVP_POSTGRES_PASSWORD:?Set MVP_POSTGRES_PASSWORD in the root .env}
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "rag_lab", "-d", "rag_lab"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres-data:

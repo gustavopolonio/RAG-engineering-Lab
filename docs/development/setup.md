@@ -123,3 +123,14 @@ Run `pnpm typecheck` from the repository root. Both apps extend the [shared stri
 ### Linting and formatting
 
 From the repository root, run `pnpm lint` and `pnpm format:check` to check the MVP app source. Run `pnpm format` to format the apps and their shared workspace configuration. ESLint applies TypeScript rules to both apps and adds Next.js and React Hooks rules for the web app. The standalone PoC keeps its own commands.
+
+### MVP database container
+
+In a fresh checkout, create a root `.env` using [the example](../../.env.example) and set `MVP_POSTGRES_PASSWORD` to a local password. From the repository root, run:
+
+```sh
+docker compose up -d --wait
+docker compose ps
+```
+
+The [root Compose file](../../compose.yaml) runs a PostgreSQL 17 image with pgvector available. The `rag_lab` database is reachable on `127.0.0.1:5435`, and its named volume is separate from the PoC database on port 5434. Run `docker compose stop postgres` to stop the MVP database while keeping its data. [E01-08](epics/epic-01-project-foundation.md#tasks) covers enabling and verifying the vector extension in the MVP database.
