@@ -2,9 +2,13 @@ import { chunkDocument, defaultChunkOptions } from "./chunk-document.mts";
 import { loadDocuments } from "./load-documents.mts";
 
 try {
-  const [option, ...extraOptions] = process.argv.slice(2);
-  if (extraOptions.length > 0 || (option !== undefined && option !== "--embed" && option !== "--store")) {
-    throw new Error("Usage: node poc/index.mts [--embed | --store]");
+  const [option, question, ...extraOptions] = process.argv.slice(2);
+  if (
+    extraOptions.length > 0 ||
+    (option !== undefined && !["--embed", "--store", "--search"].includes(option)) ||
+    (option === "--search" ? !question?.trim() : question !== undefined)
+  ) {
+    throw new Error('Usage: node poc/index.mts [--embed | --store | --search "question"]');
   }
   if (option === "--embed" && !process.env.OPENAI_API_KEY?.trim()) {
     throw new Error("Set OPENAI_API_KEY to use --embed.");
@@ -24,6 +28,7 @@ try {
     })),
   };
 
+  let result: object = summary;
   if (option === "--embed") {
     const { embedChunks } = await import("./embed-chunks.mts");
     const batch = await embedChunks(chunks);
@@ -33,18 +38,22 @@ try {
       dimensions: batch.dimensions,
       inputTokens: batch.inputTokens,
     };
-    console.log(JSON.stringify({ ...summary, embeddings }, null, 2));
-  } else if (option === "--store") {
+    result = { ...summary, embeddings };
+  } else if (option === "--store" || option === "--search") {
     const databaseUrl = process.env.DATABASE_URL?.trim();
     if (!databaseUrl) {
-      throw new Error("Set DATABASE_URL to use --store.");
+      throw new Error(`Set DATABASE_URL to use ${option}.`);
     }
-    const { storeEmbeddings } = await import("./store-embeddings.mts");
-    const storage = await storeEmbeddings(chunks, databaseUrl);
-    console.log(JSON.stringify({ ...summary, storage }, null, 2));
-  } else {
-    console.log(JSON.stringify(summary, null, 2));
+
+    if (option === "--store") {
+      const { storeEmbeddings } = await import("./store-embeddings.mts");
+      result = { ...summary, storage: await storeEmbeddings(chunks, databaseUrl) };
+    } else {
+      const { searchChunks } = await import("./search-chunks.mts");
+      result = { ...summary, search: await searchChunks(question, chunks, databaseUrl) };
+    }
   }
+  console.log(JSON.stringify(result, null, 2));
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

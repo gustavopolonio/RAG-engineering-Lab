@@ -16,16 +16,25 @@ export const embeddingSettings = { model: "text-embedding-3-small", dimensions: 
 
 export async function embedChunks(
   chunks: readonly DocumentChunk[],
-  client = new OpenAI({ logLevel: "off", timeout: 30_000 }),
+  client?: OpenAI,
 ): Promise<EmbeddingBatch> {
-  if (chunks.length === 0 || chunks.some(({ content }) => content.trim().length === 0)) {
-    throw new Error("Provide at least one chunk and ensure all chunks contain text.");
+  const { vectors, ...batch } = await embedTexts(chunks.map(({ content }) => content), client);
+  return {
+    ...batch,
+    chunks: chunks.map((chunk, index) => ({ ...chunk, embedding: vectors[index] })),
+  };
+}
+
+export async function embedTexts(texts: readonly string[], client?: OpenAI) {
+  if (texts.length === 0 || texts.some((text) => text.trim().length === 0)) {
+    throw new Error("Provide at least one input and ensure every input contains text.");
   }
 
-  const response = await client.embeddings
+  const openai = client ?? new OpenAI({ logLevel: "off", timeout: 30_000 });
+  const response = await openai.embeddings
     .create({
       ...embeddingSettings,
-      input: chunks.map(({ content }) => content),
+      input: [...texts],
       encoding_format: "float",
     })
     .catch((error: unknown) => {
@@ -35,8 +44,8 @@ export async function embedChunks(
     });
 
   const { data, model, usage } = response ?? {};
-  if (!Array.isArray(data) || data.length !== chunks.length) {
-    throw new Error("OpenAI must return one embedding per chunk.");
+  if (!Array.isArray(data) || data.length !== texts.length) {
+    throw new Error("OpenAI must return one embedding per input.");
   }
 
   const inputTokens = usage?.prompt_tokens;
@@ -50,32 +59,33 @@ export async function embedChunks(
     throw new Error("OpenAI returned invalid embedding model or token usage metadata.");
   }
 
-  const embeddedChunks = new Array<EmbeddedChunk>(chunks.length);
+  const vectors = new Array<number[]>(texts.length);
   for (const row of data) {
     const index = row?.index;
     if (
       !Number.isInteger(index) ||
       index < 0 ||
-      index >= chunks.length ||
-      embeddedChunks[index] !== undefined
+      index >= texts.length ||
+      vectors[index] !== undefined
     ) {
       throw new Error("OpenAI returned an invalid or duplicate embedding index.");
     }
     if (
       !Array.isArray(row.embedding) ||
       row.embedding.length !== embeddingSettings.dimensions ||
-      !row.embedding.every(Number.isFinite)
+      !row.embedding.every(Number.isFinite) ||
+      !row.embedding.some((value) => value !== 0)
     ) {
-      throw new Error(`OpenAI returned an invalid embedding for chunk ${index}.`);
+      throw new Error(`OpenAI returned an invalid embedding for input ${index}.`);
     }
 
-    embeddedChunks[index] = { ...chunks[index], embedding: row.embedding };
+    vectors[index] = row.embedding;
   }
 
   return {
     model,
     dimensions: embeddingSettings.dimensions,
     inputTokens,
-    chunks: embeddedChunks,
+    vectors,
   };
 }

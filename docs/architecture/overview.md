@@ -2,7 +2,7 @@
 
 ## Current state
 
-The Phase 0 terminal program loads and chunks local Markdown documents, generates OpenAI embeddings, and persists chunk text, provenance, and vectors in local PostgreSQL with pgvector. Retrieval, generation, and the web and API applications are planned.
+The Phase 0 terminal program loads and chunks local Markdown documents, generates OpenAI embeddings, and stores and searches them in local PostgreSQL with pgvector. Search returns the original chunk text and source ranges. Context construction, generation, and the web and API applications are planned.
 
 ## Initial design
 

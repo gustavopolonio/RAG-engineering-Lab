@@ -2,7 +2,7 @@
 
 ## Current state
 
-The Phase 0 terminal program loads Markdown, chunks it, generates OpenAI embeddings, and stores them in local PostgreSQL with pgvector.
+The Phase 0 terminal program loads Markdown, chunks it, generates OpenAI embeddings, and stores and searches them in local PostgreSQL with pgvector.
 
 ## Phase 0 requirements
 
@@ -67,6 +67,16 @@ docker compose --env-file poc/.env -f poc/compose.yaml exec -T postgres \
   psql -U rag_lab -d rag_lab -c \
   'SELECT index_id, count(*) AS chunks, min(vector_dims(embedding)) AS dimensions FROM poc_chunk_embeddings GROUP BY index_id;'
 ```
+
+### Search the stored corpus
+
+With the local database running, the current corpus stored, and the API key available in `poc/.env`, run this from the repository root.
+
+```sh
+node --env-file=poc/.env poc/index.mts --search "How long until I get my money back?"
+```
+
+The source of the index ID is the current local corpus and its ingestion settings. If you edited the corpus, run `--store` to save that version before searching it. The search embeds one question and returns up to five matches sorted by ascending cosine distance. Each match includes the original passage, filename, and offsets. [pgvector search documentation](https://github.com/pgvector/pgvector#querying)
 
 The later [generation stage](epics/epic-00-planning-and-poc.md) will also need access to an OpenAI generation model.
 

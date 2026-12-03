@@ -1,7 +1,7 @@
-import { createHash } from "node:crypto";
-import { Client, DatabaseError } from "pg";
-import { defaultChunkOptions, type DocumentChunk } from "./chunk-document.mts";
-import { embedChunks, embeddingSettings } from "./embed-chunks.mts";
+import type { DocumentChunk } from "./chunk-document.mts";
+import { countIndexedChunks, getIndexId } from "./corpus-index.mts";
+import { withDatabase } from "./database.mts";
+import { embedChunks } from "./embed-chunks.mts";
 
 export async function storeEmbeddings(chunks: readonly DocumentChunk[], databaseUrl: string) {
   if (chunks.length === 0) {
@@ -12,29 +12,10 @@ export async function storeEmbeddings(chunks: readonly DocumentChunk[], database
     throw new Error("Each chunk must have a unique source filename and start offset.");
   }
 
-  const indexId = createHash("sha256")
-    .update(JSON.stringify({ chunking: defaultChunkOptions, embedding: embeddingSettings, chunks }))
-    .digest("hex");
+  const indexId = getIndexId(chunks);
 
-  const client = new Client({
-    connectionString: databaseUrl,
-    connectionTimeoutMillis: 5_000,
-    statement_timeout: 5_000,
-  });
-
-  try {
-    await client.connect().catch((error: unknown) => {
-      throw new Error("Could not connect to PostgreSQL. Check DATABASE_URL and that the database is running.", {
-        cause: error,
-      });
-    });
-
-    const existing = await client.query<{ count: number }>(
-      "SELECT count(*)::int AS count FROM poc_chunk_embeddings WHERE index_id = $1",
-      [indexId],
-    );
-    const storedCount = existing.rows[0].count;
-
+  return withDatabase(databaseUrl, async (client) => {
+    const storedCount = await countIndexedChunks(client, indexId);
     if (storedCount === chunks.length) {
       return { indexId, inserted: 0, reused: storedCount, inputTokens: 0 };
     }
@@ -66,15 +47,5 @@ export async function storeEmbeddings(chunks: readonly DocumentChunk[], database
 
     const inserted = rowCount ?? 0;
     return { indexId, inserted, reused: chunks.length - inserted, inputTokens: batch.inputTokens };
-  } catch (error) {
-    if (error instanceof DatabaseError) {
-      const detail = error.code === "42P01"
-        ? "Apply the Phase 0 database migration first."
-        : `SQLSTATE ${error.code}.`;
-      throw new Error(`Could not store embeddings in PostgreSQL. ${detail}`, { cause: error });
-    }
-    throw error;
-  } finally {
-    await client.end();
-  }
+  });
 }
