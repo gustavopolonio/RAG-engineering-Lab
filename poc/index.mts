@@ -3,13 +3,13 @@ import { loadDocuments } from "./load-documents.mts";
 
 try {
   const [option, question, ...extraOptions] = process.argv.slice(2);
-  const needsQuestion = option === "--search" || option === "--prompt";
+  const needsQuestion = option === "--search" || option === "--prompt" || option === "--ask";
   if (
     extraOptions.length > 0 ||
     (option !== undefined && option !== "--embed" && option !== "--store" && !needsQuestion) ||
     (needsQuestion ? !question?.trim() : question !== undefined)
   ) {
-    throw new Error('Usage: node poc/index.mts [--embed | --store | --search "question" | --prompt "question"]');
+    throw new Error('Usage: node poc/index.mts [--embed | --store | --search "question" | --prompt "question" | --ask "question"]');
   }
   if (option === "--embed" && !process.env.OPENAI_API_KEY?.trim()) {
     throw new Error("Set OPENAI_API_KEY to use --embed.");
@@ -54,7 +54,11 @@ try {
       const search = await searchChunks(question, chunks, databaseUrl);
       if (option === "--prompt") {
         const { buildPrompt } = await import("./build-prompt.mts");
-        result = { indexId: search.indexId, prompt: buildPrompt(question, search.matches) };
+        result = { indexId: search.indexId, prompt: buildPrompt(question, search.matches).prompt };
+      } else if (option === "--ask") {
+        const { generateAnswer } = await import("./generate-answer.mts");
+        const answer = await generateAnswer(question, search.matches);
+        result = { indexId: search.indexId, ...answer };
       } else {
         result = { ...summary, search };
       }

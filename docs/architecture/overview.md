@@ -2,7 +2,7 @@
 
 ## Current state
 
-The Phase 0 terminal program loads and chunks local Markdown documents, generates OpenAI embeddings, and stores and searches them in local PostgreSQL with pgvector. The prompt builder uses the retrieved text and source ranges as evidence. Answer generation and the web and API applications are planned.
+The Phase 0 terminal program loads and chunks local Markdown documents, generates OpenAI embeddings, and stores and searches them in local PostgreSQL with pgvector. It builds a prompt from the retrieved text and can generate cited answers through the Responses API. Local generation checks use simulated responses while the live check awaits key permission. The web and API applications are planned.
 
 ## Initial design
 

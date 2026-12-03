@@ -24,6 +24,8 @@ The Phase 0 command derives the index ID from the current corpus and checks that
 
 The Phase 0 prompt builder carries the ranked passages into the model input with source IDs and offsets. Separate instructions restrict answers to that evidence and define how to cite sources or respond when evidence is insufficient. See the [prompt inspection command](../development/setup.md#inspect-the-grounded-prompt).
 
+The [generation command](../development/setup.md#generate-a-grounded-answer) requests a structured answer and checks that its citations refer to supplied sources. It returns the source filenames and offsets with the answer. An insufficient-evidence result can include cited guidance when the sources provide it.
+
 The MVP uses cosine similarity with configurable Top-K and a similarity threshold. Return scores and metadata, filter by project and index, and make retrieval independently inspectable. Build context within a token budget. Generate grounded answers with source citations, handle insufficient context, and capture token usage, estimated cost, and latency. Persist pipeline runs and expose stage details in the playground as the configuration and orchestration work lands.
 
 ## Advanced query

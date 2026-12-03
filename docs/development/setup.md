@@ -2,7 +2,7 @@
 
 ## Current state
 
-The Phase 0 terminal program loads Markdown, chunks it, generates OpenAI embeddings, and stores and searches them in local PostgreSQL with pgvector. It can print a prompt built from retrieved passages.
+The Phase 0 terminal program loads Markdown, chunks it, generates OpenAI embeddings, and stores and searches them in local PostgreSQL with pgvector. It can print the retrieved prompt and request a cited response. Live generation awaits Responses Write permission on the project key.
 
 ## Phase 0 requirements
 
@@ -88,7 +88,17 @@ node --env-file=poc/.env poc/index.mts --prompt "How long until I get my money b
 
 The command embeds the question and prints the index ID and constructed prompt. The prompt's `instructions` tell the model to treat sources as evidence, cite the provided source IDs, and say when the available evidence is insufficient. Its `input` contains the question and up to five passages in retrieval order, with IDs such as `S1`, filenames, offsets, and original text.
 
-The later [generation stage](epics/epic-00-planning-and-poc.md) will send this prompt to an OpenAI generation model.
+### Generate a grounded answer
+
+The project key needs access to Embeddings and **Responses Write** (`api.responses.write`). If the project restricts model access, allow `gpt-6-luna` under project model usage. [OpenAI project API key settings](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform) · [GPT-6 Luna model](https://developers.openai.com/api/docs/models/gpt-6-luna)
+
+With the local database running and the corpus stored, run this from the repository root.
+
+```sh
+node --env-file=poc/.env poc/index.mts --ask "How long until I get my money back?"
+```
+
+The command retrieves up to five passages and sends the grounded prompt to the Responses API. It reports an answer status, the answer, source citations with filenames and offsets, and the model used. A supported answer requires at least one valid source citation. The insufficient-evidence status indicates that the retrieved passages could not resolve the question. [OpenAI Structured Outputs guide](https://developers.openai.com/api/docs/guides/structured-outputs)
 
 ## Phase 1 requirements
 

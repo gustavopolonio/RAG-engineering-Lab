@@ -1,5 +1,6 @@
-import OpenAI from "openai";
+import type OpenAI from "openai";
 import type { DocumentChunk } from "./chunk-document.mts";
+import { createOpenAIClient, requestOpenAI } from "./openai-client.mts";
 
 export interface EmbeddedChunk extends DocumentChunk {
   embedding: number[];
@@ -30,18 +31,15 @@ export async function embedTexts(texts: readonly string[], client?: OpenAI) {
     throw new Error("Provide at least one input and ensure every input contains text.");
   }
 
-  const openai = client ?? new OpenAI({ logLevel: "off", timeout: 30_000 });
-  const response = await openai.embeddings
-    .create({
+  const openai = client ?? createOpenAIClient();
+  const response = await requestOpenAI(
+    "embedding",
+    openai.embeddings.create({
       ...embeddingSettings,
       input: [...texts],
       encoding_format: "float",
-    })
-    .catch((error: unknown) => {
-      const status = error instanceof OpenAI.APIError ? error.status : undefined;
-      const detail = status === undefined ? "Check connectivity and try again." : `HTTP ${status}.`;
-      throw new Error(`OpenAI embedding request failed. ${detail}`, { cause: error });
-    });
+    }),
+  );
 
   const { data, model, usage } = response ?? {};
   if (!Array.isArray(data) || data.length !== texts.length) {

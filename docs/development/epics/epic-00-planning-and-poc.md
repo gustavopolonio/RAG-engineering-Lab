@@ -2,7 +2,7 @@
 
 **Phase** 0 · Planning and proof of concept
 
-**Completion status** Planning, ingestion, live embedding generation, pgvector storage, similarity search, and context prompt construction complete. Answer generation is next.
+**Completion status** Planning, ingestion, live embedding generation, pgvector storage, similarity search, and context prompt construction complete. Answer generation is implemented and awaiting a live check.
 
 ## Objective
 
@@ -36,7 +36,7 @@ The [terminal command](../setup.md#phase-0-requirements) produced 18 chunks from
 
 The [live similarity search](../setup.md#search-the-stored-corpus) ranked the refund timing passage in DOC-002 first for “How long until I get my money back?” A separate pgvector check verified exact ranking, tie order, Top-K, and exclusion of a matching vector from another index.
 
-The [grounded prompt check](../setup.md#inspect-the-grounded-prompt) included all five retrieved passages, with DOC-002's refund timing passage labeled `S1`. Next, implement **E00-11** to generate the answer from the prompt.
+The [grounded prompt check](../setup.md#inspect-the-grounded-prompt) included all five retrieved passages, with DOC-002's refund timing passage labeled `S1`. The [answer command](../setup.md#generate-a-grounded-answer) has been implemented and checked with simulated OpenAI responses. The live attempt reached the Responses API and found that the project key still needs `api.responses.write`. Complete **E00-11** by verifying a cited answer and an insufficient-evidence result with the live API.
 
 ### Sample retrieval checks
 
