@@ -4,6 +4,8 @@ RAG Engineering Lab is a domain-agnostic playground for developers to configure,
 
 The initial architecture decisions are accepted. The Phase 0 terminal program loads and chunks the sample corpus, generates OpenAI embeddings, and stores and searches them in PostgreSQL with pgvector. It uses the retrieved passages to generate cited answers through the OpenAI Responses API.
 
+The MVP monorepo root is initialized. See the [project foundation epic](docs/development/epics/epic-01-project-foundation.md) for the next setup tasks.
+
 | Find | Start here |
 | --- | --- |
 | Product scope, MVP completion criteria, and open product questions | [Product requirements](docs/product/prd.md) |
