@@ -146,3 +146,11 @@ With `psql` installed on the host, run the following check and use the root `.en
 ```sh
 psql -h 127.0.0.1 -p 5435 -U rag_lab -d rag_lab -W -c "SELECT '[1,0,0]'::vector <=> '[1,0,0]'::vector AS distance;"
 ```
+
+### Application migrations
+
+Set `DATABASE_URL` in the ignored root `.env` with the same password as `MVP_POSTGRES_PASSWORD`. URL-encode the password when it contains characters that are reserved in a URL. See [the example](../../.env.example).
+
+Run `pnpm --filter @rag-lab/api db:migrate` from the repository root after starting PostgreSQL. Drizzle records applied migrations in the database and skips them on subsequent runs. The [first migration](../../apps/api/drizzle/0000_create_projects.sql) creates the `projects` table with a database-generated UUID, required name, and creation and update timestamps. Both timestamps default to the insertion time.
+
+When changing the [Drizzle schema](../../apps/api/src/db/schema.ts), run `pnpm --filter @rag-lab/api db:generate --name <change_name>` and review the generated SQL and snapshots before applying it.

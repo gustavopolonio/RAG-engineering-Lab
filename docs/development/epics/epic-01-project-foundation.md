@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The MVP database accepts local connections and runs pgvector queries. Drizzle and migrations are next.
+**Completion status** In progress. Drizzle can connect to the MVP database and the first migration is applied. Environment validation is next.
 
 ## Objective
 
@@ -26,7 +26,7 @@ Monorepo, local development services, application configuration, shared engineer
 - [x] **E01-06** Configure ESLint and Prettier.
 - [x] **E01-07** Configure Docker Compose.
 - [x] **E01-08** Configure PostgreSQL with pgvector.
-- [ ] **E01-09** Configure Drizzle ORM and migrations.
+- [x] **E01-09** Configure Drizzle ORM and migrations.
 - [ ] **E01-10** Configure environment variable validation.
 - [ ] **E01-11** Implement centralized error handling.
 - [ ] **E01-12** Configure structured logging.

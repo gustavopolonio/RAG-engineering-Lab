@@ -4,6 +4,7 @@
     "target": "ES2022",
     "module": "NodeNext",
     "types": ["node"],
+    "skipLibCheck": true,
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
     "rewriteRelativeImportExtensions": true,

@@ -2,3 +2,4 @@
 **/dist/
 **/next-env.d.ts
 **/*.tsbuildinfo
+apps/api/drizzle/
