@@ -2,7 +2,7 @@
 
 ## Current state
 
-The Phase 0 terminal program loads Markdown, chunks it, generates OpenAI embeddings, and stores and searches them in local PostgreSQL with pgvector.
+The Phase 0 terminal program loads Markdown, chunks it, generates OpenAI embeddings, and stores and searches them in local PostgreSQL with pgvector. It can print a prompt built from retrieved passages.
 
 ## Phase 0 requirements
 
@@ -78,7 +78,17 @@ node --env-file=poc/.env poc/index.mts --search "How long until I get my money b
 
 The source of the index ID is the current local corpus and its ingestion settings. If you edited the corpus, run `--store` to save that version before searching it. The search embeds one question and returns up to five matches sorted by ascending cosine distance. Each match includes the original passage, filename, and offsets. [pgvector search documentation](https://github.com/pgvector/pgvector#querying)
 
-The later [generation stage](epics/epic-00-planning-and-poc.md) will also need access to an OpenAI generation model.
+### Inspect the grounded prompt
+
+With the same database and API key configuration used for search, run this command from the repository root.
+
+```sh
+node --env-file=poc/.env poc/index.mts --prompt "How long until I get my money back?"
+```
+
+The command embeds the question and prints the index ID and constructed prompt. The prompt's `instructions` tell the model to treat sources as evidence, cite the provided source IDs, and say when the available evidence is insufficient. Its `input` contains the question and up to five passages in retrieval order, with IDs such as `S1`, filenames, offsets, and original text.
+
+The later [generation stage](epics/epic-00-planning-and-poc.md) will send this prompt to an OpenAI generation model.
 
 ## Phase 1 requirements
 

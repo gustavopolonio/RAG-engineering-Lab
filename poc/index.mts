@@ -3,12 +3,13 @@ import { loadDocuments } from "./load-documents.mts";
 
 try {
   const [option, question, ...extraOptions] = process.argv.slice(2);
+  const needsQuestion = option === "--search" || option === "--prompt";
   if (
     extraOptions.length > 0 ||
-    (option !== undefined && !["--embed", "--store", "--search"].includes(option)) ||
-    (option === "--search" ? !question?.trim() : question !== undefined)
+    (option !== undefined && option !== "--embed" && option !== "--store" && !needsQuestion) ||
+    (needsQuestion ? !question?.trim() : question !== undefined)
   ) {
-    throw new Error('Usage: node poc/index.mts [--embed | --store | --search "question"]');
+    throw new Error('Usage: node poc/index.mts [--embed | --store | --search "question" | --prompt "question"]');
   }
   if (option === "--embed" && !process.env.OPENAI_API_KEY?.trim()) {
     throw new Error("Set OPENAI_API_KEY to use --embed.");
@@ -39,7 +40,7 @@ try {
       inputTokens: batch.inputTokens,
     };
     result = { ...summary, embeddings };
-  } else if (option === "--store" || option === "--search") {
+  } else if (option === "--store" || needsQuestion) {
     const databaseUrl = process.env.DATABASE_URL?.trim();
     if (!databaseUrl) {
       throw new Error(`Set DATABASE_URL to use ${option}.`);
@@ -50,7 +51,13 @@ try {
       result = { ...summary, storage: await storeEmbeddings(chunks, databaseUrl) };
     } else {
       const { searchChunks } = await import("./search-chunks.mts");
-      result = { ...summary, search: await searchChunks(question, chunks, databaseUrl) };
+      const search = await searchChunks(question, chunks, databaseUrl);
+      if (option === "--prompt") {
+        const { buildPrompt } = await import("./build-prompt.mts");
+        result = { indexId: search.indexId, prompt: buildPrompt(question, search.matches) };
+      } else {
+        result = { ...summary, search };
+      }
     }
   }
   console.log(JSON.stringify(result, null, 2));

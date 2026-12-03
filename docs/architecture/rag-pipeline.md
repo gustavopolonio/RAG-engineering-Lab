@@ -22,6 +22,8 @@ User query → query embedding → vector similarity search → retrieved chunks
 
 The Phase 0 command derives the index ID from the current corpus and checks that its vectors are stored before embedding the question. It uses the same embedding settings as ingestion and ranks chunks from that index by exact cosine distance. See the [search command](../development/setup.md#search-the-stored-corpus). [pgvector distance operators](https://github.com/pgvector/pgvector#querying)
 
+The Phase 0 prompt builder carries the ranked passages into the model input with source IDs and offsets. Separate instructions restrict answers to that evidence and define how to cite sources or respond when evidence is insufficient. See the [prompt inspection command](../development/setup.md#inspect-the-grounded-prompt).
+
 The MVP uses cosine similarity with configurable Top-K and a similarity threshold. Return scores and metadata, filter by project and index, and make retrieval independently inspectable. Build context within a token budget. Generate grounded answers with source citations, handle insufficient context, and capture token usage, estimated cost, and latency. Persist pipeline runs and expose stage details in the playground as the configuration and orchestration work lands.
 
 ## Advanced query
