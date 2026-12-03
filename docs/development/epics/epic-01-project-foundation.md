@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The monorepo root is initialized. pnpm workspace configuration is next.
+**Completion status** In progress. The pnpm workspace is configured. Next.js initialization is next.
 
 ## Objective
 
@@ -19,7 +19,7 @@ Monorepo, local development services, application configuration, shared engineer
 ## Tasks
 
 - [x] **E01-01** Initialize the monorepo.
-- [ ] **E01-02** Configure pnpm workspaces.
+- [x] **E01-02** Configure pnpm workspaces.
 - [ ] **E01-03** Initialize Next.js application.
 - [ ] **E01-04** Initialize Express.js API.
 - [ ] **E01-05** Configure TypeScript.
@@ -33,7 +33,7 @@ Monorepo, local development services, application configuration, shared engineer
 - [ ] **E01-13** Configure testing infrastructure.
 - [ ] **E01-14** Implement project CRUD operations.
 
-The private [root package](../../../package.json) identifies the monorepo and pins pnpm. The [foundation decision](../../architecture/decisions/0001-application-and-poc-boundaries.md) defines the application layout.
+The private [root package](../../../package.json) identifies the monorepo and pins pnpm. The [workspace manifest](../../../pnpm-workspace.yaml) discovers application and shared packages, with dependencies resolved in the root lockfile. The [foundation decision](../../architecture/decisions/0001-application-and-poc-boundaries.md) defines the application layout.
 
 ## Acceptance criteria
 

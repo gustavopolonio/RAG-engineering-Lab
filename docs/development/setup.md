@@ -17,8 +17,8 @@ The loader reads regular UTF-8 Markdown files directly inside [poc/knowledge-bas
 Install the proof of concept's dependencies and run its strict TypeScript check from the repository root.
 
 ```sh
-pnpm --dir poc install --frozen-lockfile
-pnpm --dir poc run typecheck
+pnpm --dir poc --ignore-workspace install --frozen-lockfile
+pnpm --dir poc --ignore-workspace run typecheck
 ```
 
 The [local TypeScript configuration](../../poc/tsconfig.json) loads the Node.js 22 type declarations so the editor and compiler can resolve Node globals and built-in modules.
@@ -102,7 +102,7 @@ The command retrieves up to five passages and sends the grounded prompt to the R
 
 ## Phase 1 requirements
 
-The private [root package manifest](../../package.json) pins pnpm 10.20.0. The terminal proof of concept remains a standalone package in `poc/`.
+The private [root package manifest](../../package.json) pins pnpm 10.20.0. The [workspace manifest](../../pnpm-workspace.yaml) picks up applications in `apps/*` and shared packages in `packages/*`. Install workspace dependencies from the repository root with `pnpm install --frozen-lockfile`. The terminal proof of concept remains a standalone package in `poc/` with its own lockfile.
 
 The [project foundation](epics/epic-01-project-foundation.md) introduces pnpm workspaces, Docker Compose, the web and API applications, Drizzle migrations, environment validation, and the lint, format, and test toolchain. Document supported versions, required settings and safe examples, database initialization, and verified commands for startup, tests, linting, and type checking as each becomes available. See the [technology stack](../architecture/tech-stack.md) for planned components.
 
