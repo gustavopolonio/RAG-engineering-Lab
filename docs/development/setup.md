@@ -133,4 +133,16 @@ docker compose up -d --wait
 docker compose ps
 ```
 
-The [root Compose file](../../compose.yaml) runs a PostgreSQL 17 image with pgvector available. The `rag_lab` database is reachable on `127.0.0.1:5435`, and its named volume is separate from the PoC database on port 5434. Run `docker compose stop postgres` to stop the MVP database while keeping its data. [E01-08](epics/epic-01-project-foundation.md#tasks) covers enabling and verifying the vector extension in the MVP database.
+The [root Compose file](../../compose.yaml) runs PostgreSQL 17. The `rag_lab` database is reachable on `127.0.0.1:5435`, and its named volume is separate from the PoC database on port 5434. Run `docker compose stop postgres` to stop the MVP database while keeping its data.
+
+The [initialization SQL](../../database/init/001_enable_vector.sql) enables pgvector when PostgreSQL initializes a new volume. If the volume existed before this script was added, apply it in place after starting the container.
+
+```sh
+docker compose exec -T postgres psql -U rag_lab -d rag_lab -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/001_enable_vector.sql
+```
+
+With `psql` installed on the host, run the following check and use the root `.env` password when prompted. The expected result is `0` for identical vectors.
+
+```sh
+psql -h 127.0.0.1 -p 5435 -U rag_lab -d rag_lab -W -c "SELECT '[1,0,0]'::vector <=> '[1,0,0]'::vector AS distance;"
+```

@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The MVP database container starts through Docker Compose. PostgreSQL and pgvector configuration is next.
+**Completion status** In progress. The MVP database accepts local connections and runs pgvector queries. Drizzle and migrations are next.
 
 ## Objective
 
@@ -25,7 +25,7 @@ Monorepo, local development services, application configuration, shared engineer
 - [x] **E01-05** Configure TypeScript.
 - [x] **E01-06** Configure ESLint and Prettier.
 - [x] **E01-07** Configure Docker Compose.
-- [ ] **E01-08** Configure PostgreSQL with pgvector.
+- [x] **E01-08** Configure PostgreSQL with pgvector.
 - [ ] **E01-09** Configure Drizzle ORM and migrations.
 - [ ] **E01-10** Configure environment variable validation.
 - [ ] **E01-11** Implement centralized error handling.
