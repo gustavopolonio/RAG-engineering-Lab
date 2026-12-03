@@ -12,7 +12,7 @@ export interface EmbeddingBatch {
   chunks: EmbeddedChunk[];
 }
 
-const embeddingSettings = { model: "text-embedding-3-small", dimensions: 1536 } as const;
+export const embeddingSettings = { model: "text-embedding-3-small", dimensions: 1536 } as const;
 
 export async function embedChunks(
   chunks: readonly DocumentChunk[],

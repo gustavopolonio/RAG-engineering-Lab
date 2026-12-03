@@ -9,7 +9,7 @@ Data source → document loading → text extraction → text normalization
             → chunking → embedding generation → vector storage
 ```
 
-The Phase 0 program loads local Markdown and chunks it with fixed character windows. Its optional embedding stage sends the chunk text in one batch and matches each vector to its source chunk by the returned input index. See the [local commands and defaults](../development/setup.md#phase-0-requirements).
+The Phase 0 program loads local Markdown and chunks it with fixed character windows. Its embedding stage sends the chunk text in one batch and matches each vector to its source chunk by the returned input index. The storage command writes all vectors and source metadata in one PostgreSQL statement. The same chunks and ingestion settings resolve to the same index ID, so a repeat run reuses the stored vectors. See the [local commands and defaults](../development/setup.md#phase-0-requirements).
 
 MVP ingestion uses TXT and Markdown sources and token-aware fixed-size chunking with configurable size and overlap. Preserve original content and metadata, track processing status, prevent accidental duplicate ingestion, and support deletion and cleanup. The [ingestion epic](../development/epics/epic-02-knowledge-base-ingestion.md) also includes conditional PDF support.
 

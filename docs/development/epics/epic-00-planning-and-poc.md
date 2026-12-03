@@ -2,7 +2,7 @@
 
 **Phase** 0 · Planning and proof of concept
 
-**Completion status** Planning, sample corpus, document loading, chunking, and live embedding generation complete. Vector storage is next.
+**Completion status** Planning, ingestion, live embedding generation, and pgvector storage complete. Similarity search is next.
 
 ## Objective
 
@@ -25,14 +25,14 @@ Owner approval of the planning foundation before implementation. See [Phase 0 pr
 - [x] **E00-05** Implement basic document loading.
 - [x] **E00-06** Implement fixed-size chunking.
 - [x] **E00-07** Generate embeddings using the OpenAI API.
-- [ ] **E00-08** Store embeddings in PostgreSQL with pgvector.
+- [x] **E00-08** Store embeddings in PostgreSQL with pgvector.
 - [ ] **E00-09** Implement basic vector similarity search.
 - [ ] **E00-10** Construct an LLM prompt using retrieved context.
 - [ ] **E00-11** Generate a grounded response.
 - [ ] **E00-12** Manually inspect retrieval and generation results.
 - [ ] **E00-13** Document findings and technical decisions.
 
-The [terminal command](../setup.md#phase-0-requirements) produced 18 chunks from the six DemoShop documents. Simulated SDK responses verified item ordering and error handling. The [live embedding check](../setup.md#generate-embeddings) returned 18 vectors with 1,536 dimensions each and reported 1,313 input tokens for the batch. Next, implement **E00-08** to store the vectors.
+The [terminal command](../setup.md#phase-0-requirements) produced 18 chunks from the six DemoShop documents. The [live embedding check](../setup.md#generate-embeddings) returned 18 vectors with 1,536 dimensions each and reported 1,313 input tokens. The [storage check](../setup.md#store-embeddings-in-pgvector) confirmed all 18 vectors, their chunk text, and their source ranges in PostgreSQL. A second run without an OpenAI key reused all rows and reported zero input tokens. Next, implement **E00-09** to search the stored vectors.
 
 ### Sample retrieval checks
 

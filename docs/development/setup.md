@@ -2,7 +2,7 @@
 
 ## Current state
 
-The Phase 0 Markdown loader and chunker run locally. The optional OpenAI embedding stage has been verified against the live API.
+The Phase 0 terminal program loads Markdown, chunks it, generates OpenAI embeddings, and stores them in local PostgreSQL with pgvector.
 
 ## Phase 0 requirements
 
@@ -40,7 +40,35 @@ To load `OPENAI_API_KEY` from the ignored file `poc/.env`, use the command that 
 
 The embedding stage sends all DemoShop chunks in one request using `text-embedding-3-small` at 1,536 dimensions. The terminal summary reports how many embeddings were returned, the model, dimensions, and input tokens. The six fixtures should yield 18 embeddings. [OpenAI Embeddings API reference](https://developers.openai.com/api/reference/resources/embeddings/methods/create)
 
-The end-to-end [terminal proof of concept](epics/epic-00-planning-and-poc.md) will also need PostgreSQL with pgvector and access to an OpenAI generation model. Keep provider credentials and database connection details in local configuration outside source control.
+### Store embeddings in pgvector
+
+For the bundled local database, add these settings to the ignored `poc/.env`. Use the same locally generated hexadecimal password for both entries and keep your existing `OPENAI_API_KEY` in the file.
+
+```dotenv
+POC_POSTGRES_PASSWORD=replace_with_local_password
+DATABASE_URL=postgresql://rag_lab:replace_with_local_password@127.0.0.1:5434/rag_lab
+```
+
+From the repository root, start PostgreSQL 17 with pgvector and write the DemoShop corpus.
+
+```sh
+docker compose --env-file poc/.env -f poc/compose.yaml up -d --wait
+node --env-file=poc/.env poc/index.mts --store
+```
+
+The database listens on loopback port 5434. Its named Docker volume retains the vectors across container restarts. The [initial SQL migration](../../poc/migrations/001_create_chunk_embeddings.sql) runs when the volume is first initialized. To use a separate PostgreSQL instance with pgvector available, apply the same SQL migration there and point `DATABASE_URL` to that database.
+
+The command reports an index ID, inserted and reused chunk counts, and input token usage. The first complete DemoShop write inserts 18 rows in one statement. Rerunning with the same chunk text, source ranges, and settings reuses that index without an embedding API request. A changed chunk or setting produces a new index ID and leaves prior versions available.
+
+Inspect the number and dimensions of the vectors per index.
+
+```sh
+docker compose --env-file poc/.env -f poc/compose.yaml exec -T postgres \
+  psql -U rag_lab -d rag_lab -c \
+  'SELECT index_id, count(*) AS chunks, min(vector_dims(embedding)) AS dimensions FROM poc_chunk_embeddings GROUP BY index_id;'
+```
+
+The later [generation stage](epics/epic-00-planning-and-poc.md) will also need access to an OpenAI generation model.
 
 ## Phase 1 requirements
 
