@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The Next.js app is initialized. Express initialization is next.
+**Completion status** In progress. The Next.js app and Express API run locally. Shared TypeScript configuration is next.
 
 ## Objective
 
@@ -21,7 +21,7 @@ Monorepo, local development services, application configuration, shared engineer
 - [x] **E01-01** Initialize the monorepo.
 - [x] **E01-02** Configure pnpm workspaces.
 - [x] **E01-03** Initialize Next.js application.
-- [ ] **E01-04** Initialize Express.js API.
+- [x] **E01-04** Initialize Express.js API.
 - [ ] **E01-05** Configure TypeScript.
 - [ ] **E01-06** Configure ESLint and Prettier.
 - [ ] **E01-07** Configure Docker Compose.

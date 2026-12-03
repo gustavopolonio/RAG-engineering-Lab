@@ -111,3 +111,7 @@ Local services use loopback access by default. The [runtime decision](../archite
 ### Web app
 
 Run `pnpm --filter @rag-lab/web dev` and open `http://127.0.0.1:3000`. The production build is `pnpm --filter @rag-lab/web build`. If Turbopack's worker port is unavailable in a restricted environment, use `pnpm --filter @rag-lab/web build --webpack`.
+
+### API
+
+Run `pnpm --filter @rag-lab/api dev`. The health endpoint at `http://127.0.0.1:3001/health` returns `{"status":"ok"}`. Set `PORT` to override the default. To run the compiled API, use `pnpm --filter @rag-lab/api build` followed by `pnpm --filter @rag-lab/api start`.
