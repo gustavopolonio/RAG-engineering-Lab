@@ -3,9 +3,19 @@
   "private": true,
   "packageManager": "pnpm@10.20.0",
   "scripts": {
+    "lint": "eslint apps --max-warnings 0",
+    "format": "prettier --write apps eslint.config.mjs package.json pnpm-workspace.yaml tsconfig.base.json",
+    "format:check": "prettier --check apps eslint.config.mjs package.json pnpm-workspace.yaml tsconfig.base.json",
     "typecheck": "pnpm -r run typecheck"
   },
   "devDependencies": {
-    "typescript": "6.0.3"
+    "@eslint/js": "10.0.1",
+    "@next/eslint-plugin-next": "16.5.0",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
   }
 }

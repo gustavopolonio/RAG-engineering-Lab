@@ -4,7 +4,7 @@ RAG Engineering Lab is a domain-agnostic playground for developers to configure,
 
 The initial architecture decisions are accepted. The Phase 0 terminal program loads and chunks the sample corpus, generates OpenAI embeddings, and stores and searches them in PostgreSQL with pgvector. It uses the retrieved passages to generate cited answers through the OpenAI Responses API.
 
-The MVP pnpm workspace is configured. See the [project foundation epic](docs/development/epics/epic-01-project-foundation.md) for the next setup tasks.
+The MVP pnpm workspace has a Next.js web app, an Express API, and shared TypeScript, ESLint, and Prettier commands. See the [local setup](docs/development/setup.md#phase-1-requirements) to run them.
 
 | Find | Start here |
 | --- | --- |

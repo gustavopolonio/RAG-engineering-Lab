@@ -119,3 +119,7 @@ Run `pnpm --filter @rag-lab/api dev`. The health endpoint at `http://127.0.0.1:3
 ### Type checking
 
 Run `pnpm typecheck` from the repository root. Both apps extend the [shared strict configuration](../../tsconfig.base.json). Next.js generates its route types before checking the web app. Express uses Node.js module resolution.
+
+### Linting and formatting
+
+From the repository root, run `pnpm lint` and `pnpm format:check` to check the MVP app source. Run `pnpm format` to format the apps and their shared workspace configuration. ESLint applies TypeScript rules to both apps and adds Next.js and React Hooks rules for the web app. The standalone PoC keeps its own commands.

@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Both apps share a strict TypeScript configuration. ESLint and Prettier are next.
+**Completion status** In progress. The web and API apps have shared TypeScript, linting, and formatting checks. Docker Compose is next.
 
 ## Objective
 
@@ -23,7 +23,7 @@ Monorepo, local development services, application configuration, shared engineer
 - [x] **E01-03** Initialize Next.js application.
 - [x] **E01-04** Initialize Express.js API.
 - [x] **E01-05** Configure TypeScript.
-- [ ] **E01-06** Configure ESLint and Prettier.
+- [x] **E01-06** Configure ESLint and Prettier.
 - [ ] **E01-07** Configure Docker Compose.
 - [ ] **E01-08** Configure PostgreSQL with pgvector.
 - [ ] **E01-09** Configure Drizzle ORM and migrations.
