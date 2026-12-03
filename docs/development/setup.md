@@ -2,7 +2,7 @@
 
 ## Current state
 
-The Phase 0 terminal program loads Markdown, chunks it, generates OpenAI embeddings, and stores and searches them in local PostgreSQL with pgvector. It can print the retrieved prompt and request a cited response. Live generation awaits Responses Write permission on the project key.
+The Phase 0 terminal program loads Markdown, chunks it, generates OpenAI embeddings, and stores and searches them in local PostgreSQL with pgvector. It can print the retrieved prompt and return a cited response. Live generation was verified on the DemoShop corpus.
 
 ## Phase 0 requirements
 

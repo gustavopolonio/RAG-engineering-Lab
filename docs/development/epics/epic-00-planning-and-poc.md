@@ -2,7 +2,7 @@
 
 **Phase** 0 · Planning and proof of concept
 
-**Completion status** Planning, ingestion, live embedding generation, pgvector storage, similarity search, and context prompt construction complete. Answer generation is implemented and awaiting a live check.
+**Completion status** The terminal pipeline is implemented and live answer generation is verified. Manual result review is next.
 
 ## Objective
 
@@ -28,7 +28,7 @@ Owner approval of the planning foundation before implementation. See [Phase 0 pr
 - [x] **E00-08** Store embeddings in PostgreSQL with pgvector.
 - [x] **E00-09** Implement basic vector similarity search.
 - [x] **E00-10** Construct an LLM prompt using retrieved context.
-- [ ] **E00-11** Generate a grounded response.
+- [x] **E00-11** Generate a grounded response.
 - [ ] **E00-12** Manually inspect retrieval and generation results.
 - [ ] **E00-13** Document findings and technical decisions.
 
@@ -36,7 +36,7 @@ The [terminal command](../setup.md#phase-0-requirements) produced 18 chunks from
 
 The [live similarity search](../setup.md#search-the-stored-corpus) ranked the refund timing passage in DOC-002 first for “How long until I get my money back?” A separate pgvector check verified exact ranking, tie order, Top-K, and exclusion of a matching vector from another index.
 
-The [grounded prompt check](../setup.md#inspect-the-grounded-prompt) included all five retrieved passages, with DOC-002's refund timing passage labeled `S1`. The [answer command](../setup.md#generate-a-grounded-answer) has been implemented and checked with simulated OpenAI responses. The live attempt reached the Responses API and found that the project key still needs `api.responses.write`. Complete **E00-11** by verifying a cited answer and an insufficient-evidence result with the live API.
+The [grounded prompt check](../setup.md#inspect-the-grounded-prompt) included all five retrieved passages, with DOC-002's refund timing passage labeled `S1`. The [live answer command](../setup.md#generate-a-grounded-answer) used `gpt-6-luna` and cited DOC-002 for the seven-business-day refund window after inspection. When asked to confirm a fictional order's cancellation, it returned `insufficient_evidence` and cited DOC-006 for the support process. Next, complete **E00-12** by inspecting retrieval and generation results across the sample questions below.
 
 ### Sample retrieval checks
 
