@@ -2,7 +2,7 @@
 
 **Phase** 0 · Planning and proof of concept
 
-**Completion status** The terminal pipeline is implemented and live answer generation is verified. Manual result review is next.
+**Completion status** Complete. The terminal pipeline, manual review, and findings are recorded.
 
 ## Objective
 
@@ -29,14 +29,14 @@ Owner approval of the planning foundation before implementation. See [Phase 0 pr
 - [x] **E00-09** Implement basic vector similarity search.
 - [x] **E00-10** Construct an LLM prompt using retrieved context.
 - [x] **E00-11** Generate a grounded response.
-- [ ] **E00-12** Manually inspect retrieval and generation results.
-- [ ] **E00-13** Document findings and technical decisions.
+- [x] **E00-12** Manually inspect retrieval and generation results.
+- [x] **E00-13** Document findings and technical decisions.
 
 The [terminal command](../setup.md#phase-0-requirements) produced 18 chunks from the six DemoShop documents. The [live embedding check](../setup.md#generate-embeddings) returned 18 vectors with 1,536 dimensions each and reported 1,313 input tokens. The [storage check](../setup.md#store-embeddings-in-pgvector) confirmed all 18 vectors, their chunk text, and their source ranges in PostgreSQL. A second run without an OpenAI key reused all rows and reported zero input tokens.
 
 The [live similarity search](../setup.md#search-the-stored-corpus) ranked the refund timing passage in DOC-002 first for “How long until I get my money back?” A separate pgvector check verified exact ranking, tie order, Top-K, and exclusion of a matching vector from another index.
 
-The [grounded prompt check](../setup.md#inspect-the-grounded-prompt) included all five retrieved passages, with DOC-002's refund timing passage labeled `S1`. The [live answer command](../setup.md#generate-a-grounded-answer) used `gpt-6-luna` and cited DOC-002 for the seven-business-day refund window after inspection. When asked to confirm a fictional order's cancellation, it returned `insufficient_evidence` and cited DOC-006 for the support process. Next, complete **E00-12** by inspecting retrieval and generation results across the sample questions below.
+The [grounded prompt check](../setup.md#inspect-the-grounded-prompt) included all five retrieved passages, with DOC-002's refund timing passage labeled `S1`. The [live answer command](../setup.md#generate-a-grounded-answer) used `gpt-6-luna`.
 
 ### Sample retrieval checks
 
@@ -49,6 +49,19 @@ These questions identify expected evidence for later manual checks. Keep them ou
 | Which shipping option is free on a USD 75 order, and how long does it take? | Standard shipping is free and takes an estimated five to eight business days after dispatch. | [DOC-003](../../../poc/knowledge-base/DOC-003_shipping_policy.md) |
 | Does the Adjustable Reading Lamp qualify for the limited electronics warranty? | Yes. It is a physical electronic product and the warranty lasts 12 months from delivery, subject to its coverage terms. | [DOC-004](../../../poc/knowledge-base/DOC-004_product_warranty.md), [DOC-005](../../../poc/knowledge-base/DOC-005_product_catalog.md) |
 | Can you confirm that my order was canceled? | The corpus cannot confirm an individual order's status. DemoShop support handles cancellation requests. | [DOC-006](../../../poc/knowledge-base/DOC-006_faq.md) |
+
+### Manual review findings
+
+| Case | Observed result |
+| --- | --- |
+| USD 60 installments | The first retrieved passage supported three interest-free credit card installments. The answer cited DOC-001. |
+| Refund timing | The relevant DOC-002 passage ranked first. The answer cited it for the seven-business-day window after inspection and the refund to the original payment method. |
+| USD 75 shipping | The answer cited two DOC-003 passages for free standard shipping and the estimate of five to eight business days after dispatch. |
+| Reading lamp warranty | The owner reported a correct answer. In a separate live run, the model cited DOC-004 for the 12-month term and returned `insufficient_evidence` on the lamp's eligibility. The retrieved DOC-005 chunk covered offsets 960–1107. The catalog's lamp classification appears in the chunk at offsets 640–1040, which was outside that run's top five. |
+| Individual order cancellation | The answer returned `insufficient_evidence` and cited DOC-006 for the support process. |
+| Unknown SKU `AD-202` | The owner reported that the answer silently substituted `AC-202`. The expected behavior is to report that `AD-202` is absent and identify `AC-202` as a possible match. |
+
+Keep the terminal implementation as a reproducible baseline. Its fixed character windows, exact cosine search, and five ranked passages make it possible to inspect which evidence reached the model. The lamp case shows why retrieval review needs to check the actual passage as well as the document. The unknown SKU is a regression case for exact identifier handling when comparing semantic and keyword retrieval. These sample checks document behavior on the fixture corpus. A larger [evaluation dataset](epic-06-evaluation-engine.md) and [retrieval experiments](epic-08-advanced-ingestion-retrieval.md) will measure how changes affect it.
 
 ## Acceptance criteria
 
