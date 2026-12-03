@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The Next.js app and Express API run locally. Shared TypeScript configuration is next.
+**Completion status** In progress. Both apps share a strict TypeScript configuration. ESLint and Prettier are next.
 
 ## Objective
 
@@ -22,7 +22,7 @@ Monorepo, local development services, application configuration, shared engineer
 - [x] **E01-02** Configure pnpm workspaces.
 - [x] **E01-03** Initialize Next.js application.
 - [x] **E01-04** Initialize Express.js API.
-- [ ] **E01-05** Configure TypeScript.
+- [x] **E01-05** Configure TypeScript.
 - [ ] **E01-06** Configure ESLint and Prettier.
 - [ ] **E01-07** Configure Docker Compose.
 - [ ] **E01-08** Configure PostgreSQL with pgvector.

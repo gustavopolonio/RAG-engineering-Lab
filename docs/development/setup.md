@@ -115,3 +115,7 @@ Run `pnpm --filter @rag-lab/web dev` and open `http://127.0.0.1:3000`. The produ
 ### API
 
 Run `pnpm --filter @rag-lab/api dev`. The health endpoint at `http://127.0.0.1:3001/health` returns `{"status":"ok"}`. Set `PORT` to override the default. To run the compiled API, use `pnpm --filter @rag-lab/api build` followed by `pnpm --filter @rag-lab/api start`.
+
+### Type checking
+
+Run `pnpm typecheck` from the repository root. Both apps extend the [shared strict configuration](../../tsconfig.base.json). Next.js generates its route types before checking the web app. Express uses Node.js module resolution.
