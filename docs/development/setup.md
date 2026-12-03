@@ -107,3 +107,7 @@ The private [root package manifest](../../package.json) pins pnpm 10.20.0. The [
 The [project foundation](epics/epic-01-project-foundation.md) introduces pnpm workspaces, Docker Compose, the web and API applications, Drizzle migrations, environment validation, and the lint, format, and test toolchain. Document supported versions, required settings and safe examples, database initialization, and verified commands for startup, tests, linting, and type checking as each becomes available. See the [technology stack](../architecture/tech-stack.md) for planned components.
 
 Local services use loopback access by default. The [runtime decision](../architecture/decisions/0004-runtime-security-and-deployment.md) defines the data, execution, and access boundaries.
+
+### Web app
+
+Run `pnpm --filter @rag-lab/web dev` and open `http://127.0.0.1:3000`. The production build is `pnpm --filter @rag-lab/web build`. If Turbopack's worker port is unavailable in a restricted environment, use `pnpm --filter @rag-lab/web build --webpack`.
