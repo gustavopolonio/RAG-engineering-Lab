@@ -1,11 +1,10 @@
 import { extname } from "node:path";
-import { TextDecoder } from "node:util";
 import type { Request, Response } from "express";
 import multer from "multer";
 import { ApiError } from "../../http/errors.ts";
+import { decodeDocumentText } from "./text.ts";
 
 const maxFileBytes = 1024 * 1024;
-const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 const mediaTypes = new Map([
   [".txt", "text/plain"],
   [".md", "text/markdown"],
@@ -23,7 +22,7 @@ function fileTooLarge() {
 function validateDocumentContent(bytes: Buffer) {
   let text: string;
   try {
-    text = utf8Decoder.decode(bytes);
+    text = decodeDocumentText(bytes);
   } catch {
     throw new ApiError(422, "INVALID_DOCUMENT_CONTENT", "Document content must be valid UTF-8.");
   }

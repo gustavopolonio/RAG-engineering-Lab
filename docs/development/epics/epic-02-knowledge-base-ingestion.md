@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Project-scoped knowledge base management, uploads, original file storage, and document content validation are verified. Text extraction and normalization are next.
+**Completion status** In progress. Uploads, original file storage, document validation, and text extraction and normalization are verified. Token-aware fixed-size chunking is next.
 
 ## Objective
 
@@ -22,7 +22,7 @@ Knowledge base management, initial TXT and Markdown ingestion, source preservati
 - [x] **E02-02** Implement TXT and Markdown uploads.
 - [x] **E02-03** Store original document content.
 - [x] **E02-04** Implement document validation.
-- [ ] **E02-05** Implement text extraction and normalization.
+- [x] **E02-05** Implement text extraction and normalization.
 - [ ] **E02-06** Implement token-aware fixed-size chunking.
 - [ ] **E02-07** Support configurable chunk size and overlap.
 - [ ] **E02-08** Generate document embeddings.
@@ -37,6 +37,8 @@ Knowledge base management, initial TXT and Markdown ingestion, source preservati
 The [knowledge base API](../setup.md#knowledge-base-api) manages named collections within a project. PostgreSQL integration tests verified persistence, project boundaries, cascade deletion for empty knowledge bases, and deletion protection while original files are present.
 
 The [document upload API](../setup.md#document-upload-api) validates and stores a single TXT or Markdown file and records its first version. PostgreSQL integration tests verified the upload constraints, exact byte preservation, and rollback when file storage fails. Rejected content leaves both the database and the storage directory unchanged.
+
+Integration tests verified that [text extraction](../../architecture/rag-pipeline.md#ingestion) produces normalized TXT and Markdown from stored versions, preserves the original bytes, and respects project and knowledge base scoping.
 
 ## Acceptance criteria
 

@@ -13,6 +13,8 @@ The Phase 0 program loads local Markdown and chunks it with fixed character wind
 
 MVP ingestion uses TXT and Markdown sources and token-aware fixed-size chunking with configurable size and overlap. Preserve original content and metadata, track processing status, prevent accidental duplicate ingestion, and support deletion and cleanup. The [ingestion epic](../development/epics/epic-02-knowledge-base-ingestion.md) also includes conditional PDF support.
 
+The API's [document text extractor](../../apps/api/src/modules/documents/service.ts) looks up a stored version within its project and knowledge base and reads the original file. It decodes strict UTF-8 using the same decoder as upload validation, drops a leading BOM, and converts CRLF and lone CR to LF. It preserves indentation, blank lines, trailing spaces, and Markdown syntax. The stage returns the normalized text in memory and leaves the source bytes intact. Chunking will consume this text in the next stage.
+
 ## Initial query
 
 ```text

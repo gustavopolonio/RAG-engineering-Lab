@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
 import type { Database } from "../../db/client.ts";
-import { documents, documentVersions } from "../../db/schema.ts";
+import { documents, documentVersions, knowledgeBases } from "../../db/schema.ts";
 import { logger } from "../../logger.ts";
 import { findKnowledgeBase } from "../knowledge-bases/service.ts";
-import { writeOriginalDocument } from "./storage.ts";
+import { readOriginalDocument, writeOriginalDocument } from "./storage.ts";
+import { decodeDocumentText, normalizeDocumentText } from "./text.ts";
 
 type OriginalDocument = {
   filename: string;
@@ -52,4 +54,31 @@ export async function createDocument(
     }
     throw error;
   }
+}
+
+export async function extractDocumentVersionText(
+  db: Database,
+  storageDirectory: string,
+  projectId: string,
+  knowledgeBaseId: string,
+  documentVersionId: string,
+) {
+  const [version] = await db
+    .select({ storageKey: documentVersions.storageKey })
+    .from(documentVersions)
+    .innerJoin(documents, eq(documents.id, documentVersions.documentId))
+    .innerJoin(knowledgeBases, eq(knowledgeBases.id, documents.knowledgeBaseId))
+    .where(
+      and(
+        eq(documentVersions.id, documentVersionId),
+        eq(knowledgeBases.id, knowledgeBaseId),
+        eq(knowledgeBases.projectId, projectId),
+      ),
+    );
+  if (!version) {
+    return undefined;
+  }
+
+  const bytes = await readOriginalDocument(storageDirectory, version.storageKey);
+  return normalizeDocumentText(decodeDocumentText(bytes));
 }

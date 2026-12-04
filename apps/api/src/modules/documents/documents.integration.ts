@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
 import { documents, documentVersions, knowledgeBases, projects } from "../../db/schema.ts";
+import { extractDocumentVersionText } from "./service.ts";
 
 function documentForm(filename: string, contents: BlobPart = "Example policy", field = "file") {
   const form = new FormData();
@@ -68,43 +69,98 @@ describe("project-scoped document uploads", () => {
   }
 
   it.each([
-    ["policy.txt", "text/plain"],
-    ["policy.MD", "text/markdown"],
-  ])("stores %s byte for byte with its first version", async (filename, mediaType) => {
-    const text = "\uFEFFOlá\r\nReturns policy\r\n";
-    const response = await upload(documentForm(filename, text));
-    expect(response.status).toBe(201);
-    const receipt = await response.json();
-    expect(receipt).toEqual({
-      documentId: expect.any(String),
-      documentVersionId: expect.any(String),
-      version: 1,
-      filename,
-      mediaType,
-      sizeBytes: Buffer.byteLength(text),
-      stored: true,
-    });
+    {
+      filename: "policy.txt",
+      mediaType: "text/plain",
+      text: "Olá\r\nReturns policy\rOpen Monday\n",
+      normalized: "Olá\nReturns policy\nOpen Monday\n",
+    },
+    {
+      filename: "policy.MD",
+      mediaType: "text/markdown",
+      text: "\uFEFF# Olá\r\n\r\n    Indented code\r\n\r\nHard break  \r\nNext line\r\n",
+      normalized: "# Olá\n\n    Indented code\n\nHard break  \nNext line\n",
+    },
+  ])(
+    "extracts normalized text from $filename without rewriting it",
+    async ({ filename, mediaType, text, normalized }) => {
+      const response = await upload(documentForm(filename, text));
+      expect(response.status).toBe(201);
+      const receipt = await response.json();
+      expect(receipt).toEqual({
+        documentId: expect.any(String),
+        documentVersionId: expect.any(String),
+        version: 1,
+        filename,
+        mediaType,
+        sizeBytes: Buffer.byteLength(text),
+        stored: true,
+      });
 
-    const [document] = await database.db
-      .select()
-      .from(documents)
-      .where(eq(documents.id, receipt.documentId));
-    expect(document).toMatchObject({ knowledgeBaseId });
-    const [version] = await database.db
-      .select()
-      .from(documentVersions)
-      .where(eq(documentVersions.id, receipt.documentVersionId));
-    expect(version).toMatchObject({
-      documentId: document.id,
-      version: 1,
-      filename,
-      mediaType,
-      sizeBytes: Buffer.byteLength(text),
-    });
-    expect(version.storageKey).toMatch(/^[\da-f-]{36}$/i);
-    await expect(readFile(join(storageDirectory, version.storageKey))).resolves.toEqual(
-      Buffer.from(text),
-    );
+      const [document] = await database.db
+        .select()
+        .from(documents)
+        .where(eq(documents.id, receipt.documentId));
+      expect(document).toMatchObject({ knowledgeBaseId });
+      const [version] = await database.db
+        .select()
+        .from(documentVersions)
+        .where(eq(documentVersions.id, receipt.documentVersionId));
+      expect(version).toMatchObject({
+        documentId: document.id,
+        version: 1,
+        filename,
+        mediaType,
+        sizeBytes: Buffer.byteLength(text),
+      });
+      expect(version.storageKey).toMatch(/^[\da-f-]{36}$/i);
+      await expect(
+        extractDocumentVersionText(
+          database.db,
+          storageDirectory,
+          projectId,
+          knowledgeBaseId,
+          version.id,
+        ),
+      ).resolves.toBe(normalized);
+      await expect(readFile(join(storageDirectory, version.storageKey))).resolves.toEqual(
+        Buffer.from(text),
+      );
+    },
+  );
+
+  it("only extracts a version within its project and knowledge base", async () => {
+    const response = await upload(documentForm("policy.md"));
+    expect(response.status).toBe(201);
+    const { documentVersionId } = await response.json();
+
+    await expect(
+      extractDocumentVersionText(
+        database.db,
+        storageDirectory,
+        otherProjectId,
+        knowledgeBaseId,
+        documentVersionId,
+      ),
+    ).resolves.toBeUndefined();
+    await expect(
+      extractDocumentVersionText(
+        database.db,
+        storageDirectory,
+        projectId,
+        randomUUID(),
+        documentVersionId,
+      ),
+    ).resolves.toBeUndefined();
+    await expect(
+      extractDocumentVersionText(
+        database.db,
+        storageDirectory,
+        projectId,
+        knowledgeBaseId,
+        randomUUID(),
+      ),
+    ).resolves.toBeUndefined();
   });
 
   it("accepts a file at the 1 MiB boundary", async () => {
