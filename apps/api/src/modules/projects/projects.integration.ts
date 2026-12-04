@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { projects } from "../src/db/schema.ts";
-import { startDatabaseTestServer } from "./database-server.ts";
+import { startDatabaseTestServer } from "../../../test/database-server.ts";
+import { projects } from "../../db/schema.ts";
 
 describe("project CRUD with PostgreSQL", () => {
   let database: Awaited<ReturnType<typeof startDatabaseTestServer>>;

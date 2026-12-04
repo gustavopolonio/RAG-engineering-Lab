@@ -132,7 +132,7 @@ From the repository root, run `pnpm lint` and `pnpm format:check` to check the M
 
 Run `pnpm test` from the repository root. The [API tests](../../apps/api/test/) use Vitest and cover environment validation, liveness, missing routes, and generated request IDs. The HTTP tests start Express on an ephemeral loopback port and close it afterward. This suite uses no database or OpenAI credentials. `pnpm typecheck` checks API source and tests, and the API build emits application source only.
 
-To test project and knowledge base CRUD with PostgreSQL, set `TEST_DATABASE_URL` in your shell to a dedicated test database and run `pnpm --filter @rag-lab/api test:db`. Each suite applies the app migrations in a fresh schema inside that database and removes the schema afterward.
+To test project and knowledge base CRUD with PostgreSQL, set `TEST_DATABASE_URL` in your shell to a dedicated test database and run `pnpm --filter @rag-lab/api test:db`. Vitest discovers the colocated `*.integration.ts` suites in [`apps/api/src/modules`](../../apps/api/src/modules/). Each suite applies the app migrations in a fresh schema inside that database and removes the schema afterward.
 
 ### MVP database container
 
