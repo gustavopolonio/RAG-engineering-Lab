@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Uploads, original file storage, document validation, text extraction, and token-aware fixed-size chunking are verified. Configurable chunk size and overlap are next.
+**Completion status** In progress. Uploads, original file storage, document validation, text extraction, and configurable token-aware chunking are verified. Generating embeddings is next.
 
 ## Objective
 
@@ -24,7 +24,7 @@ Knowledge base management, initial TXT and Markdown ingestion, source preservati
 - [x] **E02-04** Implement document validation.
 - [x] **E02-05** Implement text extraction and normalization.
 - [x] **E02-06** Implement token-aware fixed-size chunking.
-- [ ] **E02-07** Support configurable chunk size and overlap.
+- [x] **E02-07** Support configurable chunk size and overlap.
 - [ ] **E02-08** Generate document embeddings.
 - [ ] **E02-09** Store chunks, embeddings, and metadata.
 - [ ] **E02-10** Implement ingestion status tracking.
@@ -40,7 +40,7 @@ The [document upload API](../setup.md#document-upload-api) validates and stores 
 
 Integration tests verified that [text extraction](../../architecture/rag-pipeline.md#ingestion) produces normalized TXT and Markdown from stored versions, preserves the original bytes, and respects project and knowledge base scoping.
 
-Chunking tests verified the token limit, sliding-window overlap, final partial window, and UTF-8 boundaries. A PostgreSQL integration test verified chunking from a stored version through the normalized text stage.
+Chunking tests verified default and custom token limits, zero and nonzero overlap, invalid settings, final partial windows, and UTF-8 boundaries. A PostgreSQL integration test verified both default and custom chunking from a stored version through the normalized text stage.
 
 ## Acceptance criteria
 

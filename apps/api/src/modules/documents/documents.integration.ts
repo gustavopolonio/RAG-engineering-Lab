@@ -182,6 +182,19 @@ describe("project-scoped document uploads", () => {
     expect(result?.chunks[1].startToken).toBe(320);
     expect(result?.chunks[1].endByte).toBe(Buffer.byteLength("Policy\n" + " details".repeat(450)));
 
+    const custom = await chunkDocumentVersion(
+      database.db,
+      storageDirectory,
+      projectId,
+      knowledgeBaseId,
+      documentVersionId,
+      { sizeTokens: 150, overlapTokens: 30 },
+    );
+    expect(custom?.documentVersionId).toBe(documentVersionId);
+    expect(custom?.chunks.map(({ startToken }) => startToken)).toEqual([0, 120, 240, 360]);
+    expect(custom?.chunks.every(({ tokenCount }) => tokenCount <= 150)).toBe(true);
+    expect(custom?.chunks.at(-1)?.endByte).toBe(result?.chunks.at(-1)?.endByte);
+
     await expect(
       chunkDocumentVersion(
         database.db,

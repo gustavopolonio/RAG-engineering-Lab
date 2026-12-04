@@ -4,7 +4,7 @@ import type { Database } from "../../db/client.ts";
 import { documents, documentVersions, knowledgeBases } from "../../db/schema.ts";
 import { logger } from "../../logger.ts";
 import { findKnowledgeBase } from "../knowledge-bases/service.ts";
-import { chunkDocumentText } from "./chunking.ts";
+import { chunkDocumentText, type ChunkingOptions } from "./chunking.ts";
 import { readOriginalDocument, writeOriginalDocument } from "./storage.ts";
 import { decodeDocumentText, normalizeDocumentText } from "./text.ts";
 
@@ -90,6 +90,7 @@ export async function chunkDocumentVersion(
   projectId: string,
   knowledgeBaseId: string,
   documentVersionId: string,
+  options?: ChunkingOptions,
 ) {
   const text = await extractDocumentVersionText(
     db,
@@ -101,5 +102,5 @@ export async function chunkDocumentVersion(
   if (text === undefined) {
     return undefined;
   }
-  return { documentVersionId, chunks: chunkDocumentText(text) };
+  return { documentVersionId, chunks: chunkDocumentText(text, options) };
 }

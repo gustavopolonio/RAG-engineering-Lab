@@ -30,6 +30,56 @@ describe("token-aware document chunking", () => {
     expect(chunks.at(-1)?.endByte).toBe(Buffer.byteLength(text));
   });
 
+  it.each([
+    {
+      overlapTokens: 2,
+      ranges: [
+        [0, 5],
+        [3, 8],
+        [6, 11],
+        [9, 12],
+      ],
+    },
+    {
+      overlapTokens: 0,
+      ranges: [
+        [0, 5],
+        [5, 10],
+        [10, 12],
+      ],
+    },
+  ])("uses a custom size with an overlap of $overlapTokens tokens", ({ overlapTokens, ranges }) => {
+    const text = Array<string>(12).fill("policy").join(" ");
+    const chunks = chunkDocumentText(text, { sizeTokens: 5, overlapTokens });
+    expect(chunks.map(({ startToken, endToken }) => [startToken, endToken])).toEqual(ranges);
+    expect(chunks.every(({ tokenCount }) => tokenCount <= 5)).toBe(true);
+  });
+
+  it.each([0, -1, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
+    "rejects invalid chunk size %s even for empty text",
+    (sizeTokens) => {
+      expect(() => chunkDocumentText("", { sizeTokens, overlapTokens: 0 })).toThrow(
+        "Chunk size must be a positive integer in tokens.",
+      );
+    },
+  );
+
+  it.each([-1, 1.5, 5, 6])(
+    "rejects invalid overlap %s for a five-token window",
+    (overlapTokens) => {
+      expect(() => chunkDocumentText("word", { sizeTokens: 5, overlapTokens })).toThrow(
+        "Chunk overlap must be a nonnegative integer smaller than the chunk size.",
+      );
+    },
+  );
+
+  it("reports when a small budget cannot fit a complete character", () => {
+    expect(chunkDocumentText("word", { sizeTokens: 1, overlapTokens: 0 })).toHaveLength(1);
+    expect(() => chunkDocumentText("🙂", { sizeTokens: 1, overlapTokens: 0 })).toThrow(RangeError);
+    const [chunk] = chunkDocumentText("🙂", { sizeTokens: 2, overlapTokens: 0 });
+    expect(chunk).toMatchObject({ content: "🙂", tokenCount: 2 });
+  });
+
   it("moves a token boundary that would otherwise split a UTF-8 character", () => {
     const prefix = Array<string>(399).fill("word").join(" ");
     const text = `${prefix}🙂漢字 ${"🌍 café ".repeat(110)}`;

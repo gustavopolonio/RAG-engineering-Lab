@@ -1,8 +1,12 @@
 import { readFileSync } from "node:fs";
 import { countTokens, encode } from "gpt-tokenizer/encoding/cl100k_base";
 
-const chunkTokens = 400;
-const overlapTokens = 80;
+export type ChunkingOptions = {
+  sizeTokens: number;
+  overlapTokens: number;
+};
+
+const defaultChunkingOptions: ChunkingOptions = { sizeTokens: 400, overlapTokens: 80 };
 // Treat tokenizer markers in source documents as ordinary text.
 const encodeOptions = { disallowedSpecial: new Set<string>() };
 
@@ -31,9 +35,14 @@ function isCharacterBoundary(bytes: Buffer, offset: number) {
   return offset === bytes.length || (bytes[offset] & 0xc0) !== 0x80;
 }
 
-function readChunk(bytes: Buffer, offsets: Uint32Array, startToken: number): DocumentChunk {
+function readChunk(
+  bytes: Buffer,
+  offsets: Uint32Array,
+  startToken: number,
+  sizeTokens: number,
+): DocumentChunk {
   const startByte = offsets[startToken];
-  const maxEndToken = Math.min(startToken + chunkTokens, offsets.length - 1);
+  const maxEndToken = startToken + Math.min(sizeTokens, offsets.length - 1 - startToken);
 
   for (let endToken = maxEndToken; endToken > startToken; endToken--) {
     const endByte = offsets[endToken];
@@ -44,15 +53,29 @@ function readChunk(bytes: Buffer, offsets: Uint32Array, startToken: number): Doc
     const content = bytes.toString("utf8", startByte, endByte);
     // Encoding the slice on its own can produce a different count at its edges.
     const tokenCount = countTokens(content, encodeOptions);
-    if (tokenCount <= chunkTokens) {
+    if (tokenCount <= sizeTokens) {
       return { content, startByte, endByte, startToken, endToken, tokenCount };
     }
   }
 
-  throw new Error("A complete UTF-8 chunk could not fit in the token window.");
+  throw new RangeError(
+    "Chunk size is too small to fit a complete UTF-8 character at a token boundary.",
+  );
 }
 
-export function chunkDocumentText(text: string): DocumentChunk[] {
+export function chunkDocumentText(
+  text: string,
+  { sizeTokens, overlapTokens }: ChunkingOptions = defaultChunkingOptions,
+): DocumentChunk[] {
+  if (!Number.isSafeInteger(sizeTokens) || sizeTokens <= 0) {
+    throw new RangeError("Chunk size must be a positive integer in tokens.");
+  }
+  if (!Number.isSafeInteger(overlapTokens) || overlapTokens < 0 || overlapTokens >= sizeTokens) {
+    throw new RangeError(
+      "Chunk overlap must be a nonnegative integer smaller than the chunk size.",
+    );
+  }
+
   if (text === "") {
     return [];
   }
@@ -68,7 +91,7 @@ export function chunkDocumentText(text: string): DocumentChunk[] {
   const chunks: DocumentChunk[] = [];
   let startToken = 0;
   while (startToken < tokens.length) {
-    const chunk = readChunk(bytes, offsets, startToken);
+    const chunk = readChunk(bytes, offsets, startToken, sizeTokens);
     chunks.push(chunk);
     if (chunk.endToken === tokens.length) {
       break;
