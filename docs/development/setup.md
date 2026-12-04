@@ -114,7 +114,9 @@ Run `pnpm --filter @rag-lab/web dev` and open `http://127.0.0.1:3000`. The produ
 
 ### API
 
-Run `pnpm --filter @rag-lab/api dev`. The health endpoint at `http://127.0.0.1:3001/health` returns `{"status":"ok"}`. Set `PORT` to override the default. To run the compiled API, use `pnpm --filter @rag-lab/api build` followed by `pnpm --filter @rag-lab/api start`.
+Set `DATABASE_URL` using the ignored root `.env` or your process environment, then run `pnpm --filter @rag-lab/api dev`. The [environment validator](../../apps/api/src/env.ts) checks that `DATABASE_URL` is a PostgreSQL URL and `PORT` is an integer from 0 to 65535. The port defaults to 3001 when unset. Use port 0 to have the OS choose a port for a smoke test. Configuration errors identify the affected variables without exposing their values.
+
+The endpoint at `http://127.0.0.1:3001/health` reports API liveness. It returns `{"status":"ok"}` while Express is running. To run the compiled API, use `pnpm --filter @rag-lab/api build` followed by `pnpm --filter @rag-lab/api start`.
 
 ### Type checking
 
@@ -151,6 +153,6 @@ psql -h 127.0.0.1 -p 5435 -U rag_lab -d rag_lab -W -c "SELECT '[1,0,0]'::vector 
 
 Set `DATABASE_URL` in the ignored root `.env` with the same password as `MVP_POSTGRES_PASSWORD`. URL-encode the password when it contains characters that are reserved in a URL. See [the example](../../.env.example).
 
-Run `pnpm --filter @rag-lab/api db:migrate` from the repository root after starting PostgreSQL. Drizzle records applied migrations in the database and skips them on subsequent runs. The [first migration](../../apps/api/drizzle/0000_create_projects.sql) creates the `projects` table with a database-generated UUID, required name, and creation and update timestamps. Both timestamps default to the insertion time.
+Run `pnpm --filter @rag-lab/api db:migrate` from the repository root after starting PostgreSQL. The command uses the shared `DATABASE_URL` validator and connects to the database independently of the API port. Drizzle records applied migrations in the database and skips them on subsequent runs. The [first migration](../../apps/api/drizzle/0000_create_projects.sql) creates the `projects` table with a database-generated UUID, required name, and creation and update timestamps. Both timestamps default to the insertion time.
 
 When changing the [Drizzle schema](../../apps/api/src/db/schema.ts), run `pnpm --filter @rag-lab/api db:generate --name <change_name>` and review the generated SQL and snapshots before applying it.

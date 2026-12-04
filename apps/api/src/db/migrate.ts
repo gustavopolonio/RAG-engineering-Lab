@@ -1,12 +1,10 @@
 import { fileURLToPath } from "node:url";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { readDatabaseEnvironment } from "../env.ts";
 import { createDatabase } from "./client.ts";
 
 async function runMigrations() {
-  const connectionString = process.env.DATABASE_URL?.trim();
-  if (!connectionString) {
-    throw new Error("Set DATABASE_URL before running migrations.");
-  }
+  const { DATABASE_URL: connectionString } = readDatabaseEnvironment();
 
   const { db, pool } = createDatabase(connectionString);
   try {
