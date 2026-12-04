@@ -1,9 +1,11 @@
 import { extname } from "node:path";
+import { TextDecoder } from "node:util";
 import type { Request, Response } from "express";
 import multer from "multer";
 import { ApiError } from "../../http/errors.ts";
 
 const maxFileBytes = 1024 * 1024;
+const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 const mediaTypes = new Map([
   [".txt", "text/plain"],
   [".md", "text/markdown"],
@@ -16,6 +18,30 @@ const parseFile = multer({
 
 function fileTooLarge() {
   return new ApiError(413, "DOCUMENT_TOO_LARGE", "Document uploads are limited to 1 MiB.");
+}
+
+function validateDocumentContent(bytes: Buffer) {
+  let text: string;
+  try {
+    text = utf8Decoder.decode(bytes);
+  } catch {
+    throw new ApiError(422, "INVALID_DOCUMENT_CONTENT", "Document content must be valid UTF-8.");
+  }
+
+  if (text.includes("\u0000")) {
+    throw new ApiError(
+      422,
+      "INVALID_DOCUMENT_CONTENT",
+      "Document content cannot contain null bytes.",
+    );
+  }
+  if (!text.trim()) {
+    throw new ApiError(
+      422,
+      "INVALID_DOCUMENT_CONTENT",
+      "Document content must contain non-whitespace text.",
+    );
+  }
 }
 
 export async function readDocumentUpload(request: Request, response: Response) {
@@ -48,5 +74,6 @@ export async function readDocumentUpload(request: Request, response: Response) {
     throw new ApiError(415, "UNSUPPORTED_DOCUMENT_TYPE", "Upload a .txt or .md file.");
   }
 
+  validateDocumentContent(file.buffer);
   return { file, mediaType };
 }

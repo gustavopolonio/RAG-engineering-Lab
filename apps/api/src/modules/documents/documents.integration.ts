@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -7,9 +7,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
 import { documents, documentVersions, knowledgeBases, projects } from "../../db/schema.ts";
 
-function documentForm(filename: string, text = "Example policy", field = "file") {
+function documentForm(filename: string, contents: BlobPart = "Example policy", field = "file") {
   const form = new FormData();
-  form.append(field, new Blob([text]), filename);
+  form.append(field, new Blob([contents]), filename);
   return form;
 }
 
@@ -119,6 +119,28 @@ describe("project-scoped document uploads", () => {
       413,
       "DOCUMENT_TOO_LARGE",
     );
+  });
+
+  it.each([
+    { kind: "invalid UTF-8", filename: "policy.txt", contents: Uint8Array.of(0x61, 0xc3, 0x28) },
+    { kind: "null bytes", filename: "policy.md", contents: "policy\u0000text" },
+    { kind: "only whitespace", filename: "policy.txt", contents: " \t\r\n\u00a0" },
+    { kind: "only a UTF-8 BOM", filename: "policy.md", contents: "\uFEFF" },
+  ])("rejects documents with $kind before saving them", async ({ filename, contents }) => {
+    await mkdir(storageDirectory, { recursive: true });
+    const files = (await readdir(storageDirectory)).sort();
+    const documentCount = await database.db.$count(documents);
+    const versionCount = await database.db.$count(documentVersions);
+
+    await expectError(
+      await upload(documentForm(filename, contents)),
+      422,
+      "INVALID_DOCUMENT_CONTENT",
+    );
+
+    expect((await readdir(storageDirectory)).sort()).toEqual(files);
+    expect(await database.db.$count(documents)).toBe(documentCount);
+    expect(await database.db.$count(documentVersions)).toBe(versionCount);
   });
 
   it.each([new FormData(), documentForm("empty.md", "")])(
