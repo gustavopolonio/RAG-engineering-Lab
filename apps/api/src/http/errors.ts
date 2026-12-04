@@ -16,10 +16,46 @@ export const routeNotFound: RequestHandler = (_request, _response, next) => {
   next(new ApiError(404, "NOT_FOUND", "Route not found."));
 };
 
+const bodyErrors = new Map([
+  [
+    "entity.parse.failed",
+    { status: 400, code: "INVALID_JSON", message: "Request body contains invalid JSON." },
+  ],
+  [
+    "entity.too.large",
+    { status: 413, code: "BODY_TOO_LARGE", message: "Request body is too large." },
+  ],
+  [
+    "charset.unsupported",
+    {
+      status: 415,
+      code: "UNSUPPORTED_CHARSET",
+      message: "Request character encoding is unsupported.",
+    },
+  ],
+  [
+    "encoding.unsupported",
+    {
+      status: 415,
+      code: "UNSUPPORTED_ENCODING",
+      message: "Request content encoding is unsupported.",
+    },
+  ],
+]);
+
 export const handleApiError: ErrorRequestHandler = (error: unknown, _request, response, next) => {
   if (response.headersSent) {
     next(new Error("The request failed after the response started."));
     return;
+  }
+
+  if (error instanceof Error && "type" in error && typeof error.type === "string") {
+    const bodyError = bodyErrors.get(error.type);
+    if (bodyError) {
+      const { status, code, message } = bodyError;
+      response.status(status).json({ error: { code, message } });
+      return;
+    }
   }
 
   if (

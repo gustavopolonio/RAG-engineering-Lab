@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. API unit and HTTP integration tests run through Vitest. Project CRUD is next.
+**Completion status** Complete. The local application foundation and project CRUD API are verified.
 
 ## Objective
 
@@ -31,9 +31,11 @@ Monorepo, local development services, application configuration, shared engineer
 - [x] **E01-11** Implement centralized error handling.
 - [x] **E01-12** Configure structured logging.
 - [x] **E01-13** Configure testing infrastructure.
-- [ ] **E01-14** Implement project CRUD operations.
+- [x] **E01-14** Implement project CRUD operations.
 
 The private [root package](../../../package.json) identifies the monorepo and pins pnpm. The [workspace manifest](../../../pnpm-workspace.yaml) discovers application and shared packages, with dependencies resolved in the root lockfile. The [foundation decision](../../architecture/decisions/0001-application-and-poc-boundaries.md) defines the application layout.
+
+The [project routes](../setup.md#project-api) were verified in a disposable PostgreSQL database with the committed migration applied. The tests cover persisted creation, listing, renaming and deletion, invalid inputs, and missing projects.
 
 ## Acceptance criteria
 

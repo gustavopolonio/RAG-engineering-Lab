@@ -132,6 +132,8 @@ From the repository root, run `pnpm lint` and `pnpm format:check` to check the M
 
 Run `pnpm test` from the repository root. The [API tests](../../apps/api/test/) use Vitest and cover environment validation, liveness, missing routes, and generated request IDs. The HTTP tests start Express on an ephemeral loopback port and close it afterward. This suite uses no database or OpenAI credentials. `pnpm typecheck` checks API source and tests, and the API build emits application source only.
 
+To test project CRUD with PostgreSQL, set `TEST_DATABASE_URL` in your shell to a dedicated test database and run `pnpm --filter @rag-lab/api test:db`. The suite applies the app migrations in a fresh schema inside that database and removes the schema afterward.
+
 ### MVP database container
 
 In a fresh checkout, create a root `.env` using [the example](../../.env.example) and set `MVP_POSTGRES_PASSWORD` to a local password. From the repository root, run:
@@ -162,3 +164,16 @@ Set `DATABASE_URL` in the ignored root `.env` with the same password as `MVP_POS
 Run `pnpm --filter @rag-lab/api db:migrate` from the repository root after starting PostgreSQL. The command uses the shared `DATABASE_URL` validator and connects to the database independently of the API port. Drizzle records applied migrations in the database and skips them on subsequent runs. The [first migration](../../apps/api/drizzle/0000_create_projects.sql) creates the `projects` table with a database-generated UUID, required name, and creation and update timestamps. Both timestamps default to the insertion time.
 
 When changing the [Drizzle schema](../../apps/api/src/db/schema.ts), run `pnpm --filter @rag-lab/api db:generate --name <change_name>` and review the generated SQL and snapshots before applying it.
+
+### Project API
+
+Start the API after applying the migrations. The routes follow the [local MVP access boundary](../architecture/decisions/0004-runtime-security-and-deployment.md).
+
+| Method and route | Request body | Success |
+| --- | --- | --- |
+| `GET /projects` | — | `200` with the project list, newest first |
+| `POST /projects` | `{"name":"DemoShop"}` | `201` with the new project |
+| `PATCH /projects/:id` | `{"name":"DemoShop Lab"}` | `200` with the renamed project and updated timestamp |
+| `DELETE /projects/:id` | — | `204` |
+
+Send write bodies as `application/json`. The API trims project names and returns a JSON error with status `400` for invalid names, UUIDs, or JSON. Renaming or deleting an unknown UUID returns `404`.

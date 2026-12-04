@@ -1,14 +1,19 @@
 import express from "express";
+import type { Database } from "./db/client.ts";
 import { handleApiError, routeNotFound } from "./http/errors.ts";
 import { logRequest } from "./http/request-logging.ts";
+import { createProjectsRouter } from "./modules/projects/routes.ts";
 
-export const app = express();
+export function createApp(db: Database) {
+  const app = express();
+  app.use(logRequest);
 
-app.use(logRequest);
+  app.get("/health", (_request, response) => {
+    response.json({ status: "ok" });
+  });
 
-app.get("/health", (_request, response) => {
-  response.json({ status: "ok" });
-});
-
-app.use(routeNotFound);
-app.use(handleApiError);
+  app.use("/projects", createProjectsRouter(db));
+  app.use(routeNotFound);
+  app.use(handleApiError);
+  return app;
+}

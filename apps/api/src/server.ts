@@ -1,10 +1,14 @@
-import { app } from "./app.ts";
+import { createApp } from "./app.ts";
+import { createDatabase } from "./db/client.ts";
 import { EnvironmentValidationError, readApiEnvironment } from "./env.ts";
 import { logger } from "./logger.ts";
 
 try {
-  const { PORT: port, LOG_LEVEL: logLevel } = readApiEnvironment();
+  const { PORT: port, LOG_LEVEL: logLevel, DATABASE_URL: databaseUrl } = readApiEnvironment();
   logger.level = logLevel;
+  const { db, pool } = createDatabase(databaseUrl);
+  pool.on("error", () => logger.error("An idle database connection failed."));
+  const app = createApp(db);
   const host = "127.0.0.1";
   const server = app.listen(port, host, (error) => {
     if (error) {
@@ -16,6 +20,9 @@ try {
     if (address && typeof address !== "string") {
       logger.info({ host, port: address.port }, "API listening.");
     }
+  });
+  server.once("close", () => {
+    void pool.end().catch(() => logger.error("Could not close the database pool."));
   });
 } catch (error) {
   const reason = error instanceof EnvironmentValidationError ? error.message : undefined;
