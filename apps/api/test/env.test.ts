@@ -26,6 +26,16 @@ describe("API environment", () => {
     expect(readApiEnvironment({ DATABASE_URL, LOG_LEVEL: "warn" }).LOG_LEVEL).toBe("warn");
     expect(() => readApiEnvironment({ DATABASE_URL, LOG_LEVEL: "verbose" })).toThrow("LOG_LEVEL");
   });
+
+  it("accepts an absolute document storage directory", () => {
+    const DOCUMENT_STORAGE_DIR = "/var/tmp/rag-lab-documents";
+    expect(readApiEnvironment({ DATABASE_URL, DOCUMENT_STORAGE_DIR }).DOCUMENT_STORAGE_DIR).toBe(
+      DOCUMENT_STORAGE_DIR,
+    );
+    expect(() => readApiEnvironment({ DATABASE_URL, DOCUMENT_STORAGE_DIR: "relative" })).toThrow(
+      "DOCUMENT_STORAGE_DIR must be an absolute path.",
+    );
+  });
 });
 
 describe("database environment", () => {

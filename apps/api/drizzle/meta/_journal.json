@@ -15,6 +15,13 @@
       "when": 1796408040992,
       "tag": "0001_create_knowledge_bases",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796410034324,
+      "tag": "0002_create_documents",
+      "breakpoints": true
     }
   ]
 }

@@ -4,11 +4,16 @@ import { EnvironmentValidationError, readApiEnvironment } from "./env.ts";
 import { logger } from "./logger.ts";
 
 try {
-  const { PORT: port, LOG_LEVEL: logLevel, DATABASE_URL: databaseUrl } = readApiEnvironment();
+  const {
+    PORT: port,
+    LOG_LEVEL: logLevel,
+    DATABASE_URL: databaseUrl,
+    DOCUMENT_STORAGE_DIR: documentStorageDirectory,
+  } = readApiEnvironment();
   logger.level = logLevel;
   const { db, pool } = createDatabase(databaseUrl);
   pool.on("error", () => logger.error("An idle database connection failed."));
-  const app = createApp(db);
+  const app = createApp(db, documentStorageDirectory);
   const host = "127.0.0.1";
   const server = app.listen(port, host, (error) => {
     if (error) {

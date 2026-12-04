@@ -189,11 +189,11 @@ After applying the [knowledge base migration](../../apps/api/drizzle/0001_create
 | `PATCH /projects/:projectId/knowledge-bases/:knowledgeBaseId` | `{"name":"Shipping and Returns"}` | `200` with the renamed knowledge base |
 | `DELETE /projects/:projectId/knowledge-bases/:knowledgeBaseId` | — | `204` |
 
-Each record has an ID, project ID, name, and creation and update timestamps. The API validates UUIDs and trims names. A knowledge base addressed through another project returns `404`. Deleting a project removes its knowledge base records.
+Each record has an ID, project ID, name, and creation and update timestamps. The API validates UUIDs and trims names. A knowledge base addressed through another project returns `404`. Deleting a project removes its empty knowledge bases. Until document cleanup lands in [E02-12](epics/epic-02-knowledge-base-ingestion.md), deleting a project or knowledge base that contains stored documents returns `409 DOCUMENTS_PRESENT` and preserves the files and records.
 
 ### Document upload API
 
-Send `POST /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents` with a single multipart `file` field.
+Apply the [document migration](../../apps/api/drizzle/0002_create_documents.sql), then send `POST /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents` with a single multipart `file` field.
 
 ```sh
 curl --form 'file=@poc/knowledge-base/DOC-001_payment_policy.md' \
@@ -202,4 +202,4 @@ curl --form 'file=@poc/knowledge-base/DOC-001_payment_policy.md' \
 
 The endpoint accepts nonempty files with `.txt` or `.md` extensions, matched case-insensitively, up to 1 MiB (1,048,576 bytes) per file. This is a provisional MVP limit. The API determines the reported format from the extension. Invalid UUIDs, missing or empty files, malformed multipart, and additional or incorrectly named fields return `400`. Missing or out-of-project knowledge bases return `404`. Files above the size limit return `413`. Unsupported extensions or request content types return `415`.
 
-The current endpoint reads the file into memory and returns `200` with `filename`, `sizeBytes`, `mediaType`, and `stored: false`. The file bytes are discarded at the end of the request. Durable storage is tracked under [E02-03](epics/epic-02-knowledge-base-ingestion.md), and content validation is tracked under E02-04.
+The endpoint returns `201 Created` with `documentId`, `documentVersionId`, `version: 1`, `filename`, `sizeBytes`, `mediaType`, and `stored: true`. The original bytes are stored in `.rag-lab/documents` at the repository root by default. To use another directory, set `DOCUMENT_STORAGE_DIR` to an absolute path in the root `.env`. Keep that directory private and retain it alongside the database that references it. The API creates the storage directory on first upload. Content validation is tracked under [E02-04](epics/epic-02-knowledge-base-ingestion.md).

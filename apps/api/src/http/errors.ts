@@ -1,4 +1,6 @@
+import { DrizzleQueryError } from "drizzle-orm";
 import type { ErrorRequestHandler, RequestHandler } from "express";
+import { DatabaseError } from "pg";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -56,6 +58,21 @@ export const handleApiError: ErrorRequestHandler = (error: unknown, _request, re
       response.status(status).json({ error: { code, message } });
       return;
     }
+  }
+
+  if (
+    error instanceof DrizzleQueryError &&
+    error.cause instanceof DatabaseError &&
+    error.cause.code === "23503" &&
+    error.cause.constraint === "documents_knowledge_base_id_knowledge_bases_id_fk"
+  ) {
+    response.status(409).json({
+      error: {
+        code: "DOCUMENTS_PRESENT",
+        message: "This resource contains stored documents and cannot be deleted yet.",
+      },
+    });
+    return;
   }
 
   if (

@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
-import { knowledgeBases, projects } from "../../db/schema.ts";
+import { documents, documentVersions, knowledgeBases, projects } from "../../db/schema.ts";
 
 function documentForm(filename: string, text = "Example policy", field = "file") {
   const form = new FormData();
@@ -14,9 +18,13 @@ describe("project-scoped document uploads", () => {
   let projectId: string;
   let otherProjectId: string;
   let knowledgeBaseId: string;
+  let temporaryDirectory: string | undefined;
+  let storageDirectory: string;
 
   beforeAll(async () => {
-    database = await startDatabaseTestServer();
+    temporaryDirectory = await mkdtemp(join(tmpdir(), "rag-lab-documents-"));
+    storageDirectory = join(temporaryDirectory, "documents");
+    database = await startDatabaseTestServer(storageDirectory);
     const [project, otherProject] = await database.db
       .insert(projects)
       .values([{ name: "Owner" }, { name: "Other project" }])
@@ -31,7 +39,11 @@ describe("project-scoped document uploads", () => {
   });
 
   afterAll(async () => {
-    await database?.close();
+    try {
+      await database?.close();
+    } finally {
+      if (temporaryDirectory) await rm(temporaryDirectory, { recursive: true, force: true });
+    }
   });
 
   function upload(
@@ -58,20 +70,46 @@ describe("project-scoped document uploads", () => {
   it.each([
     ["policy.txt", "text/plain"],
     ["policy.MD", "text/markdown"],
-  ])("receives %s and reports its size and format", async (filename, mediaType) => {
-    const response = await upload(documentForm(filename, "Olá"));
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
+  ])("stores %s byte for byte with its first version", async (filename, mediaType) => {
+    const text = "\uFEFFOlá\r\nReturns policy\r\n";
+    const response = await upload(documentForm(filename, text));
+    expect(response.status).toBe(201);
+    const receipt = await response.json();
+    expect(receipt).toEqual({
+      documentId: expect.any(String),
+      documentVersionId: expect.any(String),
+      version: 1,
       filename,
       mediaType,
-      sizeBytes: 4,
-      stored: false,
+      sizeBytes: Buffer.byteLength(text),
+      stored: true,
     });
+
+    const [document] = await database.db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, receipt.documentId));
+    expect(document).toMatchObject({ knowledgeBaseId });
+    const [version] = await database.db
+      .select()
+      .from(documentVersions)
+      .where(eq(documentVersions.id, receipt.documentVersionId));
+    expect(version).toMatchObject({
+      documentId: document.id,
+      version: 1,
+      filename,
+      mediaType,
+      sizeBytes: Buffer.byteLength(text),
+    });
+    expect(version.storageKey).toMatch(/^[\da-f-]{36}$/i);
+    await expect(readFile(join(storageDirectory, version.storageKey))).resolves.toEqual(
+      Buffer.from(text),
+    );
   });
 
   it("accepts a file at the 1 MiB boundary", async () => {
     const response = await upload(documentForm("policy.txt", "a".repeat(1024 * 1024)));
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(201);
     await expect(response.json()).resolves.toMatchObject({ sizeBytes: 1024 * 1024 });
   });
 
@@ -133,6 +171,40 @@ describe("project-scoped document uploads", () => {
       await upload(documentForm("policy.md"), otherProjectId),
       404,
       "KNOWLEDGE_BASE_NOT_FOUND",
+    );
+  });
+
+  it("rolls back both records when the storage directory is unavailable", async () => {
+    const documentCount = await database.db.$count(documents);
+    const versionCount = await database.db.$count(documentVersions);
+    await mkdir(storageDirectory, { recursive: true });
+    const movedDirectory = `${storageDirectory}-backup`;
+    await rename(storageDirectory, movedDirectory);
+    try {
+      await writeFile(storageDirectory, "Occupied", { flag: "wx" });
+      await expectError(await upload(documentForm("policy.md")), 500, "INTERNAL_SERVER_ERROR");
+      expect(await database.db.$count(documents)).toBe(documentCount);
+      expect(await database.db.$count(documentVersions)).toBe(versionCount);
+    } finally {
+      await rm(storageDirectory, { force: true });
+      await rename(movedDirectory, storageDirectory);
+    }
+  });
+
+  it("blocks deleting a project or knowledge base with stored originals", async () => {
+    const response = await upload(documentForm("policy.md"));
+    expect(response.status).toBe(201);
+    const receipt = await response.json();
+    const projectUrl = `${database.baseUrl}/projects/${projectId}`;
+    for (const url of [`${projectUrl}/knowledge-bases/${knowledgeBaseId}`, projectUrl]) {
+      await expectError(await fetch(url, { method: "DELETE" }), 409, "DOCUMENTS_PRESENT");
+    }
+    const [version] = await database.db
+      .select()
+      .from(documentVersions)
+      .where(eq(documentVersions.id, receipt.documentVersionId));
+    await expect(readFile(join(storageDirectory, version.storageKey), "utf8")).resolves.toBe(
+      "Example policy",
     );
   });
 });

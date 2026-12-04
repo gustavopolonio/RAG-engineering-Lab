@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { z } from "zod";
 
 const databaseUrlError = "DATABASE_URL must be a valid PostgreSQL connection URL.";
@@ -12,6 +13,11 @@ const databaseEnvironment = z.object({
 });
 
 const apiEnvironment = databaseEnvironment.extend({
+  DOCUMENT_STORAGE_DIR: z
+    .string()
+    .trim()
+    .refine(isAbsolute, "DOCUMENT_STORAGE_DIR must be an absolute path.")
+    .optional(),
   PORT: z
     .string({ error: portError })
     .trim()

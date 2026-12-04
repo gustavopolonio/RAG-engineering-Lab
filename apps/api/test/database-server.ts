@@ -7,7 +7,7 @@ import { createDatabase } from "../src/db/client.ts";
 import { logger } from "../src/logger.ts";
 import { startHttpTestServer } from "./http-server.ts";
 
-export async function startDatabaseTestServer() {
+export async function startDatabaseTestServer(documentStorageDirectory?: string) {
   const testUrl = process.env.TEST_DATABASE_URL;
   if (!testUrl) throw new Error("Set TEST_DATABASE_URL to a dedicated PostgreSQL test database.");
 
@@ -41,7 +41,7 @@ export async function startDatabaseTestServer() {
       migrationsFolder: fileURLToPath(new URL("../drizzle/", import.meta.url)),
       migrationsSchema: schema,
     });
-    server = await startHttpTestServer(createApp(database.db));
+    server = await startHttpTestServer(createApp(database.db, documentStorageDirectory));
     return { db: database.db, baseUrl: server.baseUrl, close };
   } catch (error) {
     await close();

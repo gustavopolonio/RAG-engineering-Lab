@@ -38,12 +38,18 @@ function knowledgeBaseScope(projectId: string, knowledgeBaseId: string) {
   return and(eq(knowledgeBases.projectId, projectId), eq(knowledgeBases.id, knowledgeBaseId));
 }
 
-export async function findKnowledgeBase(db: Database, projectId: string, knowledgeBaseId: string) {
-  const result = await db
+export async function findKnowledgeBase(
+  db: Pick<Database, "select">,
+  projectId: string,
+  knowledgeBaseId: string,
+  lockForUpload = false,
+) {
+  const query = db
     .select({ id: knowledgeBases.id })
     .from(knowledgeBases)
     .where(knowledgeBaseScope(projectId, knowledgeBaseId));
-  return result.at(0);
+  const rows = await (lockForUpload ? query.for("key share") : query);
+  return rows.at(0);
 }
 
 export async function renameKnowledgeBase(

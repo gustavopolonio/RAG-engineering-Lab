@@ -6,8 +6,8 @@ These are candidate entities and responsibilities. Design the persistence schema
 | --- | --- |
 | Project | Groups knowledge bases, pipelines, evaluation datasets, and experiments |
 | Knowledge Base | Collects knowledge sources |
-| Document | Stores source content and metadata |
-| Document Version | Represents an immutable version of source content |
+| Document | Provides a stable identity for a source within a knowledge base |
+| Document Version | Identifies an immutable source revision and records its metadata and storage key |
 | Index | Represents documents processed under a particular ingestion configuration |
 | Chunk | Represents a segment of a document version |
 | Embedding | Stores a chunk's vector representation |
@@ -28,3 +28,9 @@ These are candidate entities and responsibilities. Design the persistence schema
 - Record model identifiers, prompt versions, and execution parameters. Preserve traceability from generated responses to retrieved chunks and original documents.
 
 The accepted [data lifecycle decision](decisions/0002-versioning-and-data-lifecycle.md) defines version identity, index compatibility, duplicate detection, provenance, and what survives deletion. Choose the persistence representation incrementally within those rules.
+
+## Implemented document persistence
+
+PostgreSQL links `documents` to `knowledge_bases` and `document_versions` to `documents`. The version number is unique within each document. Each version records the original filename, format, byte size, and a generated UUID storage key. The local filesystem holds the exact uploaded bytes under that storage key. See the [upload API](../development/setup.md#document-upload-api) for configuration and the response contract.
+
+The upload transaction checks the knowledge base again after parsing the request, then inserts both rows and writes the file before committing. A storage failure rolls back the rows. If the commit outcome is uncertain, the API keeps the file because a committed version may reference it. A process crash between the file write and database commit can leave an orphaned file. Cleanup and interrupted ingestion handling are tracked in the [ingestion epic](../development/epics/epic-02-knowledge-base-ingestion.md).
