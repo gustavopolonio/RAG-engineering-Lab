@@ -128,6 +128,10 @@ Run `pnpm typecheck` from the repository root. Both apps extend the [shared stri
 
 From the repository root, run `pnpm lint` and `pnpm format:check` to check the MVP app source. Run `pnpm format` to format the apps and their shared workspace configuration. ESLint applies TypeScript rules to both apps and adds Next.js and React Hooks rules for the web app. The standalone PoC keeps its own commands.
 
+### Tests
+
+Run `pnpm test` from the repository root. The [API tests](../../apps/api/test/) use Vitest and cover environment validation, liveness, missing routes, and generated request IDs. The HTTP tests start Express on an ephemeral loopback port and close it afterward. This suite uses no database or OpenAI credentials. `pnpm typecheck` checks API source and tests, and the API build emits application source only.
+
 ### MVP database container
 
 In a fresh checkout, create a root `.env` using [the example](../../.env.example) and set `MVP_POSTGRES_PASSWORD` to a local password. From the repository root, run:

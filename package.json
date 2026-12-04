@@ -6,6 +6,7 @@
     "lint": "eslint apps --max-warnings 0",
     "format": "prettier --write apps eslint.config.mjs package.json pnpm-workspace.yaml tsconfig.base.json",
     "format:check": "prettier --check apps eslint.config.mjs package.json pnpm-workspace.yaml tsconfig.base.json",
+    "test": "pnpm -r run test",
     "typecheck": "pnpm -r run typecheck"
   },
   "devDependencies": {

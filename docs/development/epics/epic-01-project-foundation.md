@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The API returns consistent JSON errors and writes structured logs. Testing infrastructure is next.
+**Completion status** In progress. API unit and HTTP integration tests run through Vitest. Project CRUD is next.
 
 ## Objective
 
@@ -30,7 +30,7 @@ Monorepo, local development services, application configuration, shared engineer
 - [x] **E01-10** Configure environment variable validation.
 - [x] **E01-11** Implement centralized error handling.
 - [x] **E01-12** Configure structured logging.
-- [ ] **E01-13** Configure testing infrastructure.
+- [x] **E01-13** Configure testing infrastructure.
 - [ ] **E01-14** Implement project CRUD operations.
 
 The private [root package](../../../package.json) identifies the monorepo and pins pnpm. The [workspace manifest](../../../pnpm-workspace.yaml) discovers application and shared packages, with dependencies resolved in the root lockfile. The [foundation decision](../../architecture/decisions/0001-application-and-poc-boundaries.md) defines the application layout.
