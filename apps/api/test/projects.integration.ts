@@ -1,52 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { fileURLToPath } from "node:url";
-import { eq, sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../src/app.ts";
-import { createDatabase } from "../src/db/client.ts";
 import { projects } from "../src/db/schema.ts";
-import { logger } from "../src/logger.ts";
-import { startHttpTestServer } from "./http-server.ts";
+import { startDatabaseTestServer } from "./database-server.ts";
 
 describe("project CRUD with PostgreSQL", () => {
-  const schema = `project_test_${randomUUID().replaceAll("-", "")}`;
-  const originalLogLevel = logger.level;
-  let admin: ReturnType<typeof createDatabase> | undefined;
-  let database: ReturnType<typeof createDatabase>;
-  let server: Awaited<ReturnType<typeof startHttpTestServer>>;
+  let database: Awaited<ReturnType<typeof startDatabaseTestServer>>;
 
   beforeAll(async () => {
-    const testUrl = process.env.TEST_DATABASE_URL;
-    if (!testUrl) throw new Error("Set TEST_DATABASE_URL to a dedicated PostgreSQL test database.");
-
-    logger.level = "silent";
-    admin = createDatabase(testUrl);
-    await admin.db.execute(sql`CREATE SCHEMA ${sql.identifier(schema)}`);
-
-    const schemaUrl = new URL(testUrl);
-    schemaUrl.searchParams.set("options", `-c search_path=${schema},public`);
-    database = createDatabase(schemaUrl.href);
-    await migrate(database.db, {
-      migrationsFolder: fileURLToPath(new URL("../drizzle/", import.meta.url)),
-      migrationsSchema: schema,
-    });
-    server = await startHttpTestServer(createApp(database.db));
+    database = await startDatabaseTestServer();
   });
 
   afterAll(async () => {
-    logger.level = originalLogLevel;
-    try {
-      await server?.close();
-      await database?.pool.end();
-      await admin?.db.execute(sql`DROP SCHEMA IF EXISTS ${sql.identifier(schema)} CASCADE`);
-    } finally {
-      await admin?.pool.end();
-    }
+    await database?.close();
   });
 
   function request(path: string, method = "GET", body?: string) {
-    return fetch(`${server.baseUrl}/projects${path}`, {
+    return fetch(`${database.baseUrl}/projects${path}`, {
       method,
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body,

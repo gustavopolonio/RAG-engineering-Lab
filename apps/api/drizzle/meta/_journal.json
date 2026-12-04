@@ -8,6 +8,13 @@
       "when": 1796322143521,
       "tag": "0000_create_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796408040992,
+      "tag": "0001_create_knowledge_bases",
+      "breakpoints": true
     }
   ]
 }

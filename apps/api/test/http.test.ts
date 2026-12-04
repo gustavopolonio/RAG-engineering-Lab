@@ -1,7 +1,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
-import { projects } from "../src/db/schema.ts";
+import * as schema from "../src/db/schema.ts";
 import { logger } from "../src/logger.ts";
 import { startHttpTestServer } from "./http-server.ts";
 
@@ -11,7 +11,7 @@ describe("API HTTP responses", () => {
 
   beforeAll(async () => {
     logger.level = "silent";
-    server = await startHttpTestServer(createApp(drizzle.mock({ schema: { projects } })));
+    server = await startHttpTestServer(createApp(drizzle.mock({ schema })));
   });
 
   afterAll(async () => {

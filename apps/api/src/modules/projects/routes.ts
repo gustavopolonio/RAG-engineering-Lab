@@ -1,22 +1,14 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { json, Router } from "express";
-import { z } from "zod";
 import type { Database } from "../../db/client.ts";
 import { projects } from "../../db/schema.ts";
 import { ApiError } from "../../http/errors.ts";
+import { resourceId, resourceNameInput } from "../../http/validation.ts";
 
-const projectInput = z.strictObject({
-  name: z
-    .string()
-    .trim()
-    .min(1)
-    .refine((name) => !name.includes("\u0000")),
-});
-const projectId = z.uuid();
 const parseJson = json();
 
 function readProjectName(body: unknown): string {
-  const result = projectInput.safeParse(body);
+  const result = resourceNameInput.safeParse(body);
   if (!result.success) {
     throw new ApiError(400, "INVALID_PROJECT", "Send a JSON object with a valid, nonblank name.");
   }
@@ -24,7 +16,7 @@ function readProjectName(body: unknown): string {
 }
 
 function readProjectId(value: string): string {
-  const result = projectId.safeParse(value);
+  const result = resourceId.safeParse(value);
   if (!result.success) {
     throw new ApiError(400, "INVALID_PROJECT_ID", "Project ID must be a valid UUID.");
   }

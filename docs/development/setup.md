@@ -132,7 +132,7 @@ From the repository root, run `pnpm lint` and `pnpm format:check` to check the M
 
 Run `pnpm test` from the repository root. The [API tests](../../apps/api/test/) use Vitest and cover environment validation, liveness, missing routes, and generated request IDs. The HTTP tests start Express on an ephemeral loopback port and close it afterward. This suite uses no database or OpenAI credentials. `pnpm typecheck` checks API source and tests, and the API build emits application source only.
 
-To test project CRUD with PostgreSQL, set `TEST_DATABASE_URL` in your shell to a dedicated test database and run `pnpm --filter @rag-lab/api test:db`. The suite applies the app migrations in a fresh schema inside that database and removes the schema afterward.
+To test project and knowledge base CRUD with PostgreSQL, set `TEST_DATABASE_URL` in your shell to a dedicated test database and run `pnpm --filter @rag-lab/api test:db`. Each suite applies the app migrations in a fresh schema inside that database and removes the schema afterward.
 
 ### MVP database container
 
@@ -177,3 +177,16 @@ Start the API after applying the migrations. The routes follow the [local MVP ac
 | `DELETE /projects/:id` | — | `204` |
 
 Send write bodies as `application/json`. The API trims project names and returns a JSON error with status `400` for invalid names, UUIDs, or JSON. Renaming or deleting an unknown UUID returns `404`.
+
+### Knowledge base API
+
+After applying the [knowledge base migration](../../apps/api/drizzle/0001_create_knowledge_bases.sql), use the following project-scoped routes.
+
+| Method and route | Request body | Success |
+| --- | --- | --- |
+| `GET /projects/:projectId/knowledge-bases` | — | `200` with the project's knowledge bases, newest first |
+| `POST /projects/:projectId/knowledge-bases` | `{"name":"Store Policies"}` | `201` with the new knowledge base |
+| `PATCH /projects/:projectId/knowledge-bases/:knowledgeBaseId` | `{"name":"Shipping and Returns"}` | `200` with the renamed knowledge base |
+| `DELETE /projects/:projectId/knowledge-bases/:knowledgeBaseId` | — | `204` |
+
+Each record has an ID, project ID, name, and creation and update timestamps. The API validates UUIDs and trims names. A knowledge base addressed through another project returns `404`. Deleting a project removes its knowledge base records.
