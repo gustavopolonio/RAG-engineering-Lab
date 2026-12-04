@@ -13,7 +13,11 @@ The Phase 0 program loads local Markdown and chunks it with fixed character wind
 
 MVP ingestion uses TXT and Markdown sources and token-aware fixed-size chunking with configurable size and overlap. Preserve original content and metadata, track processing status, prevent accidental duplicate ingestion, and support deletion and cleanup. The [ingestion epic](../development/epics/epic-02-knowledge-base-ingestion.md) also includes conditional PDF support.
 
-The API's [document text extractor](../../apps/api/src/modules/documents/service.ts) looks up a stored version within its project and knowledge base and reads the original file. It decodes strict UTF-8 using the same decoder as upload validation, drops a leading BOM, and converts CRLF and lone CR to LF. It preserves indentation, blank lines, trailing spaces, and Markdown syntax. The stage returns the normalized text in memory and leaves the source bytes intact. Chunking will consume this text in the next stage.
+The API's [document text extractor](../../apps/api/src/modules/documents/service.ts) looks up a stored version within its project and knowledge base and reads the original file. It decodes strict UTF-8 using the same decoder as upload validation, drops a leading BOM, and converts CRLF and lone CR to LF. It preserves indentation, blank lines, trailing spaces, and Markdown syntax. The stage returns the normalized text in memory and leaves the source bytes intact.
+
+The [chunker](../../apps/api/src/modules/documents/chunking.ts) tokenizes that text locally with `gpt-tokenizer` and `cl100k_base`, the encoding used by the PoC's `text-embedding-3-small` model. The provisional window is 400 tokens with up to 80 tokens of overlap. The chunker can shorten a window or its overlap to keep UTF-8 characters intact and checks the token count of each standalone chunk. It retains the final partial window. [OpenAI Cookbook on embedding long inputs](https://developers.openai.com/cookbook/examples/embedding_long_inputs)
+
+The internal chunking service returns the source document version ID and ordered chunks in memory. Each chunk carries text, its standalone token count, and zero-based byte and token offsets into the normalized document. End offsets are exclusive. Configuration, embedding requests, and chunk persistence are tracked separately in the [ingestion epic](../development/epics/epic-02-knowledge-base-ingestion.md).
 
 ## Initial query
 

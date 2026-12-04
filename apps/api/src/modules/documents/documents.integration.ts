@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
 import { documents, documentVersions, knowledgeBases, projects } from "../../db/schema.ts";
-import { extractDocumentVersionText } from "./service.ts";
+import { chunkDocumentVersion, extractDocumentVersionText } from "./service.ts";
 
 function documentForm(filename: string, contents: BlobPart = "Example policy", field = "file") {
   const form = new FormData();
@@ -159,6 +159,36 @@ describe("project-scoped document uploads", () => {
         projectId,
         knowledgeBaseId,
         randomUUID(),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("chunks a stored document version using normalized text and keeps its source ID", async () => {
+    const text = "\uFEFFPolicy\r\n" + " details".repeat(450);
+    const response = await upload(documentForm("policy.md", text));
+    expect(response.status).toBe(201);
+    const { documentVersionId } = await response.json();
+
+    const result = await chunkDocumentVersion(
+      database.db,
+      storageDirectory,
+      projectId,
+      knowledgeBaseId,
+      documentVersionId,
+    );
+    expect(result?.documentVersionId).toBe(documentVersionId);
+    expect(result?.chunks).toHaveLength(2);
+    expect(result?.chunks[0].content).toMatch(/^Policy\n/);
+    expect(result?.chunks[1].startToken).toBe(320);
+    expect(result?.chunks[1].endByte).toBe(Buffer.byteLength("Policy\n" + " details".repeat(450)));
+
+    await expect(
+      chunkDocumentVersion(
+        database.db,
+        storageDirectory,
+        otherProjectId,
+        knowledgeBaseId,
+        documentVersionId,
       ),
     ).resolves.toBeUndefined();
   });
