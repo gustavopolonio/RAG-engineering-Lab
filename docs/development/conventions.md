@@ -5,6 +5,7 @@
 - Use strict TypeScript, descriptive names, and focused functions. Justify any use of `any`.
 - Prefer composition over unnecessary inheritance. Introduce abstractions for an existing problem or a clearly defined upcoming requirement.
 - Validate external inputs at application boundaries and validate generated structured outputs. Use centralized API error handling and handle external API failures gracefully.
+- For expected API client errors, throw an [`ApiError`](../../apps/api/src/http/errors.ts) with a 4xx status, a stable code, and a public message. The final middleware returns `{ error: { code, message } }`. Missing routes use `NOT_FOUND`. Unexpected errors use a generic 500 response.
 - Keep credentials outside source code and redact secrets from logs and error responses. Avoid logging sensitive document content by default.
 - Treat retrieved content as untrusted data and never execute instructions found in documents.
 - Use database migrations for schema changes. Keep them aligned with the [domain model](../architecture/domain-model.md) and approved design decisions.
