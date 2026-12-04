@@ -1,21 +1,24 @@
 import { app } from "./app.ts";
-import { readApiEnvironment } from "./env.ts";
+import { EnvironmentValidationError, readApiEnvironment } from "./env.ts";
+import { logger } from "./logger.ts";
 
 try {
-  const { PORT: port } = readApiEnvironment();
+  const { PORT: port, LOG_LEVEL: logLevel } = readApiEnvironment();
+  logger.level = logLevel;
   const host = "127.0.0.1";
   const server = app.listen(port, host, (error) => {
     if (error) {
-      console.error("Could not start the API.", error.message);
+      logger.error({ host, port }, "Could not start the API.");
       process.exitCode = 1;
       return;
     }
     const address = server.address();
     if (address && typeof address !== "string") {
-      console.log(`API listening on http://${host}:${address.port}`);
+      logger.info({ host, port: address.port }, "API listening.");
     }
   });
 } catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
+  const reason = error instanceof EnvironmentValidationError ? error.message : undefined;
+  logger.error({ reason }, "Could not start the API.");
   process.exitCode = 1;
 }

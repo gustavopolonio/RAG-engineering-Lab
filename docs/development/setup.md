@@ -118,6 +118,8 @@ Set `DATABASE_URL` using the ignored root `.env` or your process environment, th
 
 The endpoint at `http://127.0.0.1:3001/health` reports API liveness. It returns `{"status":"ok"}` while Express is running. To run the compiled API, use `pnpm --filter @rag-lab/api build` followed by `pnpm --filter @rag-lab/api start`.
 
+The API writes Pino JSON logs to standard output. Set `LOG_LEVEL` to `fatal`, `error`, `warn`, `info`, `debug`, `trace`, or `silent`. The default is `info`. Requests receive a server-generated `X-Request-Id` that matches the `requestId` field in the log.
+
 ### Type checking
 
 Run `pnpm typecheck` from the repository root. Both apps extend the [shared strict configuration](../../tsconfig.base.json). Next.js generates its route types before checking the web app. Express uses Node.js module resolution.

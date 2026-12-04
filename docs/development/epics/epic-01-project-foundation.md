@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The API validates its environment and returns consistent JSON errors. Structured logging is next.
+**Completion status** In progress. The API returns consistent JSON errors and writes structured logs. Testing infrastructure is next.
 
 ## Objective
 
@@ -29,7 +29,7 @@ Monorepo, local development services, application configuration, shared engineer
 - [x] **E01-09** Configure Drizzle ORM and migrations.
 - [x] **E01-10** Configure environment variable validation.
 - [x] **E01-11** Implement centralized error handling.
-- [ ] **E01-12** Configure structured logging.
+- [x] **E01-12** Configure structured logging.
 - [ ] **E01-13** Configure testing infrastructure.
 - [ ] **E01-14** Implement project CRUD operations.
 

@@ -19,13 +19,22 @@ const apiEnvironment = databaseEnvironment.extend({
     .transform(Number)
     .pipe(z.number({ error: portError }).int(portError).min(0, portError).max(65535, portError))
     .default(3001),
+  LOG_LEVEL: z
+    .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"], {
+      error: "LOG_LEVEL must be one of fatal, error, warn, info, debug, trace, or silent.",
+    })
+    .default("info"),
 });
+
+export class EnvironmentValidationError extends Error {
+  override name = "EnvironmentValidationError";
+}
 
 function parseEnvironment<T>(schema: z.ZodType<T>, env: NodeJS.ProcessEnv): T {
   const result = schema.safeParse(env);
   if (!result.success) {
     const messages = new Set(result.error.issues.map(({ message }) => message));
-    throw new Error([...messages].join(" "));
+    throw new EnvironmentValidationError([...messages].join(" "));
   }
   return result.data;
 }
