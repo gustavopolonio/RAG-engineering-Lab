@@ -132,7 +132,7 @@ From the repository root, run `pnpm lint` and `pnpm format:check` to check the M
 
 Run `pnpm test` from the repository root. The [API tests](../../apps/api/test/) use Vitest and cover environment validation, liveness, missing routes, and generated request IDs. The HTTP tests start Express on an ephemeral loopback port and close it afterward. This suite uses no database or OpenAI credentials. `pnpm typecheck` checks API source and tests, and the API build emits application source only.
 
-To test project and knowledge base CRUD with PostgreSQL, set `TEST_DATABASE_URL` in your shell to a dedicated test database and run `pnpm --filter @rag-lab/api test:db`. Vitest discovers the colocated `*.integration.ts` suites in [`apps/api/src/modules`](../../apps/api/src/modules/). Each suite applies the app migrations in a fresh schema inside that database and removes the schema afterward.
+To test project and knowledge base CRUD and document uploads with PostgreSQL, set `TEST_DATABASE_URL` in your shell to a dedicated test database and run `pnpm --filter @rag-lab/api test:db`. Vitest discovers the colocated `*.integration.ts` suites in [`apps/api/src/modules`](../../apps/api/src/modules/). Each suite applies the app migrations in a fresh schema inside that database and removes the schema afterward.
 
 ### MVP database container
 
@@ -190,3 +190,16 @@ After applying the [knowledge base migration](../../apps/api/drizzle/0001_create
 | `DELETE /projects/:projectId/knowledge-bases/:knowledgeBaseId` | — | `204` |
 
 Each record has an ID, project ID, name, and creation and update timestamps. The API validates UUIDs and trims names. A knowledge base addressed through another project returns `404`. Deleting a project removes its knowledge base records.
+
+### Document upload API
+
+Send `POST /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents` with a single multipart `file` field.
+
+```sh
+curl --form 'file=@poc/knowledge-base/DOC-001_payment_policy.md' \
+  "http://127.0.0.1:3001/projects/$PROJECT_ID/knowledge-bases/$KNOWLEDGE_BASE_ID/documents"
+```
+
+The endpoint accepts nonempty files with `.txt` or `.md` extensions, matched case-insensitively, up to 1 MiB (1,048,576 bytes) per file. This is a provisional MVP limit. The API determines the reported format from the extension. Invalid UUIDs, missing or empty files, malformed multipart, and additional or incorrectly named fields return `400`. Missing or out-of-project knowledge bases return `404`. Files above the size limit return `413`. Unsupported extensions or request content types return `415`.
+
+The current endpoint reads the file into memory and returns `200` with `filename`, `sizeBytes`, `mediaType`, and `stored: false`. The file bytes are discarded at the end of the request. Durable storage is tracked under [E02-03](epics/epic-02-knowledge-base-ingestion.md), and content validation is tracked under E02-04.

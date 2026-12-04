@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Project-scoped knowledge base management is verified. TXT and Markdown uploads are next.
+**Completion status** In progress. Project-scoped knowledge base management and TXT and Markdown upload requests are verified. Preserving original files is next.
 
 ## Objective
 
@@ -19,7 +19,7 @@ Knowledge base management, initial TXT and Markdown ingestion, source preservati
 ## Tasks
 
 - [x] **E02-01** Implement knowledge base management.
-- [ ] **E02-02** Implement TXT and Markdown uploads.
+- [x] **E02-02** Implement TXT and Markdown uploads.
 - [ ] **E02-03** Store original document content.
 - [ ] **E02-04** Implement document validation.
 - [ ] **E02-05** Implement text extraction and normalization.
@@ -35,6 +35,8 @@ Knowledge base management, initial TXT and Markdown ingestion, source preservati
 - [ ] **E02-15** Add PDF support after the initial ingestion flow is stable.
 
 The [knowledge base API](../setup.md#knowledge-base-api) creates, lists, renames, and deletes named collections within a project. PostgreSQL integration tests verified persistence, project boundaries, and cascade deletion with the parent project.
+
+The [document upload API](../setup.md#document-upload-api) receives a single TXT or Markdown file and returns a receipt. PostgreSQL integration tests verified both formats, the size boundary, invalid requests, and knowledge base scoping. Durable file storage and content validation have their own tasks above.
 
 ## Acceptance criteria
 
