@@ -3,10 +3,15 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import OpenAI from "openai";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
 import { documents, documentVersions, knowledgeBases, projects } from "../../db/schema.ts";
-import { chunkDocumentVersion, extractDocumentVersionText } from "./service.ts";
+import {
+  chunkDocumentVersion,
+  embedDocumentVersion,
+  extractDocumentVersionText,
+} from "./service.ts";
 
 function documentForm(filename: string, contents: BlobPart = "Example policy", field = "file") {
   const form = new FormData();
@@ -210,6 +215,60 @@ describe("project-scoped document uploads", () => {
     const response = await upload(documentForm("policy.txt", "a".repeat(1024 * 1024)));
     expect(response.status).toBe(201);
     await expect(response.json()).resolves.toMatchObject({ sizeBytes: 1024 * 1024 });
+  });
+
+  it("embeds normalized chunks only for the owning project", async () => {
+    const uploadResponse = await upload(documentForm("policy.md", "\uFEFFPolicy\r\n details"));
+    expect(uploadResponse.status).toBe(201);
+    const { documentVersionId } = await uploadResponse.json();
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_request, options) => {
+      expect(JSON.parse(String(options?.body))).toMatchObject({ input: ["Policy\n", " details"] });
+      return Response.json({
+        model: "text-embedding-3-small",
+        usage: { prompt_tokens: 3 },
+        data: [
+          { index: 1, embedding: Array<number>(1536).fill(2) },
+          { index: 0, embedding: Array<number>(1536).fill(1) },
+        ],
+      });
+    });
+    const options = {
+      chunking: { sizeTokens: 2, overlapTokens: 0 },
+      client: new OpenAI({ apiKey: "test-key", fetch }),
+    };
+
+    await expect(
+      embedDocumentVersion(
+        database.db,
+        storageDirectory,
+        otherProjectId,
+        knowledgeBaseId,
+        documentVersionId,
+        options,
+      ),
+    ).resolves.toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+
+    const embedded = await embedDocumentVersion(
+      database.db,
+      storageDirectory,
+      projectId,
+      knowledgeBaseId,
+      documentVersionId,
+      options,
+    );
+    expect(embedded).toMatchObject({ documentVersionId, inputTokens: 3 });
+    expect(
+      embedded?.chunks.map(({ startByte, endByte, embedding }) => [
+        startByte,
+        endByte,
+        embedding[0],
+      ]),
+    ).toEqual([
+      [0, 7, 1],
+      [7, 15, 2],
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("rejects a file above the 1 MiB boundary", async () => {

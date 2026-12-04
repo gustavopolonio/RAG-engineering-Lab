@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
+import type OpenAI from "openai";
 import type { Database } from "../../db/client.ts";
 import { documents, documentVersions, knowledgeBases } from "../../db/schema.ts";
 import { logger } from "../../logger.ts";
 import { findKnowledgeBase } from "../knowledge-bases/service.ts";
 import { chunkDocumentText, type ChunkingOptions } from "./chunking.ts";
+import { embedDocumentChunks } from "./embeddings.ts";
 import { readOriginalDocument, writeOriginalDocument } from "./storage.ts";
 import { decodeDocumentText, normalizeDocumentText } from "./text.ts";
 
@@ -103,4 +105,26 @@ export async function chunkDocumentVersion(
     return undefined;
   }
   return { documentVersionId, chunks: chunkDocumentText(text, options) };
+}
+
+export async function embedDocumentVersion(
+  db: Database,
+  storageDirectory: string,
+  projectId: string,
+  knowledgeBaseId: string,
+  documentVersionId: string,
+  { chunking, client }: { chunking?: ChunkingOptions; client?: OpenAI } = {},
+) {
+  const document = await chunkDocumentVersion(
+    db,
+    storageDirectory,
+    projectId,
+    knowledgeBaseId,
+    documentVersionId,
+    chunking,
+  );
+  if (!document) {
+    return undefined;
+  }
+  return embedDocumentChunks(document.documentVersionId, document.chunks, client);
 }

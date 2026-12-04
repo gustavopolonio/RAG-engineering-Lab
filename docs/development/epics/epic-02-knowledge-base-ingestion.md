@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Uploads, original file storage, document validation, text extraction, and configurable token-aware chunking are verified. Generating embeddings is next.
+**Completion status** In progress. Uploads, original file storage, document validation, text extraction, configurable token-aware chunking, and in-memory embedding generation are implemented. Chunk and vector persistence is next.
 
 ## Objective
 
@@ -25,7 +25,7 @@ Knowledge base management, initial TXT and Markdown ingestion, source preservati
 - [x] **E02-05** Implement text extraction and normalization.
 - [x] **E02-06** Implement token-aware fixed-size chunking.
 - [x] **E02-07** Support configurable chunk size and overlap.
-- [ ] **E02-08** Generate document embeddings.
+- [x] **E02-08** Generate document embeddings.
 - [ ] **E02-09** Store chunks, embeddings, and metadata.
 - [ ] **E02-10** Implement ingestion status tracking.
 - [ ] **E02-11** Prevent accidental duplicate ingestion.
@@ -41,6 +41,8 @@ The [document upload API](../setup.md#document-upload-api) validates and stores 
 Integration tests verified that [text extraction](../../architecture/rag-pipeline.md#ingestion) produces normalized TXT and Markdown from stored versions, preserves the original bytes, and respects project and knowledge base scoping.
 
 Chunking tests verified default and custom token limits, zero and nonzero overlap, invalid settings, final partial windows, and UTF-8 boundaries. A PostgreSQL integration test verified both default and custom chunking from a stored version through the normalized text stage.
+
+Embedding tests exercised the OpenAI SDK with a mocked transport. They verified batching, vector-to-chunk matching, invalid response rejection, and project scoping from a stored document version. Live embedding for the MVP service remains unverified.
 
 ## Acceptance criteria
 

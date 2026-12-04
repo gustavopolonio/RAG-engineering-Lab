@@ -205,3 +205,7 @@ The endpoint accepts nonempty files with `.txt` or `.md` extensions, matched cas
 Nonempty uploads return `422 INVALID_DOCUMENT_CONTENT` if their bytes are invalid UTF-8, contain null bytes, or decode to only whitespace or a byte order mark (BOM). A leading UTF-8 BOM and CRLF line endings are allowed in files that contain text. These checks run before any database inserts or file writes.
 
 The endpoint returns `201 Created` with `documentId`, `documentVersionId`, `version: 1`, `filename`, `sizeBytes`, `mediaType`, and `stored: true`. The original bytes are stored in `.rag-lab/documents` at the repository root by default. To use another directory, set `DOCUMENT_STORAGE_DIR` to an absolute path in the root `.env`. Keep that directory private and retain it alongside the database that references it. The API creates the storage directory on first upload.
+
+### Document embedding configuration
+
+To run [document embedding](../architecture/rag-pipeline.md#ingestion) with OpenAI, set `OPENAI_API_KEY` in the ignored root `.env` or the process environment. Use a key with access to the Embeddings endpoint. The API's upload and CRUD routes work without this key. The automated embedding tests use a mocked OpenAI transport and require no OpenAI credentials.

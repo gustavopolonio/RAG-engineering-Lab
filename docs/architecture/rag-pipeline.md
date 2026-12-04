@@ -19,7 +19,11 @@ The [chunker](../../apps/api/src/modules/documents/chunking.ts) tokenizes that t
 
 The internal chunking service accepts per-call settings, such as `{ sizeTokens: 500, overlapTokens: 100 }`. The size must be a positive safe integer and the overlap a nonnegative safe integer smaller than the size. A window too small to include a complete UTF-8 character at a token boundary raises a `RangeError`.
 
-The service returns the source document version ID and ordered chunks in memory. Each chunk carries text, its standalone token count, and zero-based byte and token offsets into the normalized document. End offsets are exclusive. Embedding requests and chunk persistence are tracked separately in the [ingestion epic](../development/epics/epic-02-knowledge-base-ingestion.md).
+The chunking service returns the source document version ID and ordered chunks in memory. Each chunk carries text, its standalone token count, and zero-based byte and token offsets into the normalized document. End offsets are exclusive.
+
+The internal document embedding service sends chunk texts to OpenAI using `text-embedding-3-small` with 1,536 dimensions. It sends sequential batches of up to 32 chunks, matches results by the index within each request, and validates the returned model, token usage, and vectors. The result keeps the source version ID, chunk order and offsets, and aggregate input token usage. It stays in memory until persistence is implemented in [E02-09](../development/epics/epic-02-knowledge-base-ingestion.md). [OpenAI Embeddings API reference](https://developers.openai.com/api/reference/resources/embeddings/methods/create)
+
+The initial embedding limits are 8,191 tokens per chunk, 4,096 chunks per document, and a 30-second deadline shared by all requests for that document. A failed batch ends the run and returns an error. The upload endpoint continues to store the original document and its first version. Embeddings are generated through the internal `embedDocumentVersion` service.
 
 ## Initial query
 
