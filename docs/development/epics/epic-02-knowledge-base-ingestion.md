@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The flow from upload through in-memory embedding generation is verified against the live OpenAI API. Chunk and vector persistence is next.
+**Completion status** In progress. Upload through embedding generation is verified against the live OpenAI API. Chunk and vector persistence is verified with PostgreSQL and a mocked OpenAI transport. Ingestion status tracking is next.
 
 ## Objective
 
@@ -26,7 +26,7 @@ Knowledge base management, initial TXT and Markdown ingestion, source preservati
 - [x] **E02-06** Implement token-aware fixed-size chunking.
 - [x] **E02-07** Support configurable chunk size and overlap.
 - [x] **E02-08** Generate document embeddings.
-- [ ] **E02-09** Store chunks, embeddings, and metadata.
+- [x] **E02-09** Store chunks, embeddings, and metadata.
 - [ ] **E02-10** Implement ingestion status tracking.
 - [ ] **E02-11** Prevent accidental duplicate ingestion.
 - [ ] **E02-12** Implement document deletion and cleanup.
@@ -43,6 +43,8 @@ Integration tests verified that [text extraction](../../architecture/rag-pipelin
 Chunking tests verified default and custom token limits, zero and nonzero overlap, invalid settings, final partial windows, and UTF-8 boundaries. A PostgreSQL integration test verified both default and custom chunking from a stored version through the normalized text stage.
 
 Embedding tests exercised the OpenAI SDK with a mocked transport. They verified batching, vector-to-chunk matching, invalid response rejection, and project scoping from a stored document version. On 2026-12-04 a live smoke test uploaded synthetic Markdown and ran the default OpenAI client through `embedDocumentVersion`. `text-embedding-3-small` returned two distinct 1,536-dimensional vectors and reported 16 input tokens. The test removed the disposable database and source file afterward.
+
+PostgreSQL integration tests verified [chunk persistence](../../architecture/domain-model.md#implemented-document-persistence), vector round trips and cosine ordering, distinct chunking settings, reuse on retries, concurrent writes, and zero persisted chunks on an embedding failure.
 
 ## Acceptance criteria
 

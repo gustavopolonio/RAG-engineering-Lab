@@ -6,7 +6,7 @@ export type ChunkingOptions = {
   overlapTokens: number;
 };
 
-const defaultChunkingOptions: ChunkingOptions = { sizeTokens: 400, overlapTokens: 80 };
+export const defaultChunkingOptions = { sizeTokens: 400, overlapTokens: 80 } as const;
 // Treat tokenizer markers in source documents as ordinary text.
 const encodeOptions = { disallowedSpecial: new Set<string>() };
 
@@ -63,10 +63,7 @@ function readChunk(
   );
 }
 
-export function chunkDocumentText(
-  text: string,
-  { sizeTokens, overlapTokens }: ChunkingOptions = defaultChunkingOptions,
-): DocumentChunk[] {
+export function validateChunkingOptions({ sizeTokens, overlapTokens }: ChunkingOptions) {
   if (!Number.isSafeInteger(sizeTokens) || sizeTokens <= 0) {
     throw new RangeError("Chunk size must be a positive integer in tokens.");
   }
@@ -75,7 +72,14 @@ export function chunkDocumentText(
       "Chunk overlap must be a nonnegative integer smaller than the chunk size.",
     );
   }
+}
 
+export function chunkDocumentText(
+  text: string,
+  options: ChunkingOptions = defaultChunkingOptions,
+): DocumentChunk[] {
+  validateChunkingOptions(options);
+  const { sizeTokens, overlapTokens } = options;
   if (text === "") {
     return [];
   }

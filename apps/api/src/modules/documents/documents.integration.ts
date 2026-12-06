@@ -2,21 +2,44 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { cosineDistance, eq } from "drizzle-orm";
 import OpenAI from "openai";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
-import { documents, documentVersions, knowledgeBases, projects } from "../../db/schema.ts";
+import {
+  documentChunks,
+  documents,
+  documentVersions,
+  knowledgeBases,
+  projects,
+} from "../../db/schema.ts";
 import {
   chunkDocumentVersion,
   embedDocumentVersion,
   extractDocumentVersionText,
+  persistDocumentVersionChunks,
 } from "./service.ts";
 
 function documentForm(filename: string, contents: BlobPart = "Example policy", field = "file") {
   const form = new FormData();
   form.append(field, new Blob([contents]), filename);
   return form;
+}
+
+function embeddingVector(index: number) {
+  return Array.from({ length: 1536 }, (_, dimension) => (dimension === index ? 1 : 0));
+}
+
+function mockChunkEmbeddings() {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_request, options) => {
+    const { input } = JSON.parse(String(options?.body)) as { input: string[] };
+    return Response.json({
+      model: "text-embedding-3-small",
+      usage: { prompt_tokens: input.length },
+      data: input.map((_, index) => ({ index, embedding: embeddingVector(index) })).reverse(),
+    });
+  });
+  return { fetch, client: new OpenAI({ apiKey: "test-key", fetch }) };
 }
 
 describe("project-scoped document uploads", () => {
@@ -269,6 +292,134 @@ describe("project-scoped document uploads", () => {
       [7, 15, 2],
     ]);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("persists searchable vectors with offsets and keeps different settings separate", async () => {
+    const uploaded = await upload(documentForm("policy.md", "\uFEFFPolicy\r\n details"));
+    expect(uploaded.status).toBe(201);
+    const { documentVersionId } = await uploaded.json();
+    const { fetch, client } = mockChunkEmbeddings();
+    const chunking = { sizeTokens: 2, overlapTokens: 0 };
+    const scope = [
+      database.db,
+      storageDirectory,
+      projectId,
+      knowledgeBaseId,
+      documentVersionId,
+    ] as const;
+
+    await expect(
+      persistDocumentVersionChunks(
+        database.db,
+        storageDirectory,
+        otherProjectId,
+        knowledgeBaseId,
+        documentVersionId,
+        { client },
+      ),
+    ).resolves.toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(persistDocumentVersionChunks(...scope, { chunking, client })).resolves.toEqual({
+      documentVersionId,
+      chunkCount: 2,
+      reused: false,
+    });
+
+    const rows = await database.db
+      .select()
+      .from(documentChunks)
+      .where(eq(documentChunks.documentVersionId, documentVersionId))
+      .orderBy(cosineDistance(documentChunks.embedding, embeddingVector(1)));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      documentVersionId,
+      position: 1,
+      content: " details",
+      startByte: 7,
+      endByte: 15,
+      startToken: 2,
+      endToken: 3,
+      tokenCount: 1,
+      sizeTokens: 2,
+      overlapTokens: 0,
+      embeddingModel: "text-embedding-3-small",
+    });
+    expect(rows[0].embedding).toEqual(embeddingVector(1));
+
+    await expect(
+      persistDocumentVersionChunks(...scope, { chunking, client }),
+    ).resolves.toMatchObject({ reused: true, chunkCount: 2 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await expect(persistDocumentVersionChunks(...scope, { client })).resolves.toMatchObject({
+      reused: false,
+      chunkCount: 1,
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(
+      await database.db.$count(
+        documentChunks,
+        eq(documentChunks.documentVersionId, documentVersionId),
+      ),
+    ).toBe(3);
+  });
+
+  it("keeps one complete chunk set when concurrent calls persist the same settings", async () => {
+    const uploaded = await upload(documentForm("policy.md", "Policy\n details"));
+    expect(uploaded.status).toBe(201);
+    const { documentVersionId } = await uploaded.json();
+    const { client } = mockChunkEmbeddings();
+    const persist = () =>
+      persistDocumentVersionChunks(
+        database.db,
+        storageDirectory,
+        projectId,
+        knowledgeBaseId,
+        documentVersionId,
+        {
+          chunking: { sizeTokens: 2, overlapTokens: 0 },
+          client,
+        },
+      );
+
+    const results = await Promise.all([persist(), persist()]);
+    expect(results).toEqual(
+      expect.arrayContaining([
+        { documentVersionId, chunkCount: 2, reused: false },
+        { documentVersionId, chunkCount: 2, reused: true },
+      ]),
+    );
+    expect(
+      await database.db.$count(
+        documentChunks,
+        eq(documentChunks.documentVersionId, documentVersionId),
+      ),
+    ).toBe(2);
+  });
+
+  it("leaves no chunk rows when embedding fails", async () => {
+    const uploaded = await upload(documentForm("policy.txt"));
+    expect(uploaded.status).toBe(201);
+    const { documentVersionId } = await uploaded.json();
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(new Response(null, { status: 503 }));
+    const client = new OpenAI({ apiKey: "test-key", fetch });
+    await expect(
+      persistDocumentVersionChunks(
+        database.db,
+        storageDirectory,
+        projectId,
+        knowledgeBaseId,
+        documentVersionId,
+        { client },
+      ),
+    ).rejects.toThrow("OpenAI embedding request failed.");
+    expect(
+      await database.db.$count(
+        documentChunks,
+        eq(documentChunks.documentVersionId, documentVersionId),
+      ),
+    ).toBe(0);
   });
 
   it("rejects a file above the 1 MiB boundary", async () => {

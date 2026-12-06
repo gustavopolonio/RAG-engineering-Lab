@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import { z } from "zod";
 import type { DocumentChunk } from "./chunking.ts";
 
-const embeddingSettings = { model: "text-embedding-3-small", dimensions: 1536 } as const;
+export const embeddingSettings = { model: "text-embedding-3-small", dimensions: 1536 } as const;
 const maxInputTokens = 8191;
 const maxBatchInputs = 32;
 const maxDocumentChunks = 4096;

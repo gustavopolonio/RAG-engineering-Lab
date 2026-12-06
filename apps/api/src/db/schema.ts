@@ -1,4 +1,16 @@
-import { index, integer, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  vector,
+} from "drizzle-orm/pg-core";
 
 export const projects = pgTable("projects", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -48,4 +60,45 @@ export const documentVersions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [unique().on(table.documentId, table.version)],
+);
+
+export const documentChunks = pgTable(
+  "document_chunks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    documentVersionId: uuid("document_version_id")
+      .notNull()
+      .references(() => documentVersions.id, { onDelete: "cascade" }),
+    processingVersion: text("processing_version").notNull(),
+    embeddingModel: text("embedding_model").notNull(),
+    sizeTokens: bigint("size_tokens", { mode: "number" }).notNull(),
+    overlapTokens: bigint("overlap_tokens", { mode: "number" }).notNull(),
+    position: integer("position").notNull(),
+    content: text("content").notNull(),
+    startByte: integer("start_byte").notNull(),
+    endByte: integer("end_byte").notNull(),
+    startToken: integer("start_token").notNull(),
+    endToken: integer("end_token").notNull(),
+    tokenCount: integer("token_count").notNull(),
+    embedding: vector("embedding", { dimensions: 1536 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("document_chunks_settings_position_unique").on(
+      table.documentVersionId,
+      table.processingVersion,
+      table.embeddingModel,
+      table.sizeTokens,
+      table.overlapTokens,
+      table.position,
+    ),
+    check(
+      "document_chunks_valid_settings",
+      sql`${table.sizeTokens} > ${table.overlapTokens} AND ${table.overlapTokens} >= 0`,
+    ),
+    check(
+      "document_chunks_valid_ranges",
+      sql`${table.position} >= 0 AND ${table.startByte} >= 0 AND ${table.endByte} > ${table.startByte} AND ${table.startToken} >= 0 AND ${table.endToken} > ${table.startToken} AND ${table.tokenCount} > 0 AND ${table.tokenCount} <= ${table.sizeTokens}`,
+    ),
+  ],
 );

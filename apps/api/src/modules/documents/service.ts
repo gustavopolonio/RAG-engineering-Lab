@@ -2,11 +2,16 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type OpenAI from "openai";
 import type { Database } from "../../db/client.ts";
-import { documents, documentVersions, knowledgeBases } from "../../db/schema.ts";
+import { documentChunks, documents, documentVersions, knowledgeBases } from "../../db/schema.ts";
 import { logger } from "../../logger.ts";
 import { findKnowledgeBase } from "../knowledge-bases/service.ts";
-import { chunkDocumentText, type ChunkingOptions } from "./chunking.ts";
-import { embedDocumentChunks } from "./embeddings.ts";
+import {
+  chunkDocumentText,
+  defaultChunkingOptions,
+  validateChunkingOptions,
+  type ChunkingOptions,
+} from "./chunking.ts";
+import { embedDocumentChunks, embeddingSettings } from "./embeddings.ts";
 import { readOriginalDocument, writeOriginalDocument } from "./storage.ts";
 import { decodeDocumentText, normalizeDocumentText } from "./text.ts";
 
@@ -15,6 +20,8 @@ type OriginalDocument = {
   mediaType: string;
   bytes: Buffer;
 };
+
+type DocumentEmbeddingOptions = { chunking?: ChunkingOptions; client?: OpenAI };
 
 export async function createDocument(
   db: Database,
@@ -59,14 +66,13 @@ export async function createDocument(
   }
 }
 
-export async function extractDocumentVersionText(
-  db: Database,
-  storageDirectory: string,
+function scopedDocumentVersion(
+  db: Pick<Database, "select">,
   projectId: string,
   knowledgeBaseId: string,
   documentVersionId: string,
 ) {
-  const [version] = await db
+  return db
     .select({ storageKey: documentVersions.storageKey })
     .from(documentVersions)
     .innerJoin(documents, eq(documents.id, documentVersions.documentId))
@@ -78,12 +84,26 @@ export async function extractDocumentVersionText(
         eq(knowledgeBases.projectId, projectId),
       ),
     );
+}
+
+async function readNormalizedDocument(storageDirectory: string, storageKey: string) {
+  const bytes = await readOriginalDocument(storageDirectory, storageKey);
+  return normalizeDocumentText(decodeDocumentText(bytes));
+}
+
+export async function extractDocumentVersionText(
+  db: Database,
+  storageDirectory: string,
+  projectId: string,
+  knowledgeBaseId: string,
+  documentVersionId: string,
+) {
+  const [version] = await scopedDocumentVersion(db, projectId, knowledgeBaseId, documentVersionId);
   if (!version) {
     return undefined;
   }
 
-  const bytes = await readOriginalDocument(storageDirectory, version.storageKey);
-  return normalizeDocumentText(decodeDocumentText(bytes));
+  return readNormalizedDocument(storageDirectory, version.storageKey);
 }
 
 export async function chunkDocumentVersion(
@@ -113,7 +133,7 @@ export async function embedDocumentVersion(
   projectId: string,
   knowledgeBaseId: string,
   documentVersionId: string,
-  { chunking, client }: { chunking?: ChunkingOptions; client?: OpenAI } = {},
+  { chunking, client }: DocumentEmbeddingOptions = {},
 ) {
   const document = await chunkDocumentVersion(
     db,
@@ -127,4 +147,68 @@ export async function embedDocumentVersion(
     return undefined;
   }
   return embedDocumentChunks(document.documentVersionId, document.chunks, client);
+}
+
+// Bump this when extraction, normalization, tokenization, or windowing changes.
+const processingVersion = "utf8-lf-cl100k-fixed-v1";
+const insertBatchSize = 256;
+
+export async function persistDocumentVersionChunks(
+  db: Database,
+  storageDirectory: string,
+  projectId: string,
+  knowledgeBaseId: string,
+  documentVersionId: string,
+  { chunking = defaultChunkingOptions, client }: DocumentEmbeddingOptions = {},
+) {
+  validateChunkingOptions(chunking);
+  const { sizeTokens, overlapTokens } = chunking;
+  const settings = {
+    documentVersionId,
+    processingVersion,
+    embeddingModel: embeddingSettings.model,
+    sizeTokens,
+    overlapTokens,
+  };
+  const sameSettings = and(
+    eq(documentChunks.documentVersionId, documentVersionId),
+    eq(documentChunks.processingVersion, processingVersion),
+    eq(documentChunks.embeddingModel, embeddingSettings.model),
+    eq(documentChunks.sizeTokens, sizeTokens),
+    eq(documentChunks.overlapTokens, overlapTokens),
+  );
+
+  const [version] = await scopedDocumentVersion(db, projectId, knowledgeBaseId, documentVersionId);
+  if (!version) return undefined;
+
+  const existing = await db.$count(documentChunks, sameSettings);
+  if (existing > 0) return { documentVersionId, chunkCount: existing, reused: true };
+
+  const text = await readNormalizedDocument(storageDirectory, version.storageKey);
+  const chunks = chunkDocumentText(text, settings);
+  const embedded = await embedDocumentChunks(documentVersionId, chunks, client);
+
+  return db.transaction(async (tx) => {
+    // Keep provider requests outside the transaction, then serialize writes for this version.
+    const [current] = await scopedDocumentVersion(
+      tx,
+      projectId,
+      knowledgeBaseId,
+      documentVersionId,
+    ).for("update", { of: documentVersions });
+    if (!current) return undefined;
+
+    const stored = await tx.$count(documentChunks, sameSettings);
+    if (stored > 0) return { documentVersionId, chunkCount: stored, reused: true };
+
+    for (let start = 0; start < embedded.chunks.length; start += insertBatchSize) {
+      const rows = embedded.chunks.slice(start, start + insertBatchSize).map((chunk, index) => ({
+        ...settings,
+        ...chunk,
+        position: start + index,
+      }));
+      await tx.insert(documentChunks).values(rows);
+    }
+    return { documentVersionId, chunkCount: embedded.chunks.length, reused: false };
+  });
 }

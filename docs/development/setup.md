@@ -132,7 +132,7 @@ From the repository root, run `pnpm lint` and `pnpm format:check` to check the M
 
 Run `pnpm test` from the repository root. The [API tests](../../apps/api/test/) use Vitest and cover environment validation, liveness, missing routes, and generated request IDs. The HTTP tests start Express on an ephemeral loopback port and close it afterward. This suite uses no database or OpenAI credentials. `pnpm typecheck` checks API source and tests, and the API build emits application source only.
 
-To test project and knowledge base CRUD and document uploads with PostgreSQL, set `TEST_DATABASE_URL` in your shell to a dedicated test database and run `pnpm --filter @rag-lab/api test:db`. Vitest discovers the colocated `*.integration.ts` suites in [`apps/api/src/modules`](../../apps/api/src/modules/). Each suite applies the app migrations in a fresh schema inside that database and removes the schema afterward.
+To test project and knowledge base CRUD, document uploads, and chunk persistence with PostgreSQL, set `TEST_DATABASE_URL` in your shell to a dedicated test database. Enable pgvector there in `public` with `CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public`, then run `pnpm --filter @rag-lab/api test:db`. Vitest discovers the colocated `*.integration.ts` suites in [`apps/api/src/modules`](../../apps/api/src/modules/). Each suite applies the app migrations in a fresh schema inside that database and removes the schema afterward.
 
 ### MVP database container
 
@@ -164,6 +164,8 @@ Set `DATABASE_URL` in the ignored root `.env` with the same password as `MVP_POS
 Run `pnpm --filter @rag-lab/api db:migrate` from the repository root after starting PostgreSQL. The command uses the shared `DATABASE_URL` validator and connects to the database independently of the API port. Drizzle records applied migrations in the database and skips them on subsequent runs. The [first migration](../../apps/api/drizzle/0000_create_projects.sql) creates the `projects` table with a database-generated UUID, required name, and creation and update timestamps. Both timestamps default to the insertion time.
 
 When changing the [Drizzle schema](../../apps/api/src/db/schema.ts), run `pnpm --filter @rag-lab/api db:generate --name <change_name>` and review the generated SQL and snapshots before applying it.
+
+The [document chunk migration](../../apps/api/drizzle/0003_create_document_chunks.sql) uses the pgvector extension. Enable it in the target database before migrating if it was created separately from the Compose initialization.
 
 ### Project API
 
