@@ -3,6 +3,7 @@ import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { logger } from "../../logger.ts";
 import { findKnowledgeBase } from "../knowledge-bases/queries.ts";
+import { publishDocumentChange } from "./events.ts";
 import { findDuplicateUpload, insertDocumentVersion, reserveDocumentUpload } from "./queries.ts";
 import { writeOriginalDocument } from "./storage.ts";
 import {
@@ -32,7 +33,7 @@ export async function uploadDocument(
   let fileWritten = false;
 
   try {
-    return await db.transaction(async (tx) => {
+    const uploaded = await db.transaction(async (tx) => {
       // The knowledge base could have been deleted while the request body was arriving.
       if (!(await findKnowledgeBase(tx, projectId, knowledgeBaseId, "key share"))) {
         throw knowledgeBaseNotFound();
@@ -70,6 +71,8 @@ export async function uploadDocument(
         stored: true,
       };
     });
+    if (!uploaded.duplicate) publishDocumentChange(knowledgeBaseId);
+    return uploaded;
   } catch (error) {
     // A lost connection at commit can leave the transaction outcome unknown.
     if (fileWritten) {

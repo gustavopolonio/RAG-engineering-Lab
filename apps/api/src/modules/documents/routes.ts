@@ -3,7 +3,8 @@ import type { Database } from "../../db/client.ts";
 import { deleteDocument, deleteDocumentVersion } from "./deletion.service.ts";
 import { createDocumentIngestionService, listDocumentIngestionRuns } from "./ingestion.service.ts";
 import { parseDocumentUpload } from "./multipart.ts";
-import { listKnowledgeBaseDocuments } from "./service.ts";
+import { listKnowledgeBaseDocuments, requireDocumentScope } from "./service.ts";
+import { streamDocumentChanges } from "./stream.ts";
 import { uploadDocument } from "./upload.service.ts";
 import type { DocumentScope } from "./validation.ts";
 
@@ -15,6 +16,11 @@ const parseJson = json();
 export function createDocumentsRouter(db: Database, storageDirectory: string) {
   const router = Router({ mergeParams: true });
   const startDocumentIngestion = createDocumentIngestionService(db, storageDirectory);
+
+  router.get<DocumentScope>("/events", async (request, response) => {
+    const { knowledgeBaseId } = await requireDocumentScope(db, request.params);
+    streamDocumentChanges(response, knowledgeBaseId);
+  });
 
   router.get<DocumentScope>("/", async (request, response) => {
     const documents = await listKnowledgeBaseDocuments(db, request.params);

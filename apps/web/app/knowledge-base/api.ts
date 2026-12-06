@@ -14,7 +14,7 @@ export type SourceDocument = {
   sizeBytes: number;
   createdAt: string;
   deletedAt: string | null;
-  latestRun: IngestionRun | null;
+  latestRun: (IngestionRun & { deadlineAt: string }) | null;
 };
 
 export const projectsPath = "/api/projects";

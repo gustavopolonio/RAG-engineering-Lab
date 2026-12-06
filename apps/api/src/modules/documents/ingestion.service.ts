@@ -8,6 +8,7 @@ import {
   type ChunkingOptions,
 } from "./chunking.ts";
 import { embedDocumentChunks, embeddingSettings, maxDocumentChunks } from "./embeddings.ts";
+import { publishDocumentChange } from "./events.ts";
 import {
   completeIngestionRun,
   countStoredChunks,
@@ -146,6 +147,7 @@ export async function runDocumentIngestion(
     return { runId: run.id, storageKey: version.storageKey };
   });
   if (!attempt) return undefined;
+  publishDocumentChange(knowledgeBaseId);
 
   const { runId, storageKey } = attempt;
   try {
@@ -155,9 +157,11 @@ export async function runDocumentIngestion(
       const text = await readNormalizedDocument(storageDirectory, storageKey);
       const chunks = chunkDocumentText(text, settings, maxDocumentChunks);
       await updateIngestionStage(db, runId, "embedding");
+      publishDocumentChange(knowledgeBaseId);
       prepared = await embedDocumentChunks(documentVersionId, chunks, client);
     }
     await updateIngestionStage(db, runId, "storing");
+    publishDocumentChange(knowledgeBaseId);
 
     const run = await db.transaction(async (tx) => {
       // Keep provider requests outside the transaction, then serialize writes for this version.
@@ -183,10 +187,14 @@ export async function runDocumentIngestion(
       if (!completed) throw new Error("Ingestion run deadline elapsed.");
       return completed;
     });
+    if (run) publishDocumentChange(knowledgeBaseId);
     return run ? { run } : undefined;
   } catch (error) {
     const failed = await failIngestionRun(db, runId);
-    if (failed) return { run: failed, error };
+    if (failed) {
+      publishDocumentChange(knowledgeBaseId);
+      return { run: failed, error };
+    }
 
     // A status check may have already marked this run interrupted, or the commit may have succeeded.
     const current = await findIngestionRun(db, runId);

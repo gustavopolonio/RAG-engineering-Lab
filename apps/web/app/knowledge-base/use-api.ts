@@ -1,17 +1,54 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { request } from "./api";
 
 type Collection<T> = { items: T[]; error?: string };
 
-export function useCollection<T>(path: string, poll = false) {
+export function useCollection<T>(path: string, eventsPath?: string) {
   const [collection, setCollection] = useState<Collection<T>>();
-  const [revision, setRevision] = useState(0);
+  const [revision, setRevision] = useState(eventsPath ? 0 : 1);
+  const [updatesPaused, setUpdatesPaused] = useState(false);
+  const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
+    if (!eventsPath) return;
+    const url = eventsPath;
+    let source: EventSource | undefined;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let reconnectDelay = 2000;
+
+    function connect() {
+      const stream = new EventSource(url);
+      source = stream;
+      stream.onopen = () => {
+        reconnectDelay = 2000;
+        setUpdatesPaused(false);
+        refresh();
+      };
+      stream.addEventListener("documents-changed", refresh);
+      stream.onerror = () => {
+        setUpdatesPaused(true);
+        // Load an initial snapshot even if the first connection fails.
+        setRevision((value) => Math.max(value, 1));
+        // EventSource handles transient disconnects. Retry a closed stream after a gateway error.
+        if (stream.readyState === EventSource.CLOSED) {
+          reconnectTimer = setTimeout(connect, reconnectDelay);
+          reconnectDelay = Math.min(reconnectDelay * 2, 15_000);
+        }
+      };
+    }
+
+    connect();
+    return () => {
+      clearTimeout(reconnectTimer);
+      source?.close();
+    };
+  }, [eventsPath, refresh]);
+
+  useEffect(() => {
+    if (revision === 0) return;
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
     async function load() {
       try {
         const items = await request<T[]>(path, { signal: controller.signal });
@@ -20,18 +57,13 @@ export function useCollection<T>(path: string, poll = false) {
         if (!controller.signal.aborted) {
           setCollection((previous) => ({ items: previous?.items ?? [], error: messageFor(error) }));
         }
-      } finally {
-        if (poll && !controller.signal.aborted) timer = setTimeout(load, 2000);
       }
     }
     void load();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [path, poll, revision]);
+    return () => controller.abort();
+  }, [path, revision]);
 
-  return { collection, refresh: () => setRevision((value) => value + 1) };
+  return { collection, refresh, updatesPaused };
 }
 
 export function messageFor(error: unknown) {

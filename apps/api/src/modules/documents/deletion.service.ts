@@ -1,6 +1,7 @@
 import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { findKnowledgeBase } from "../knowledge-bases/queries.ts";
+import { publishDocumentChange } from "./events.ts";
 import { interruptIngestionRuns } from "./ingestion.queries.ts";
 import {
   deleteDocumentChunks,
@@ -43,11 +44,17 @@ async function removeDocumentContent(
     return versions.filter(({ storageCleanedAt }) => storageCleanedAt === null);
   });
   if (!pending) return false;
+  if (pending.length === 0) return true;
+  publishDocumentChange(knowledgeBaseId);
 
   // The tombstone is committed before unlinking. Retrying safely handles an already absent file.
-  for (const version of pending) {
-    await removeOriginalDocument(storageDirectory, version.storageKey);
-    await markOriginalCleaned(db, version.id);
+  try {
+    for (const version of pending) {
+      await removeOriginalDocument(storageDirectory, version.storageKey);
+      await markOriginalCleaned(db, version.id);
+    }
+  } finally {
+    publishDocumentChange(knowledgeBaseId);
   }
   return true;
 }

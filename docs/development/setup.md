@@ -118,7 +118,7 @@ Run `pnpm --filter @rag-lab/web dev` and open `http://127.0.0.1:3000`. The produ
 
 Start PostgreSQL, apply the app migrations, and start the Express API to use the knowledge base workspace. The browser calls `/api/projects` on the web origin, which Next.js forwards to the API on `http://127.0.0.1:3001`. Set `RAG_LAB_API_URL` in the web process environment before starting development or building if the API uses a different port.
 
-Create or select a project, then create, rename, or delete a knowledge base. In a knowledge base, choose a TXT or Markdown source and upload it. Select **Process** to generate and store embeddings. The screen refreshes ingestion status and provides a retry on failure. Use **Remove** on a source version to delete its file and chunks. Pending file cleanups remain visible so they can be retried. The API needs an OpenAI key to process new source files.
+Create or select a project, then create, rename, or delete a knowledge base. In a knowledge base, choose a TXT or Markdown source and upload it. Select **Process** to generate and store embeddings. Server-Sent Events refresh the source list when it changes, and the screen provides a retry on failure. Use **Remove** on a source version to delete its file and chunks. Pending file cleanups remain visible so they can be retried. The API needs an OpenAI key to process new source files.
 
 ### API
 
@@ -210,6 +210,8 @@ Each record has an ID, project ID, name, and creation and update timestamps. The
 ### Document upload API
 
 `GET /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents` returns source version metadata and the latest ingestion status, newest first. Pending file cleanup is indicated by `deletedAt`. The list omits versions with completed cleanup.
+
+`GET /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents/events` opens a Server-Sent Events connection for the selected knowledge base. The local API process publishes `documents-changed` after uploads, ingestion updates, and deletion changes. Each event tells the browser to load a fresh snapshot. The browser also loads a snapshot after reconnecting, and schedules one status check at a processing run's deadline to detect interruptions. Idle heartbeat comments keep the connection open without querying PostgreSQL. [Server-Sent Events standard](https://html.spec.whatwg.org/multipage/server-sent-events.html)
 
 Apply the [document migration](../../apps/api/drizzle/0002_create_documents.sql), then send `POST /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents` with a single multipart `file` field.
 

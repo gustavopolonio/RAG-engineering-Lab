@@ -23,6 +23,7 @@ export function selectKnowledgeBaseDocumentVersions(
       ),
       stage: documentIngestionRuns.stage,
       chunkCount: documentIngestionRuns.chunkCount,
+      deadlineAt: documentIngestionRuns.deadlineAt,
       failureReason: sql<
         string | null
       >`case when ${expired} then 'interrupted' else ${documentIngestionRuns.failureReason} end`.as(
@@ -48,6 +49,7 @@ export function selectKnowledgeBaseDocumentVersions(
         status: latest.status,
         stage: latest.stage,
         chunkCount: latest.chunkCount,
+        deadlineAt: latest.deadlineAt,
         failureReason: latest.failureReason,
       },
     })

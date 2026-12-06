@@ -300,7 +300,13 @@ describe("project-scoped document uploads", () => {
         version: 1,
         createdAt: expect.any(String),
         deletedAt: null,
-        latestRun: { status: "ready", stage: "complete", chunkCount: 1, failureReason: null },
+        latestRun: {
+          status: "ready",
+          stage: "complete",
+          chunkCount: 1,
+          failureReason: null,
+          deadlineAt: expect.any(String),
+        },
       },
     ]);
     expect((await fetch(base + "/" + secondDocument.documentId, { method: "DELETE" })).status).toBe(
@@ -309,6 +315,40 @@ describe("project-scoped document uploads", () => {
     await expect((await fetch(base)).json()).resolves.toMatchObject([
       { documentVersionId: firstDocument.documentVersionId },
     ]);
+  });
+
+  it("streams scoped invalidations after a document change commits", async () => {
+    const path = `${database.baseUrl}/projects/${projectId}/knowledge-bases/${knowledgeBaseId}/documents`;
+    await expectError(
+      await fetch(path.replace(projectId, otherProjectId) + "/events"),
+      404,
+      "KNOWLEDGE_BASE_NOT_FOUND",
+    );
+
+    const controller = new AbortController();
+    try {
+      const response = await fetch(path + "/events", {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]),
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toMatch(/^text\/event-stream/);
+      if (!response.body) throw new Error("The event stream response has no body.");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      const uploaded = await upload(documentForm("updates.md", "Policy update"));
+      expect(uploaded.status).toBe(201);
+      const { documentVersionId } = await uploaded.json();
+
+      let messages = "";
+      while (!messages.includes("event: documents-changed\ndata: {}\n\n")) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error("The event stream ended before the notification arrived.");
+        messages += decoder.decode(value, { stream: true });
+      }
+      await expect((await fetch(path)).json()).resolves.toMatchObject([{ documentVersionId }]);
+    } finally {
+      controller.abort();
+    }
   });
 
   it("matches exact bytes within one knowledge base regardless of filename", async () => {

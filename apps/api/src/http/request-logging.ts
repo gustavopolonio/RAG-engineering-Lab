@@ -10,7 +10,10 @@ export const logRequest: RequestHandler = (request, response, next) => {
 
   response.once("close", () => {
     const routePath: unknown = request.route?.path;
-    const finished = response.writableFinished;
+    const contentType = response.getHeader("Content-Type");
+    const eventStream =
+      typeof contentType === "string" && contentType.startsWith("text/event-stream");
+    const finished = response.writableFinished || (response.headersSent && eventStream);
     const fields = {
       requestId,
       method: request.method,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { request, type IngestionRun, type SourceDocument } from "./api";
 import { Feedback, LoadError } from "./feedback";
 import { useAction, useCollection } from "./use-api";
@@ -29,11 +29,25 @@ function statusLabel(document: SourceDocument) {
 }
 
 export function SourcePanel({ path }: { path: string }) {
-  const { collection, refresh } = useCollection<SourceDocument>(path, true);
+  const { collection, refresh, updatesPaused } = useCollection<SourceDocument>(
+    path,
+    path + "/events",
+  );
   const [fileName, setFileName] = useState("");
   const [confirming, setConfirming] = useState("");
   const action = useAction();
   const documents = collection?.items ?? [];
+  const nextDeadline = documents.reduce((earliest, { latestRun }) => {
+    if (latestRun?.status !== "processing") return earliest;
+    return Math.min(earliest, Date.parse(latestRun.deadlineAt));
+  }, Infinity);
+
+  useEffect(() => {
+    if (!Number.isFinite(nextDeadline)) return;
+    // An interrupted run can expire without emitting a change after the API restarts.
+    const timer = setTimeout(refresh, Math.max(0, nextDeadline - Date.now()) + 100);
+    return () => clearTimeout(timer);
+  }, [nextDeadline, refresh]);
 
   function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,7 +62,6 @@ export function SourcePanel({ path }: { path: string }) {
       });
       form.reset();
       setFileName("");
-      refresh();
       return saved.duplicate
         ? saved.filename + " is already in this knowledge base."
         : saved.filename + " uploaded.";
@@ -61,7 +74,6 @@ export function SourcePanel({ path }: { path: string }) {
         path + "/" + encodeURIComponent(document.documentVersionId) + "/ingestion-runs",
         { method: "POST" },
       );
-      refresh();
       if (run.status === "failed") {
         throw new Error(
           run.failureReason === "interrupted"
@@ -81,11 +93,7 @@ export function SourcePanel({ path }: { path: string }) {
         encodeURIComponent(document.documentId) +
         "/versions/" +
         encodeURIComponent(document.documentVersionId);
-      try {
-        await request<void>(versionUrl, { method: "DELETE" });
-      } finally {
-        refresh();
-      }
+      await request<void>(versionUrl, { method: "DELETE" });
       setConfirming("");
       return document.filename + " removed.";
     });
@@ -125,6 +133,14 @@ export function SourcePanel({ path }: { path: string }) {
         )}
       </div>
       {collection?.error && <LoadError message={collection.error} retry={refresh} />}
+      {updatesPaused && !collection?.error && (
+        <p className="notice" role="status">
+          Live updates paused.{" "}
+          <button className="text-button" type="button" onClick={refresh}>
+            Refresh files
+          </button>
+        </p>
+      )}
       {!collection && (
         <p className="muted" role="status">
           Loading source files…
