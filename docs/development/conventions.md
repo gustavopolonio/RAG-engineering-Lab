@@ -13,7 +13,14 @@
 
 ## API modules
 
-Keep each API feature in its own directory under [`apps/api/src/modules`](../../apps/api/src/modules/). Use `routes.ts` for Express handlers and HTTP responses, `validation.ts` for request parsing, and `service.ts` for feature logic and database operations. Colocate PostgreSQL-backed tests as `<module>.integration.ts` and keep shared fixtures in [`apps/api/test`](../../apps/api/test/).
+Keep each API feature in its own directory under [`apps/api/src/modules`](../../apps/api/src/modules/).
+
+- `routes.ts` registers HTTP methods, paths, and middleware, then calls a named service and sends its result.
+- `service.ts` runs named actions by calling validators, queries, and storage or provider functions. It owns transaction boundaries and workflow decisions. Use `<action>.service.ts` when a module has distinct workflows, as the [documents module](../../apps/api/src/modules/documents/) does for upload, ingestion, and deletion.
+- `validation.ts` validates request values. Transport adapters such as `multipart.ts` decode HTTP bodies and pass plain data into services.
+- `queries.ts` contains Drizzle statements. Use `<action>.queries.ts` for larger groups of related queries. A query can accept the database or the transaction supplied by its service.
+
+Colocate PostgreSQL-backed tests as `<module>.integration.ts` and keep shared fixtures in [`apps/api/test`](../../apps/api/test/).
 
 ## Verification
 

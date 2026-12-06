@@ -15,12 +15,11 @@ import {
   projects,
 } from "../../db/schema.ts";
 import {
-  chunkDocumentVersion,
   embedDocumentVersion,
-  extractDocumentVersionText,
   persistDocumentVersionChunks,
   runDocumentIngestion,
-} from "./service.ts";
+} from "./ingestion.service.ts";
+import { chunkDocumentVersion, extractDocumentVersionText } from "./service.ts";
 import { writeOriginalDocument } from "./storage.ts";
 
 function documentForm(filename: string, contents: BlobPart = "Example policy", field = "file") {

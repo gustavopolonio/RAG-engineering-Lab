@@ -1,12 +1,21 @@
 import { extname } from "node:path";
-import type { Request, Response } from "express";
-import multer from "multer";
 import { z } from "zod";
 import { ApiError } from "../../http/errors.ts";
 import { resourceId } from "../../http/validation.ts";
+import { readKnowledgeBaseId } from "../knowledge-bases/validation.ts";
+import { readProjectId } from "../projects/validation.ts";
 import { decodeDocumentText } from "./text.ts";
 
-const maxFileBytes = 1024 * 1024;
+export const maxFileBytes = 1024 * 1024;
+export type DocumentScope = { projectId: string; knowledgeBaseId: string };
+export type DocumentUploadFile = { originalname: string; size: number; buffer: Buffer };
+
+export function readDocumentScope(scope: DocumentScope): DocumentScope {
+  return {
+    projectId: readProjectId(scope.projectId),
+    knowledgeBaseId: readKnowledgeBaseId(scope.knowledgeBaseId),
+  };
+}
 const ingestionOptions = z.union([
   z
     .strictObject({ sizeTokens: z.int().positive(), overlapTokens: z.int().nonnegative() })
@@ -50,12 +59,7 @@ const mediaTypes = new Map([
   [".md", "text/markdown"],
 ]);
 
-const parseFile = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: maxFileBytes + 1, files: 1, fields: 0, parts: 1 },
-}).single("file");
-
-function fileTooLarge() {
+export function fileTooLarge() {
   return new ApiError(413, "DOCUMENT_TOO_LARGE", "Document uploads are limited to 1 MiB.");
 }
 
@@ -83,24 +87,7 @@ function validateDocumentContent(bytes: Buffer) {
   }
 }
 
-export async function readDocumentUpload(request: Request, response: Response) {
-  if (!request.is("multipart/form-data")) {
-    throw new ApiError(415, "INVALID_UPLOAD_CONTENT_TYPE", "Send multipart/form-data.");
-  }
-
-  await new Promise<void>((resolve, reject) => {
-    parseFile(request, response, (error?: unknown) => {
-      if (!error) {
-        resolve();
-      } else if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
-        reject(fileTooLarge());
-      } else {
-        reject(new ApiError(400, "INVALID_DOCUMENT_UPLOAD", "Send exactly one file named 'file'."));
-      }
-    });
-  });
-
-  const file = request.file;
+export function readDocumentUpload(file: DocumentUploadFile | undefined) {
   if (!file || file.size === 0) {
     throw new ApiError(400, "DOCUMENT_FILE_REQUIRED", "Send a nonempty file named 'file'.");
   }
@@ -114,5 +101,5 @@ export async function readDocumentUpload(request: Request, response: Response) {
   }
 
   validateDocumentContent(file.buffer);
-  return { file, mediaType };
+  return { filename: file.originalname, mediaType, bytes: file.buffer };
 }

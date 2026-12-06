@@ -1,29 +1,28 @@
-import { desc, eq, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.ts";
-import { projects } from "../../db/schema.ts";
+import { ApiError } from "../../http/errors.ts";
+import { deleteProjectRow, insertProject, selectProjects, updateProjectName } from "./queries.ts";
+import { readProjectId, readProjectName } from "./validation.ts";
 
 export function listProjects(db: Database) {
-  return db.select().from(projects).orderBy(desc(projects.createdAt), projects.id);
+  return selectProjects(db);
 }
 
-export async function createProject(db: Database, name: string) {
-  const [project] = await db.insert(projects).values({ name }).returning();
+export function createProject(db: Database, body: unknown) {
+  return insertProject(db, readProjectName(body));
+}
+
+export async function renameProject(db: Database, projectId: string, body: unknown) {
+  const id = readProjectId(projectId);
+  const name = readProjectName(body);
+  const project = await updateProjectName(db, id, name);
+  if (!project) {
+    throw new ApiError(404, "PROJECT_NOT_FOUND", "Project not found.");
+  }
   return project;
 }
 
-export async function renameProject(db: Database, id: string, name: string) {
-  const updated = await db
-    .update(projects)
-    .set({ name, updatedAt: sql`now()` })
-    .where(eq(projects.id, id))
-    .returning();
-  return updated.at(0);
-}
-
-export async function deleteProject(db: Database, id: string) {
-  const [deleted] = await db
-    .delete(projects)
-    .where(eq(projects.id, id))
-    .returning({ id: projects.id });
-  return Boolean(deleted);
+export async function deleteProject(db: Database, projectId: string) {
+  if (!(await deleteProjectRow(db, readProjectId(projectId)))) {
+    throw new ApiError(404, "PROJECT_NOT_FOUND", "Project not found.");
+  }
 }
