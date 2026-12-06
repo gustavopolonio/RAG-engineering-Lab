@@ -3,6 +3,7 @@
   "private": true,
   "packageManager": "pnpm@10.20.0",
   "scripts": {
+    "db:studio": "pnpm --filter @rag-lab/api db:studio",
     "dev": "docker compose up -d --wait postgres && pnpm --filter @rag-lab/api db:migrate && pnpm --parallel --filter @rag-lab/api --filter @rag-lab/web run dev",
     "lint": "eslint apps --max-warnings 0",
     "format": "prettier --write apps eslint.config.mjs package.json pnpm-workspace.yaml tsconfig.base.json",

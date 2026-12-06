@@ -177,6 +177,10 @@ The [document chunk migration](../../apps/api/drizzle/0003_create_document_chunk
 
 The [upload deduplication migration](../../apps/api/drizzle/0005_deduplicate_document_uploads.sql) expects a fresh database or empty document tables when first applied. New uploads populate both hash fields. Deleting the first version releases the document's upload digest.
 
+### Drizzle Studio
+
+With local PostgreSQL running, run `pnpm db:studio` from the repository root. Studio uses `DATABASE_URL` from the root `.env` or your shell and listens on `127.0.0.1:4983`. Open the link printed by Drizzle Kit. [Drizzle Studio documentation](https://orm.drizzle.team/docs/drizzle-kit-studio)
+
 ### Project API
 
 Start the API after applying the migrations. The routes follow the [local MVP access boundary](../architecture/decisions/0004-runtime-security-and-deployment.md).
