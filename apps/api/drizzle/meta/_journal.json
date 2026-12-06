@@ -36,6 +36,13 @@
       "when": 1796566922272,
       "tag": "0004_create_document_ingestion_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796568526353,
+      "tag": "0005_deduplicate_document_uploads",
+      "breakpoints": true
     }
   ]
 }

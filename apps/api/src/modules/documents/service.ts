@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type OpenAI from "openai";
 import type { Database } from "../../db/client.ts";
@@ -37,6 +37,7 @@ export async function createDocument(
   { filename, mediaType, bytes }: OriginalDocument,
 ) {
   const storageKey = randomUUID();
+  const contentHash = createHash("sha256").update(bytes).digest("hex");
   let fileWritten = false;
 
   try {
@@ -46,22 +47,55 @@ export async function createDocument(
         return undefined;
       }
 
-      const [{ id: documentId }] = await tx
+      const [inserted] = await tx
         .insert(documents)
-        .values({ knowledgeBaseId })
+        .values({ knowledgeBaseId, uploadContentHash: contentHash })
+        .onConflictDoNothing({ target: [documents.knowledgeBaseId, documents.uploadContentHash] })
         .returning({
           id: documents.id,
         });
       const version = 1;
+      if (!inserted) {
+        const [existing] = await tx
+          .select({
+            documentId: documents.id,
+            documentVersionId: documentVersions.id,
+            version: documentVersions.version,
+            filename: documentVersions.filename,
+            mediaType: documentVersions.mediaType,
+            sizeBytes: documentVersions.sizeBytes,
+          })
+          .from(documents)
+          .innerJoin(documentVersions, eq(documents.id, documentVersions.documentId))
+          .where(
+            and(
+              eq(documents.knowledgeBaseId, knowledgeBaseId),
+              eq(documents.uploadContentHash, contentHash),
+              eq(documentVersions.version, version),
+            ),
+          );
+        if (!existing) throw new Error("The existing upload version could not be found.");
+        return { ...existing, duplicate: true };
+      }
+
+      const documentId = inserted.id;
       const sizeBytes = bytes.length;
       const [{ id: documentVersionId }] = await tx
         .insert(documentVersions)
-        .values({ documentId, version, filename, mediaType, sizeBytes, storageKey })
+        .values({ documentId, version, filename, mediaType, sizeBytes, storageKey, contentHash })
         .returning({ id: documentVersions.id });
 
       await writeOriginalDocument(storageDirectory, storageKey, bytes);
       fileWritten = true;
-      return { documentId, documentVersionId, version, filename, mediaType, sizeBytes };
+      return {
+        documentId,
+        documentVersionId,
+        version,
+        filename,
+        mediaType,
+        sizeBytes,
+        duplicate: false,
+      };
     });
   } catch (error) {
     // A lost connection at commit can leave the transaction outcome unknown.

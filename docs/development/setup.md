@@ -167,6 +167,8 @@ When changing the [Drizzle schema](../../apps/api/src/db/schema.ts), run `pnpm -
 
 The [document chunk migration](../../apps/api/drizzle/0003_create_document_chunks.sql) uses the pgvector extension. Enable it in the target database before migrating if it was created separately from the Compose initialization.
 
+The [upload deduplication migration](../../apps/api/drizzle/0005_deduplicate_document_uploads.sql) expects a fresh database or empty document tables when first applied. New uploads populate both required hash fields.
+
 ### Project API
 
 Start the API after applying the migrations. The routes follow the [local MVP access boundary](../architecture/decisions/0004-runtime-security-and-deployment.md).
@@ -206,7 +208,9 @@ The endpoint accepts nonempty files with `.txt` or `.md` extensions, matched cas
 
 Nonempty uploads return `422 INVALID_DOCUMENT_CONTENT` if their bytes are invalid UTF-8, contain null bytes, or decode to only whitespace or a byte order mark (BOM). A leading UTF-8 BOM and CRLF line endings are allowed in files that contain text. These checks run before any database inserts or file writes.
 
-The endpoint returns `201 Created` with `documentId`, `documentVersionId`, `version: 1`, `filename`, `sizeBytes`, `mediaType`, and `stored: true`. The original bytes are stored in `.rag-lab/documents` at the repository root by default. To use another directory, set `DOCUMENT_STORAGE_DIR` to an absolute path in the root `.env`. Keep that directory private and retain it alongside the database that references it. The API creates the storage directory on first upload.
+The endpoint returns `201 Created` with `documentId`, `documentVersionId`, `version: 1`, `filename`, `sizeBytes`, `mediaType`, `stored: true`, and `duplicate: false`. An exact-byte re-upload in the same knowledge base returns `200 OK` with the existing IDs and file metadata and `duplicate: true`, even when the filename has changed. A different knowledge base owns its own copy. The API hashes the bytes as uploaded, so changes such as CRLF to LF produce a new document.
+
+The original bytes are stored in `.rag-lab/documents` at the repository root by default. To use another directory, set `DOCUMENT_STORAGE_DIR` to an absolute path in the root `.env`. Keep that directory private and retain it alongside the database that references it. The API creates the storage directory on first upload.
 
 ### Document embedding configuration
 

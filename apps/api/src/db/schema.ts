@@ -41,9 +41,16 @@ export const documents = pgTable(
     knowledgeBaseId: uuid("knowledge_base_id")
       .notNull()
       .references(() => knowledgeBases.id, { onDelete: "restrict" }),
+    uploadContentHash: text("upload_content_hash").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index("documents_knowledge_base_id_idx").on(table.knowledgeBaseId)],
+  (table) => [
+    index("documents_knowledge_base_id_idx").on(table.knowledgeBaseId),
+    unique("documents_knowledge_base_upload_hash_unique").on(
+      table.knowledgeBaseId,
+      table.uploadContentHash,
+    ),
+  ],
 );
 
 export const documentVersions = pgTable(
@@ -58,6 +65,7 @@ export const documentVersions = pgTable(
     mediaType: text("media_type").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
     storageKey: uuid("storage_key").notNull().unique(),
+    contentHash: text("content_hash").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [unique().on(table.documentId, table.version)],

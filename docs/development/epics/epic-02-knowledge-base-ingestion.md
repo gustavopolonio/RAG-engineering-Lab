@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Upload through embedding generation is verified against the live OpenAI API. Chunk persistence and ingestion status tracking are verified with PostgreSQL and a mocked OpenAI transport. Exact-byte upload deduplication is next.
+**Completion status** In progress. Upload through embedding generation is verified against the live OpenAI API. Chunk persistence, ingestion status, and exact-byte upload deduplication are verified. Document deletion and cleanup are next.
 
 ## Objective
 
@@ -28,7 +28,7 @@ Knowledge base management, initial TXT and Markdown ingestion, source preservati
 - [x] **E02-08** Generate document embeddings.
 - [x] **E02-09** Store chunks, embeddings, and metadata.
 - [x] **E02-10** Implement ingestion status tracking.
-- [ ] **E02-11** Prevent accidental duplicate ingestion.
+- [x] **E02-11** Prevent accidental duplicate ingestion.
 - [ ] **E02-12** Implement document deletion and cleanup.
 - [ ] **E02-13** Create a knowledge base management interface.
 - [ ] **E02-14** Create a document and chunk inspection interface.
@@ -47,6 +47,8 @@ Embedding tests exercised the OpenAI SDK with a mocked transport. They verified 
 PostgreSQL integration tests verified [chunk persistence](../../architecture/domain-model.md#implemented-document-persistence), vector round trips and cosine ordering, distinct chunking settings, reuse on retries, concurrent writes, and zero persisted chunks on an embedding failure.
 
 Integration tests exercised the [ingestion status API](../setup.md#document-ingestion-api), a status read during embedding, interruption at an expired deadline, retry history, and rollback of the chunk inserts when the final `ready` update fails.
+
+PostgreSQL integration tests verified [exact-byte upload deduplication](../setup.md#document-upload-api), independent ownership across knowledge bases, and concurrent uploads.
 
 ## Acceptance criteria
 

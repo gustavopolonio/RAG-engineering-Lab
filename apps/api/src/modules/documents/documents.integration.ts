@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cosineDistance, eq, sql } from "drizzle-orm";
 import OpenAI from "openai";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
 import {
   documentChunks,
@@ -62,6 +62,9 @@ describe("project-scoped document uploads", () => {
       .returning();
     projectId = project.id;
     otherProjectId = otherProject.id;
+  });
+
+  beforeEach(async () => {
     const [knowledgeBase] = await database.db
       .insert(knowledgeBases)
       .values({ projectId, name: "Policies" })
@@ -129,6 +132,7 @@ describe("project-scoped document uploads", () => {
         mediaType,
         sizeBytes: Buffer.byteLength(text),
         stored: true,
+        duplicate: false,
       });
 
       const [document] = await database.db
@@ -244,6 +248,55 @@ describe("project-scoped document uploads", () => {
     const response = await upload(documentForm("policy.txt", "a".repeat(1024 * 1024)));
     expect(response.status).toBe(201);
     await expect(response.json()).resolves.toMatchObject({ sizeBytes: 1024 * 1024 });
+  });
+
+  it("matches exact bytes within one knowledge base regardless of filename", async () => {
+    const text = "Policy\r\nReturns accepted";
+    const first = await upload(documentForm("policy.txt", text));
+    expect(first.status).toBe(201);
+    const original = await first.json();
+
+    const repeated = await upload(documentForm("renamed.md", text));
+    expect(repeated.status).toBe(200);
+    await expect(repeated.json()).resolves.toEqual({ ...original, duplicate: true });
+
+    const [version] = await database.db
+      .select()
+      .from(documentVersions)
+      .where(eq(documentVersions.id, original.documentVersionId));
+    expect(version.contentHash).toBe(createHash("sha256").update(text).digest("hex"));
+
+    const different = await upload(documentForm("policy.txt", text.replace("\r\n", "\n")));
+    expect(different.status).toBe(201);
+    expect((await different.json()).documentId).not.toBe(original.documentId);
+
+    const [otherBase] = await database.db
+      .insert(knowledgeBases)
+      .values({ projectId, name: "Another base" })
+      .returning();
+    const independent = await upload(documentForm("policy.txt", text), projectId, otherBase.id);
+    expect(independent.status).toBe(201);
+    expect((await independent.json()).documentId).not.toBe(original.documentId);
+  });
+
+  it("stores one document and one file when identical uploads run concurrently", async () => {
+    await mkdir(storageDirectory, { recursive: true });
+    const filesBefore = (await readdir(storageDirectory)).length;
+    const responses = await Promise.all([
+      upload(documentForm("first.txt", "Identical content")),
+      upload(documentForm("second.txt", "Identical content")),
+    ]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 201]);
+    const [first, second] = await Promise.all(responses.map((response) => response.json()));
+    expect(first.documentId).toBe(second.documentId);
+    expect(first.documentVersionId).toBe(second.documentVersionId);
+    expect(
+      await database.db.$count(documents, eq(documents.knowledgeBaseId, knowledgeBaseId)),
+    ).toBe(1);
+    expect(
+      await database.db.$count(documentVersions, eq(documentVersions.documentId, first.documentId)),
+    ).toBe(1);
+    expect(await readdir(storageDirectory)).toHaveLength(filesBefore + 1);
   });
 
   it("embeds normalized chunks only for the owning project", async () => {

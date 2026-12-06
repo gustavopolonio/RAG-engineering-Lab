@@ -33,7 +33,7 @@ export function createDocumentsRouter(db: Database, storageDirectory: string) {
     if (!created) {
       throw new ApiError(404, "KNOWLEDGE_BASE_NOT_FOUND", "Knowledge base not found.");
     }
-    response.status(201).json({ ...created, stored: true });
+    response.status(created.duplicate ? 200 : 201).json({ ...created, stored: true });
   });
 
   router.post<IngestionParams>(
