@@ -108,6 +108,10 @@ The [project foundation](epics/epic-01-project-foundation.md) introduces pnpm wo
 
 Local services use loopback access by default. The [runtime decision](../architecture/decisions/0004-runtime-security-and-deployment.md) defines the data, execution, and access boundaries.
 
+### Start the full stack
+
+With Docker running and the root `.env` configured from [`.env.example`](../../.env.example), run `pnpm dev` from the repository root. It starts PostgreSQL, applies pending migrations, and starts Express and Next.js together. Open `http://127.0.0.1:3000` to use the workspace. The API listens on `http://127.0.0.1:3001` by default. Press Ctrl+C to stop both apps. The PostgreSQL container stays running.
+
 ### Web app
 
 Run `pnpm --filter @rag-lab/web dev` and open `http://127.0.0.1:3000`. The production build is `pnpm --filter @rag-lab/web build`. If Turbopack's worker port is unavailable in a restricted environment, use `pnpm --filter @rag-lab/web build --webpack`.
