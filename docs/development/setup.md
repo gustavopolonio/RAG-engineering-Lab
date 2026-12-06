@@ -167,7 +167,7 @@ When changing the [Drizzle schema](../../apps/api/src/db/schema.ts), run `pnpm -
 
 The [document chunk migration](../../apps/api/drizzle/0003_create_document_chunks.sql) uses the pgvector extension. Enable it in the target database before migrating if it was created separately from the Compose initialization.
 
-The [upload deduplication migration](../../apps/api/drizzle/0005_deduplicate_document_uploads.sql) expects a fresh database or empty document tables when first applied. New uploads populate both required hash fields.
+The [upload deduplication migration](../../apps/api/drizzle/0005_deduplicate_document_uploads.sql) expects a fresh database or empty document tables when first applied. New uploads populate both hash fields. Deleting the first version releases the document's upload digest.
 
 ### Project API
 
@@ -193,7 +193,7 @@ After applying the [knowledge base migration](../../apps/api/drizzle/0001_create
 | `PATCH /projects/:projectId/knowledge-bases/:knowledgeBaseId` | `{"name":"Shipping and Returns"}` | `200` with the renamed knowledge base |
 | `DELETE /projects/:projectId/knowledge-bases/:knowledgeBaseId` | — | `204` |
 
-Each record has an ID, project ID, name, and creation and update timestamps. The API validates UUIDs and trims names. A knowledge base addressed through another project returns `404`. Deleting a project removes its empty knowledge bases. Until document cleanup lands in [E02-12](epics/epic-02-knowledge-base-ingestion.md), deleting a project or knowledge base that contains stored documents returns `409 DOCUMENTS_PRESENT` and preserves the files and records.
+Each record has an ID, project ID, name, and creation and update timestamps. The API validates UUIDs and trims names. A knowledge base addressed through another project returns `404`. Deleting a project removes its empty knowledge bases. Parent deletion returns `409 DOCUMENTS_PRESENT` when any document records remain, including soft-deleted history.
 
 ### Document upload API
 
@@ -226,3 +226,12 @@ After applying the [ingestion run migration](../../apps/api/drizzle/0004_create_
 | `GET /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents/:documentVersionId/ingestion-runs` | Returns `200` with `uploadStatus: "uploaded"` and the 20 most recent runs, newest first. Call it while a POST is running or after reconnecting to check progress. The read marks expired runs as interrupted. |
 
 Both routes return `404` for a missing or out-of-project version. The API runs up to two ingestion requests at a time per process and returns `429 INGESTION_BUSY` when both slots are occupied. [Ingestion lifecycle](../architecture/rag-pipeline.md#ingestion)
+
+### Document deletion API
+
+| Method and route | Behavior |
+| --- | --- |
+| `DELETE /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents/:documentId` | Soft-deletes all versions of the document and removes their stored content. |
+| `DELETE /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents/:documentId/versions/:documentVersionId` | Soft-deletes one version and removes its stored content. |
+
+Both routes return `204` after cleanup and `404` for a missing or out-of-scope ID. A local file cleanup failure returns `500` with the version already marked deleted. Repeat the same DELETE to finish removing the file. Ingestion routes return `404` for deleted versions. [Document persistence model](../architecture/domain-model.md#implemented-document-persistence)

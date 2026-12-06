@@ -4,11 +4,19 @@ import { ApiError } from "../../http/errors.ts";
 import { findKnowledgeBase } from "../knowledge-bases/service.ts";
 import { readKnowledgeBaseId } from "../knowledge-bases/validation.ts";
 import { readProjectId } from "../projects/validation.ts";
+import { deleteDocument } from "./deletion.ts";
 import { createDocument, listDocumentIngestionRuns, runDocumentIngestion } from "./service.ts";
-import { readDocumentUpload, readDocumentVersionId, readIngestionOptions } from "./validation.ts";
+import {
+  readDocumentId,
+  readDocumentUpload,
+  readDocumentVersionId,
+  readIngestionOptions,
+} from "./validation.ts";
 
 type DocumentUploadParams = { projectId: string; knowledgeBaseId: string };
 type IngestionParams = DocumentUploadParams & { documentVersionId: string };
+type DocumentParams = DocumentUploadParams & { documentId: string };
+type DocumentVersionParams = DocumentParams & { documentVersionId: string };
 const parseJson = json();
 const maxActiveIngestionRequests = 2;
 
@@ -81,6 +89,39 @@ export function createDocumentsRouter(db: Database, storageDirectory: string) {
     }
     response.set("Cache-Control", "no-store").json({ uploadStatus: "uploaded", runs });
   });
+
+  router.delete<DocumentParams>("/:documentId", async (request, response) => {
+    const projectId = readProjectId(request.params.projectId);
+    const knowledgeBaseId = readKnowledgeBaseId(request.params.knowledgeBaseId);
+    const documentId = readDocumentId(request.params.documentId);
+    if (!(await deleteDocument(db, storageDirectory, projectId, knowledgeBaseId, documentId))) {
+      throw new ApiError(404, "DOCUMENT_NOT_FOUND", "Document not found.");
+    }
+    response.status(204).end();
+  });
+
+  router.delete<DocumentVersionParams>(
+    "/:documentId/versions/:documentVersionId",
+    async (request, response) => {
+      const projectId = readProjectId(request.params.projectId);
+      const knowledgeBaseId = readKnowledgeBaseId(request.params.knowledgeBaseId);
+      const documentId = readDocumentId(request.params.documentId);
+      const versionId = readDocumentVersionId(request.params.documentVersionId);
+      if (
+        !(await deleteDocument(
+          db,
+          storageDirectory,
+          projectId,
+          knowledgeBaseId,
+          documentId,
+          versionId,
+        ))
+      ) {
+        throw new ApiError(404, "DOCUMENT_VERSION_NOT_FOUND", "Document version not found.");
+      }
+      response.status(204).end();
+    },
+  );
 
   return router;
 }

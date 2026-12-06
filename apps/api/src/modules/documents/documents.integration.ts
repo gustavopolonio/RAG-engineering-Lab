@@ -21,6 +21,7 @@ import {
   persistDocumentVersionChunks,
   runDocumentIngestion,
 } from "./service.ts";
+import { writeOriginalDocument } from "./storage.ts";
 
 function documentForm(filename: string, contents: BlobPart = "Example policy", field = "file") {
   const form = new FormData();
@@ -747,6 +748,184 @@ describe("project-scoped document uploads", () => {
       await rm(storageDirectory, { force: true });
       await rename(movedDirectory, storageDirectory);
     }
+  });
+
+  it("deletes one version and its evidence while preserving another version", async () => {
+    const uploaded = await upload(documentForm("policy.md"));
+    const { documentId, documentVersionId } = await uploaded.json();
+    const { client } = mockChunkEmbeddings();
+    await persistDocumentVersionChunks(
+      database.db,
+      storageDirectory,
+      projectId,
+      knowledgeBaseId,
+      documentVersionId,
+      { client },
+    );
+    const [firstVersion] = await database.db
+      .select()
+      .from(documentVersions)
+      .where(eq(documentVersions.id, documentVersionId));
+
+    const nextBytes = Buffer.from("Revised policy");
+    const [next] = await database.db
+      .insert(documentVersions)
+      .values({
+        documentId,
+        version: 2,
+        filename: "policy.md",
+        mediaType: "text/markdown",
+        sizeBytes: nextBytes.length,
+        storageKey: randomUUID(),
+        contentHash: createHash("sha256").update(nextBytes).digest("hex"),
+      })
+      .returning();
+    await writeOriginalDocument(storageDirectory, next.storageKey, nextBytes);
+    await persistDocumentVersionChunks(
+      database.db,
+      storageDirectory,
+      projectId,
+      knowledgeBaseId,
+      next.id,
+      { client },
+    );
+
+    const base = `${database.baseUrl}/projects/${projectId}/knowledge-bases/${knowledgeBaseId}/documents/${documentId}`;
+    const versionUrl = `${base}/versions/${documentVersionId}`;
+    await expectError(
+      await fetch(versionUrl.replace(projectId, otherProjectId), { method: "DELETE" }),
+      404,
+      "DOCUMENT_VERSION_NOT_FOUND",
+    );
+    expect((await fetch(versionUrl, { method: "DELETE" })).status).toBe(204);
+    const [deleted] = await database.db
+      .select()
+      .from(documentVersions)
+      .where(eq(documentVersions.id, documentVersionId));
+    expect(deleted).toMatchObject({
+      deletedAt: expect.any(Date),
+      storageCleanedAt: expect.any(Date),
+    });
+    expect(
+      await database.db.$count(
+        documentChunks,
+        eq(documentChunks.documentVersionId, documentVersionId),
+      ),
+    ).toBe(0);
+    expect(
+      await database.db.$count(
+        documentIngestionRuns,
+        eq(documentIngestionRuns.documentVersionId, documentVersionId),
+      ),
+    ).toBe(1);
+    await expect(readFile(join(storageDirectory, firstVersion.storageKey))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    await expect(readFile(join(storageDirectory, next.storageKey))).resolves.toEqual(nextBytes);
+    expect(
+      await database.db.$count(documentChunks, eq(documentChunks.documentVersionId, next.id)),
+    ).toBe(1);
+    await expectError(
+      await fetch(ingestionUrl(documentVersionId), { method: "POST" }),
+      404,
+      "DOCUMENT_VERSION_NOT_FOUND",
+    );
+
+    const repeated = await upload(documentForm("policy.md"));
+    expect(repeated.status).toBe(201);
+    expect((await repeated.json()).documentId).not.toBe(documentId);
+    expect((await fetch(base, { method: "DELETE" })).status).toBe(204);
+    const [nextDeleted] = await database.db
+      .select()
+      .from(documentVersions)
+      .where(eq(documentVersions.id, next.id));
+    expect(nextDeleted).toMatchObject({
+      deletedAt: expect.any(Date),
+      storageCleanedAt: expect.any(Date),
+    });
+    expect(
+      await database.db.$count(documentChunks, eq(documentChunks.documentVersionId, next.id)),
+    ).toBe(0);
+    await expect(readFile(join(storageDirectory, next.storageKey))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+
+  it("retries local file cleanup after a failed deletion and keeps the original deletion time", async () => {
+    const uploaded = await upload(documentForm("policy.md"));
+    const { documentId, documentVersionId } = await uploaded.json();
+    const [version] = await database.db
+      .select()
+      .from(documentVersions)
+      .where(eq(documentVersions.id, documentVersionId));
+    const path = join(storageDirectory, version.storageKey);
+    const backup = `${path}-backup`;
+    await rename(path, backup);
+    await mkdir(path);
+    const url = `${database.baseUrl}/projects/${projectId}/knowledge-bases/${knowledgeBaseId}/documents/${documentId}`;
+    let deletedAt: Date | null;
+    try {
+      await expectError(await fetch(url, { method: "DELETE" }), 500, "INTERNAL_SERVER_ERROR");
+      const [pending] = await database.db
+        .select()
+        .from(documentVersions)
+        .where(eq(documentVersions.id, documentVersionId));
+      expect(pending).toMatchObject({ deletedAt: expect.any(Date), storageCleanedAt: null });
+      deletedAt = pending.deletedAt;
+    } finally {
+      await rm(path, { recursive: true });
+      await rename(backup, path);
+    }
+
+    expect((await fetch(url, { method: "DELETE" })).status).toBe(204);
+    expect((await fetch(url, { method: "DELETE" })).status).toBe(204);
+    const [cleaned] = await database.db
+      .select()
+      .from(documentVersions)
+      .where(eq(documentVersions.id, documentVersionId));
+    expect(cleaned).toMatchObject({ deletedAt, storageCleanedAt: expect.any(Date) });
+    await expect(readFile(path)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("prevents in-flight ingestion from restoring chunks after deletion", async () => {
+    const uploaded = await upload(documentForm("policy.md"));
+    const { documentId, documentVersionId } = await uploaded.json();
+    let release: (response: Response) => void = () => {};
+    const provider = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const fetchMock = vi.fn<typeof globalThis.fetch>().mockReturnValue(provider);
+    const client = new OpenAI({ apiKey: "test-key", fetch: fetchMock });
+    const run = runDocumentIngestion(
+      database.db,
+      storageDirectory,
+      projectId,
+      knowledgeBaseId,
+      documentVersionId,
+      { client },
+    );
+    try {
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      const url = `${database.baseUrl}/projects/${projectId}/knowledge-bases/${knowledgeBaseId}/documents/${documentId}`;
+      expect((await fetch(url, { method: "DELETE" })).status).toBe(204);
+    } finally {
+      release(
+        Response.json({
+          model: "text-embedding-3-small",
+          usage: { prompt_tokens: 2 },
+          data: [{ index: 0, embedding: embeddingVector(0) }],
+        }),
+      );
+      await expect(run).resolves.toMatchObject({
+        run: { status: "failed", failureReason: "interrupted" },
+      });
+    }
+    expect(
+      await database.db.$count(
+        documentChunks,
+        eq(documentChunks.documentVersionId, documentVersionId),
+      ),
+    ).toBe(0);
   });
 
   it("blocks deleting a project or knowledge base with stored originals", async () => {

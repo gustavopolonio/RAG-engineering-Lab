@@ -69,7 +69,7 @@ export const handleApiError: ErrorRequestHandler = (error: unknown, _request, re
     response.status(409).json({
       error: {
         code: "DOCUMENTS_PRESENT",
-        message: "This resource contains stored documents and cannot be deleted yet.",
+        message: "This resource contains document records and cannot be deleted yet.",
       },
     });
     return;

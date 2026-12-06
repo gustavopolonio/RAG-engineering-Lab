@@ -29,6 +29,8 @@ The ingestion service checks the project and knowledge base and commits a `proce
 
 Runs have a 60-second deadline. A status read marks an expired `processing` run `failed` with reason `interrupted`. A run that misses its deadline cannot commit new chunks. A retry creates a new run for the uploaded version and preserves the previous attempt for inspection. [Ingestion status API](../development/setup.md#document-ingestion-api)
 
+Ingestion resolves active versions only. Its final write checks the version under the same row lock that deletion uses, so in-flight embedding responses cannot restore removed chunks. Retrieval and replay must honor version deletion as they are implemented. [Data lifecycle decision](decisions/0002-versioning-and-data-lifecycle.md)
+
 ## Initial query
 
 ```text

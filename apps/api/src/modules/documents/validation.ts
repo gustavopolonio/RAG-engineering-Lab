@@ -14,6 +14,14 @@ const ingestionOptions = z.union([
   z.strictObject({}).transform(() => undefined),
 ]);
 
+export function readDocumentId(value: string) {
+  const result = resourceId.safeParse(value);
+  if (!result.success) {
+    throw new ApiError(400, "INVALID_DOCUMENT_ID", "Document ID must be a valid UUID.");
+  }
+  return result.data;
+}
+
 export function readDocumentVersionId(value: string) {
   const result = resourceId.safeParse(value);
   if (!result.success) {

@@ -17,7 +17,7 @@ Experiments need immutable pipeline, dataset, and index versions and traceable s
 
 ### Deletion and replay
 
-- Document deletion purges managed source files and revisions, chunks, embeddings, and stored artifacts that contain or derive from the deleted evidence. Use recorded provenance to identify affected artifacts, including contexts, responses, evaluation evidence, and affected aggregate results.
+- Document deletion soft-deletes its versions and purges managed source files, chunks, embeddings, and stored artifacts that contain or derive from the deleted evidence. Keep the document and version records as deletion history. Use recorded provenance to identify affected artifacts, including contexts, responses, evaluation evidence, and affected aggregate results.
 - Mark affected historical index versions and comparisons unavailable for replay or inspection where their data was removed. Keep minimal non-content history, such as run identifiers and availability status, while the project remains. Preserve the original version references. Process the remaining documents into a new index version when needed.
 - Project deletion removes its managed data and run history. The application controls its own records and files. Previously downloaded exports and any approved third-party copies require their own deletion procedures.
 

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type OpenAI from "openai";
 import type { Database } from "../../db/client.ts";
 import {
@@ -72,6 +72,7 @@ export async function createDocument(
               eq(documents.knowledgeBaseId, knowledgeBaseId),
               eq(documents.uploadContentHash, contentHash),
               eq(documentVersions.version, version),
+              isNull(documentVersions.deletedAt),
             ),
           );
         if (!existing) throw new Error("The existing upload version could not be found.");
@@ -122,6 +123,7 @@ function scopedDocumentVersion(
         eq(documentVersions.id, documentVersionId),
         eq(knowledgeBases.id, knowledgeBaseId),
         eq(knowledgeBases.projectId, projectId),
+        isNull(documentVersions.deletedAt),
       ),
     );
 }
