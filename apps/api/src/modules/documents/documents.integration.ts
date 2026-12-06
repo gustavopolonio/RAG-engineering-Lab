@@ -250,6 +250,67 @@ describe("project-scoped document uploads", () => {
     await expect(response.json()).resolves.toMatchObject({ sizeBytes: 1024 * 1024 });
   });
 
+  it("lists document metadata and the latest ingestion status within the knowledge base", async () => {
+    const first = await upload(documentForm("first.md", "First source"));
+    const second = await upload(documentForm("second.txt", "Second source"));
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    const firstDocument = await first.json();
+    const secondDocument = await second.json();
+    const { client } = mockChunkEmbeddings();
+    await persistDocumentVersionChunks(
+      database.db,
+      storageDirectory,
+      projectId,
+      knowledgeBaseId,
+      firstDocument.documentVersionId,
+      { client },
+    );
+
+    const base =
+      database.baseUrl +
+      "/projects/" +
+      projectId +
+      "/knowledge-bases/" +
+      knowledgeBaseId +
+      "/documents";
+    await expectError(
+      await fetch(base.replace(projectId, otherProjectId)),
+      404,
+      "KNOWLEDGE_BASE_NOT_FOUND",
+    );
+    const response = await fetch(base);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual([
+      {
+        documentId: secondDocument.documentId,
+        documentVersionId: secondDocument.documentVersionId,
+        filename: "second.txt",
+        sizeBytes: 13,
+        version: 1,
+        createdAt: expect.any(String),
+        deletedAt: null,
+        latestRun: null,
+      },
+      {
+        documentId: firstDocument.documentId,
+        documentVersionId: firstDocument.documentVersionId,
+        filename: "first.md",
+        sizeBytes: 12,
+        version: 1,
+        createdAt: expect.any(String),
+        deletedAt: null,
+        latestRun: { status: "ready", stage: "complete", chunkCount: 1, failureReason: null },
+      },
+    ]);
+    expect((await fetch(base + "/" + secondDocument.documentId, { method: "DELETE" })).status).toBe(
+      204,
+    );
+    await expect((await fetch(base)).json()).resolves.toMatchObject([
+      { documentVersionId: firstDocument.documentVersionId },
+    ]);
+  });
+
   it("matches exact bytes within one knowledge base regardless of filename", async () => {
     const text = "Policy\r\nReturns accepted";
     const first = await upload(documentForm("policy.txt", text));

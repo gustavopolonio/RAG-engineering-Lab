@@ -112,6 +112,10 @@ Local services use loopback access by default. The [runtime decision](../archite
 
 Run `pnpm --filter @rag-lab/web dev` and open `http://127.0.0.1:3000`. The production build is `pnpm --filter @rag-lab/web build`. If Turbopack's worker port is unavailable in a restricted environment, use `pnpm --filter @rag-lab/web build --webpack`.
 
+Start PostgreSQL, apply the app migrations, and start the Express API to use the knowledge base workspace. The browser calls `/api/projects` on the web origin, which Next.js forwards to the API on `http://127.0.0.1:3001`. Set `RAG_LAB_API_URL` in the web process environment before starting development or building if the API uses a different port.
+
+Create or select a project, then create, rename, or delete a knowledge base. In a knowledge base, choose a TXT or Markdown source and upload it. Select **Process** to generate and store embeddings. The screen refreshes ingestion status and provides a retry on failure. Use **Remove** on a source version to delete its file and chunks. Pending file cleanups remain visible so they can be retried. The API needs an OpenAI key to process new source files.
+
 ### API
 
 Set `DATABASE_URL` using the ignored root `.env` or your process environment, then run `pnpm --filter @rag-lab/api dev`. The [environment validator](../../apps/api/src/env.ts) checks that `DATABASE_URL` is a PostgreSQL URL and `PORT` is an integer from 0 to 65535. The port defaults to 3001 when unset. Use port 0 to have the OS choose a port for a smoke test. Configuration errors identify the affected variables without exposing their values.
@@ -196,6 +200,8 @@ After applying the [knowledge base migration](../../apps/api/drizzle/0001_create
 Each record has an ID, project ID, name, and creation and update timestamps. The API validates UUIDs and trims names. A knowledge base addressed through another project returns `404`. Deleting a project removes its empty knowledge bases. Parent deletion returns `409 DOCUMENTS_PRESENT` when any document records remain, including soft-deleted history.
 
 ### Document upload API
+
+`GET /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents` returns source version metadata and the latest ingestion status, newest first. Pending file cleanup is indicated by `deletedAt`. The list omits versions with completed cleanup.
 
 Apply the [document migration](../../apps/api/drizzle/0002_create_documents.sql), then send `POST /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents` with a single multipart `file` field.
 

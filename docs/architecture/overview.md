@@ -4,7 +4,7 @@
 
 The Phase 0 terminal program loads and chunks local Markdown documents, generates OpenAI embeddings, and stores and searches them in local PostgreSQL with pgvector. It builds a prompt from the retrieved text and generates cited answers through the Responses API. Live checks verified a supported answer and an insufficient-evidence response.
 
-The Phase 1 workspace hosts the Next.js web app and the Express API. The web app displays the project title. The local API serves `GET /health`, supports PostgreSQL-backed project and knowledge base management, and [stores original TXT and Markdown uploads](../development/setup.md#document-upload-api) on local disk with version metadata in PostgreSQL.
+The Phase 1 workspace hosts the Next.js web app and the Express API. The [knowledge base workspace](../development/setup.md#web-app) manages project-scoped collections and source files, including ingestion status and cleanup. The local API serves `GET /health` and [stores original TXT and Markdown uploads](../development/setup.md#document-upload-api) on local disk with version metadata in PostgreSQL.
 
 ## Initial design
 

@@ -1,0 +1,357 @@
+"use client";
+
+import { useState, type FormEvent, type ReactNode } from "react";
+import { jsonRequest, projectsPath, request, type KnowledgeBase, type Project } from "./api";
+import { Feedback, LoadError } from "./feedback";
+import { SourcePanel } from "./sources";
+import { useAction, useCollection } from "./use-api";
+
+export function KnowledgeBaseWorkspace() {
+  const { collection, refresh } = useCollection<Project>(projectsPath);
+  const [selectedId, setSelectedId] = useState("");
+  const [creating, setCreating] = useState(false);
+  const action = useAction();
+  const projects = collection?.items ?? [];
+  const project = projects.find(({ id }) => id === selectedId) ?? projects[0];
+
+  function createProject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
+    if (!name) return;
+    void action.run("project", async () => {
+      const created = await request<Project>(projectsPath, jsonRequest("POST", { name }));
+      setSelectedId(created.id);
+      setCreating(false);
+      refresh();
+      return "Project created.";
+    });
+  }
+
+  const projectPicker = (
+    <div className="sidebar-section">
+      <div className="section-heading">
+        <label htmlFor="project-select">Project</label>
+        <button className="text-button" type="button" onClick={() => setCreating(!creating)}>
+          {creating ? "Cancel" : "+ New project"}
+        </button>
+      </div>
+      <select
+        id="project-select"
+        value={project?.id ?? ""}
+        onChange={(event) => setSelectedId(event.target.value)}
+        disabled={!project}
+      >
+        {!project && <option value="">Choose a project</option>}
+        {projects.map(({ id, name }) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
+      {creating && (
+        <NameForm
+          label="Project name"
+          submit="Create project"
+          pending={!!action.pending}
+          onSubmit={createProject}
+        />
+      )}
+      <Feedback feedback={action.feedback} />
+      {collection?.error && <LoadError message={collection.error} retry={refresh} />}
+    </div>
+  );
+
+  return (
+    <>
+      <header className="app-header">
+        <div className="app-header-inner">
+          <span className="brand-symbol" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="brand-name">RAG Engineering Lab</span>
+        </div>
+      </header>
+      <main className="dashboard">
+        <div className="page-heading">
+          <h1>Knowledge bases</h1>
+          <p>Manage the source files your RAG pipelines can use.</p>
+        </div>
+        <div className="workspace-grid">
+          {project ? (
+            <ProjectKnowledgeBases
+              key={project.id}
+              project={project}
+              projectPicker={projectPicker}
+            />
+          ) : (
+            <aside className="sidebar" aria-label="Workspace navigation">
+              {projectPicker}
+            </aside>
+          )}
+          {!project && (
+            <section className="workspace-panel empty-workspace" aria-live="polite">
+              <span className="file-icon" aria-hidden="true" />
+              <h2>
+                {!collection
+                  ? "Loading projects…"
+                  : collection.error
+                    ? "Projects unavailable"
+                    : "Create your first project"}
+              </h2>
+              {collection && !collection.error && (
+                <>
+                  <p>A project groups the knowledge bases and documents for your experiments.</p>
+                  {!creating && (
+                    <button
+                      className="button primary"
+                      type="button"
+                      onClick={() => {
+                        setCreating(true);
+                        requestAnimationFrame(() =>
+                          document.getElementById("project-name")?.focus(),
+                        );
+                      }}
+                    >
+                      Create project
+                    </button>
+                  )}
+                </>
+              )}
+            </section>
+          )}
+        </div>
+      </main>
+    </>
+  );
+}
+
+function ProjectKnowledgeBases({
+  project,
+  projectPicker,
+}: {
+  project: Project;
+  projectPicker: ReactNode;
+}) {
+  const basePath = projectsPath + "/" + encodeURIComponent(project.id) + "/knowledge-bases";
+  const { collection, refresh } = useCollection<KnowledgeBase>(basePath);
+  const [selectedId, setSelectedId] = useState("");
+  const [editor, setEditor] = useState<"create" | "rename" | "delete">();
+  const action = useAction();
+  const knowledgeBases = collection?.items ?? [];
+  const selected = knowledgeBases.find(({ id }) => id === selectedId) ?? knowledgeBases[0];
+
+  function changeKnowledgeBase(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
+    if (!name) return;
+    void action.run("save", async () => {
+      const renaming = editor === "rename" && selected;
+      const path = renaming ? basePath + "/" + encodeURIComponent(selected.id) : basePath;
+      const saved = await request<KnowledgeBase>(
+        path,
+        jsonRequest(renaming ? "PATCH" : "POST", { name }),
+      );
+      setSelectedId(saved.id);
+      setEditor(undefined);
+      refresh();
+      return renaming ? "Knowledge base renamed." : "Knowledge base created.";
+    });
+  }
+
+  function removeKnowledgeBase() {
+    if (!selected) return;
+    void action.run("delete", async () => {
+      await request<void>(basePath + "/" + encodeURIComponent(selected.id), { method: "DELETE" });
+      setEditor(undefined);
+      refresh();
+      return "Knowledge base deleted.";
+    });
+  }
+
+  return (
+    <>
+      <aside className="sidebar" aria-label="Workspace navigation">
+        {projectPicker}
+        <div
+          className="sidebar-section collections"
+          aria-label="Knowledge bases in the selected project"
+        >
+          <div className="section-heading">
+            <h2>Collections</h2>
+            <button
+              className="text-button"
+              type="button"
+              disabled={!!action.pending}
+              onClick={() => setEditor(editor === "create" ? undefined : "create")}
+            >
+              {editor === "create" ? "Cancel" : "+ New base"}
+            </button>
+          </div>
+          {editor === "create" && (
+            <NameForm
+              label="Knowledge base name"
+              submit="Create knowledge base"
+              pending={!!action.pending}
+              onSubmit={changeKnowledgeBase}
+            />
+          )}
+          {!collection && <p className="muted">Loading collections…</p>}
+          {collection?.error && <LoadError message={collection.error} retry={refresh} />}
+          {collection && !collection.error && knowledgeBases.length === 0 && (
+            <p className="muted">No knowledge bases yet.</p>
+          )}
+          <ul className="collection-list">
+            {knowledgeBases.map(({ id, name }) => (
+              <li key={id}>
+                <button
+                  type="button"
+                  aria-pressed={selected?.id === id}
+                  disabled={!!action.pending}
+                  onClick={() => {
+                    setSelectedId(id);
+                    setEditor(undefined);
+                  }}
+                >
+                  <span className="collection-icon" aria-hidden="true" />
+                  <span>{name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </aside>
+      {selected ? (
+        <section className="workspace-panel" aria-labelledby="collection-title">
+          <div className="workspace-heading">
+            <div>
+              <p className="workspace-parent">{project.name}</p>
+              <h2 id="collection-title">{selected.name}</h2>
+            </div>
+            <div className="button-row">
+              <button
+                className="button"
+                type="button"
+                disabled={!!action.pending}
+                onClick={() => setEditor(editor === "rename" ? undefined : "rename")}
+              >
+                Rename
+              </button>
+              <button
+                className="button danger"
+                type="button"
+                disabled={!!action.pending}
+                onClick={() => setEditor(editor === "delete" ? undefined : "delete")}
+              >
+                Delete base
+              </button>
+            </div>
+          </div>
+          {editor === "rename" && (
+            <NameForm
+              key={selected.id}
+              label="Rename knowledge base"
+              submit="Save name"
+              value={selected.name}
+              pending={!!action.pending}
+              onSubmit={changeKnowledgeBase}
+            />
+          )}
+          {editor === "delete" && (
+            <div className="confirmation">
+              <p>
+                Delete <strong>{selected.name}</strong>?
+              </p>
+              <div className="button-row">
+                <button
+                  className="button"
+                  type="button"
+                  disabled={!!action.pending}
+                  onClick={() => setEditor(undefined)}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="button danger-fill"
+                  type="button"
+                  disabled={!!action.pending}
+                  onClick={removeKnowledgeBase}
+                >
+                  {action.pending ? "Deleting…" : "Delete knowledge base"}
+                </button>
+              </div>
+            </div>
+          )}
+          <Feedback feedback={action.feedback} />
+          <SourcePanel
+            key={selected.id}
+            path={basePath + "/" + encodeURIComponent(selected.id) + "/documents"}
+          />
+        </section>
+      ) : (
+        <section className="workspace-panel empty-workspace" aria-live="polite">
+          <span className="file-icon" aria-hidden="true" />
+          <h2>
+            {!collection
+              ? "Loading knowledge bases…"
+              : collection.error
+                ? "Knowledge bases unavailable"
+                : "Create a knowledge base"}
+          </h2>
+          {collection && !collection.error && (
+            <>
+              <p>Add a collection to {project.name} to start uploading source files.</p>
+              <button
+                className="button primary"
+                type="button"
+                onClick={() => {
+                  setEditor("create");
+                  requestAnimationFrame(() =>
+                    document.getElementById("knowledge-base-name")?.focus(),
+                  );
+                }}
+              >
+                New knowledge base
+              </button>
+            </>
+          )}
+          <Feedback feedback={action.feedback} />
+        </section>
+      )}
+    </>
+  );
+}
+
+function NameForm({
+  label,
+  submit,
+  value,
+  pending,
+  onSubmit,
+}: {
+  label: string;
+  submit: string;
+  value?: string;
+  pending: boolean;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  const inputId = label.toLowerCase().replaceAll(" ", "-");
+  return (
+    <form className="name-form" onSubmit={onSubmit}>
+      <label htmlFor={inputId}>{label}</label>
+      <input
+        id={inputId}
+        name="name"
+        defaultValue={value}
+        required
+        placeholder="Enter a name"
+        disabled={pending}
+      />
+      <button className="button primary" type="submit" disabled={pending}>
+        {pending ? "Saving…" : submit}
+      </button>
+    </form>
+  );
+}

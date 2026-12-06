@@ -3,6 +3,7 @@ import type { Database } from "../../db/client.ts";
 import { deleteDocument, deleteDocumentVersion } from "./deletion.service.ts";
 import { createDocumentIngestionService, listDocumentIngestionRuns } from "./ingestion.service.ts";
 import { parseDocumentUpload } from "./multipart.ts";
+import { listKnowledgeBaseDocuments } from "./service.ts";
 import { uploadDocument } from "./upload.service.ts";
 import type { DocumentScope } from "./validation.ts";
 
@@ -14,6 +15,11 @@ const parseJson = json();
 export function createDocumentsRouter(db: Database, storageDirectory: string) {
   const router = Router({ mergeParams: true });
   const startDocumentIngestion = createDocumentIngestionService(db, storageDirectory);
+
+  router.get<DocumentScope>("/", async (request, response) => {
+    const documents = await listKnowledgeBaseDocuments(db, request.params);
+    response.set("Cache-Control", "no-store").json(documents);
+  });
 
   router.post<DocumentScope>("/", async (request, response) => {
     const uploaded = await uploadDocument(db, storageDirectory, request.params, () =>

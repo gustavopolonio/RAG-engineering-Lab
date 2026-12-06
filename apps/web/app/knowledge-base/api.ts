@@ -1,0 +1,46 @@
+export type Project = { id: string; name: string };
+export type KnowledgeBase = { id: string; name: string };
+export type IngestionRun = {
+  status: "processing" | "ready" | "failed";
+  stage: "chunking" | "embedding" | "storing" | "complete";
+  chunkCount: number | null;
+  failureReason: string | null;
+};
+export type SourceDocument = {
+  documentId: string;
+  documentVersionId: string;
+  filename: string;
+  version: number;
+  sizeBytes: number;
+  createdAt: string;
+  deletedAt: string | null;
+  latestRun: IngestionRun | null;
+};
+
+export const projectsPath = "/api/projects";
+
+export async function request<T>(path: string, options?: RequestInit): Promise<T>;
+export async function request(path: string, options?: RequestInit): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(path, { cache: "no-store", ...options });
+  } catch (error) {
+    if (options?.signal?.aborted) throw error;
+    throw new Error("Could not reach the local API. Try again once it is running.", {
+      cause: error,
+    });
+  }
+  if (response.status === 204) return undefined;
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!response.ok || payload === undefined) {
+    const error = (payload as { error?: { message?: unknown } } | undefined)?.error?.message;
+    throw new Error(
+      typeof error === "string" ? error : "The local API could not complete the request.",
+    );
+  }
+  return payload;
+}
+
+export function jsonRequest(method: "POST" | "PATCH", body: object): RequestInit {
+  return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}

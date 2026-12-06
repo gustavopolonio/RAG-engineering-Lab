@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Upload through embedding generation is verified against the live OpenAI API. Chunk persistence, ingestion status, exact-byte upload deduplication, and document deletion and cleanup are verified. The knowledge base management interface is next.
+**Completion status** In progress. Upload through embedding generation is verified against the live OpenAI API. The knowledge base management interface is verified alongside chunk persistence, status tracking, deduplication, and cleanup. Document and chunk inspection is next.
 
 ## Objective
 
@@ -30,7 +30,7 @@ Knowledge base management, initial TXT and Markdown ingestion, source preservati
 - [x] **E02-10** Implement ingestion status tracking.
 - [x] **E02-11** Prevent accidental duplicate ingestion.
 - [x] **E02-12** Implement document deletion and cleanup.
-- [ ] **E02-13** Create a knowledge base management interface.
+- [x] **E02-13** Create a knowledge base management interface.
 - [ ] **E02-14** Create a document and chunk inspection interface.
 - [ ] **E02-15** Add PDF support after the initial ingestion flow is stable.
 
@@ -51,6 +51,8 @@ Integration tests exercised the [ingestion status API](../setup.md#document-inge
 PostgreSQL integration tests verified [exact-byte upload deduplication](../setup.md#document-upload-api), independent ownership across knowledge bases, and concurrent uploads.
 
 Integration tests verified [document deletion](../setup.md#document-deletion-api) at document and version scope, retained version records, removal of chunks and originals, interrupted ingestion, retryable file cleanup, and re-uploading deleted content.
+
+Desktop and mobile Chrome checks exercised the [knowledge base workspace](../setup.md#web-app) against the API and PostgreSQL with mocked OpenAI embeddings. The checks covered creating and renaming collections, uploading and processing a document, duplicate handling, persisted status after reload, and removal of sources and empty collections.
 
 ## Acceptance criteria
 

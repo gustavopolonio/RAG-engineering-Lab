@@ -1,6 +1,69 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { QueryDatabase } from "../../db/client.ts";
-import { documentChunks, documents, documentVersions, knowledgeBases } from "../../db/schema.ts";
+import {
+  documentChunks,
+  documentIngestionRuns,
+  documents,
+  documentVersions,
+  knowledgeBases,
+} from "../../db/schema.ts";
+
+export function selectKnowledgeBaseDocumentVersions(
+  db: QueryDatabase,
+  projectId: string,
+  knowledgeBaseId: string,
+) {
+  const expired = sql`(${documentIngestionRuns.status} = 'processing' AND ${documentIngestionRuns.deadlineAt} <= statement_timestamp())`;
+  const latest = db
+    .select({
+      status: sql<
+        "processing" | "ready" | "failed"
+      >`case when ${expired} then 'failed' else ${documentIngestionRuns.status} end`.as(
+        "run_status",
+      ),
+      stage: documentIngestionRuns.stage,
+      chunkCount: documentIngestionRuns.chunkCount,
+      failureReason: sql<
+        string | null
+      >`case when ${expired} then 'interrupted' else ${documentIngestionRuns.failureReason} end`.as(
+        "run_failure_reason",
+      ),
+    })
+    .from(documentIngestionRuns)
+    .where(eq(documentIngestionRuns.documentVersionId, documentVersions.id))
+    .orderBy(desc(documentIngestionRuns.startedAt), documentIngestionRuns.id)
+    .limit(1)
+    .as("latest_run");
+
+  return db
+    .select({
+      documentId: documents.id,
+      documentVersionId: documentVersions.id,
+      filename: documentVersions.filename,
+      version: documentVersions.version,
+      sizeBytes: documentVersions.sizeBytes,
+      createdAt: documentVersions.createdAt,
+      deletedAt: documentVersions.deletedAt,
+      latestRun: {
+        status: latest.status,
+        stage: latest.stage,
+        chunkCount: latest.chunkCount,
+        failureReason: latest.failureReason,
+      },
+    })
+    .from(documentVersions)
+    .innerJoin(documents, eq(documents.id, documentVersions.documentId))
+    .innerJoin(knowledgeBases, eq(knowledgeBases.id, documents.knowledgeBaseId))
+    .leftJoinLateral(latest, sql`true`)
+    .where(
+      and(
+        eq(knowledgeBases.id, knowledgeBaseId),
+        eq(knowledgeBases.projectId, projectId),
+        isNull(documentVersions.storageCleanedAt),
+      ),
+    )
+    .orderBy(desc(documentVersions.createdAt), documentVersions.id);
+}
 
 export async function reserveDocumentUpload(
   db: QueryDatabase,
