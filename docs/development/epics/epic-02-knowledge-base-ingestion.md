@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Upload through embedding generation is verified against the live OpenAI API. Chunk and vector persistence is verified with PostgreSQL and a mocked OpenAI transport. Ingestion status tracking is next.
+**Completion status** In progress. Upload through embedding generation is verified against the live OpenAI API. Chunk persistence and ingestion status tracking are verified with PostgreSQL and a mocked OpenAI transport. Exact-byte upload deduplication is next.
 
 ## Objective
 
@@ -27,7 +27,7 @@ Knowledge base management, initial TXT and Markdown ingestion, source preservati
 - [x] **E02-07** Support configurable chunk size and overlap.
 - [x] **E02-08** Generate document embeddings.
 - [x] **E02-09** Store chunks, embeddings, and metadata.
-- [ ] **E02-10** Implement ingestion status tracking.
+- [x] **E02-10** Implement ingestion status tracking.
 - [ ] **E02-11** Prevent accidental duplicate ingestion.
 - [ ] **E02-12** Implement document deletion and cleanup.
 - [ ] **E02-13** Create a knowledge base management interface.
@@ -45,6 +45,8 @@ Chunking tests verified default and custom token limits, zero and nonzero overla
 Embedding tests exercised the OpenAI SDK with a mocked transport. They verified batching, vector-to-chunk matching, invalid response rejection, and project scoping from a stored document version. On 2026-12-04 a live smoke test uploaded synthetic Markdown and ran the default OpenAI client through `embedDocumentVersion`. `text-embedding-3-small` returned two distinct 1,536-dimensional vectors and reported 16 input tokens. The test removed the disposable database and source file afterward.
 
 PostgreSQL integration tests verified [chunk persistence](../../architecture/domain-model.md#implemented-document-persistence), vector round trips and cosine ordering, distinct chunking settings, reuse on retries, concurrent writes, and zero persisted chunks on an embedding failure.
+
+Integration tests exercised the [ingestion status API](../setup.md#document-ingestion-api), a status read during embedding, interruption at an expired deadline, retry history, and rollback of the chunk inserts when the final `ready` update fails.
 
 ## Acceptance criteria
 

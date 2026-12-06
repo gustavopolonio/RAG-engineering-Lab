@@ -5,7 +5,7 @@ import type { DocumentChunk } from "./chunking.ts";
 export const embeddingSettings = { model: "text-embedding-3-small", dimensions: 1536 } as const;
 const maxInputTokens = 8191;
 const maxBatchInputs = 32;
-const maxDocumentChunks = 4096;
+export const maxDocumentChunks = 4096;
 const embeddingDeadlineMs = 30_000;
 
 const embeddingResponse = z.object({

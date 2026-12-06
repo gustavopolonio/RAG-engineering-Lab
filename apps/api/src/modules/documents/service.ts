@@ -1,8 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type OpenAI from "openai";
 import type { Database } from "../../db/client.ts";
-import { documentChunks, documents, documentVersions, knowledgeBases } from "../../db/schema.ts";
+import {
+  documentChunks,
+  documentIngestionRuns,
+  documents,
+  documentVersions,
+  knowledgeBases,
+} from "../../db/schema.ts";
 import { logger } from "../../logger.ts";
 import { findKnowledgeBase } from "../knowledge-bases/service.ts";
 import {
@@ -11,7 +17,7 @@ import {
   validateChunkingOptions,
   type ChunkingOptions,
 } from "./chunking.ts";
-import { embedDocumentChunks, embeddingSettings } from "./embeddings.ts";
+import { embedDocumentChunks, embeddingSettings, maxDocumentChunks } from "./embeddings.ts";
 import { readOriginalDocument, writeOriginalDocument } from "./storage.ts";
 import { decodeDocumentText, normalizeDocumentText } from "./text.ts";
 
@@ -152,8 +158,50 @@ export async function embedDocumentVersion(
 // Bump this when extraction, normalization, tokenization, or windowing changes.
 const processingVersion = "utf8-lf-cl100k-fixed-v1";
 const insertBatchSize = 256;
+const runDeadline = sql`clock_timestamp() + interval '60 seconds'`;
+const expired = sql<boolean>`${documentIngestionRuns.deadlineAt} <= clock_timestamp()`;
 
-export async function persistDocumentVersionChunks(
+function activeRun(runId: string) {
+  return and(
+    eq(documentIngestionRuns.id, runId),
+    eq(documentIngestionRuns.status, "processing"),
+    sql`${documentIngestionRuns.deadlineAt} > clock_timestamp()`,
+  );
+}
+
+async function updateIngestionStage(db: Database, runId: string, stage: "embedding" | "storing") {
+  const [updated] = await db
+    .update(documentIngestionRuns)
+    .set({ stage })
+    .where(activeRun(runId))
+    .returning({ id: documentIngestionRuns.id });
+  if (!updated) throw new Error("Ingestion run deadline elapsed.");
+}
+
+export async function listDocumentIngestionRuns(
+  db: Database,
+  projectId: string,
+  knowledgeBaseId: string,
+  documentVersionId: string,
+) {
+  const [version] = await scopedDocumentVersion(db, projectId, knowledgeBaseId, documentVersionId);
+  if (!version) return undefined;
+
+  const forVersion = eq(documentIngestionRuns.documentVersionId, documentVersionId);
+  await db
+    .update(documentIngestionRuns)
+    .set({ status: "failed", failureReason: "interrupted", finishedAt: sql`clock_timestamp()` })
+    .where(and(forVersion, eq(documentIngestionRuns.status, "processing"), expired));
+
+  return db
+    .select()
+    .from(documentIngestionRuns)
+    .where(forVersion)
+    .orderBy(desc(documentIngestionRuns.startedAt), documentIngestionRuns.id)
+    .limit(20);
+}
+
+export async function runDocumentIngestion(
   db: Database,
   storageDirectory: string,
   projectId: string,
@@ -178,37 +226,119 @@ export async function persistDocumentVersionChunks(
     eq(documentChunks.overlapTokens, overlapTokens),
   );
 
-  const [version] = await scopedDocumentVersion(db, projectId, knowledgeBaseId, documentVersionId);
-  if (!version) return undefined;
-
-  const existing = await db.$count(documentChunks, sameSettings);
-  if (existing > 0) return { documentVersionId, chunkCount: existing, reused: true };
-
-  const text = await readNormalizedDocument(storageDirectory, version.storageKey);
-  const chunks = chunkDocumentText(text, settings);
-  const embedded = await embedDocumentChunks(documentVersionId, chunks, client);
-
-  return db.transaction(async (tx) => {
-    // Keep provider requests outside the transaction, then serialize writes for this version.
-    const [current] = await scopedDocumentVersion(
+  const attempt = await db.transaction(async (tx) => {
+    const [version] = await scopedDocumentVersion(
       tx,
       projectId,
       knowledgeBaseId,
       documentVersionId,
-    ).for("update", { of: documentVersions });
-    if (!current) return undefined;
-
-    const stored = await tx.$count(documentChunks, sameSettings);
-    if (stored > 0) return { documentVersionId, chunkCount: stored, reused: true };
-
-    for (let start = 0; start < embedded.chunks.length; start += insertBatchSize) {
-      const rows = embedded.chunks.slice(start, start + insertBatchSize).map((chunk, index) => ({
+    ).for("key share", { of: documentVersions });
+    if (!version) return undefined;
+    const [run] = await tx
+      .insert(documentIngestionRuns)
+      .values({
         ...settings,
-        ...chunk,
-        position: start + index,
-      }));
-      await tx.insert(documentChunks).values(rows);
-    }
-    return { documentVersionId, chunkCount: embedded.chunks.length, reused: false };
+        status: "processing",
+        stage: "chunking",
+        deadlineAt: runDeadline,
+      })
+      .returning({ id: documentIngestionRuns.id });
+    return { runId: run.id, storageKey: version.storageKey };
   });
+  if (!attempt) return undefined;
+
+  const { runId, storageKey } = attempt;
+  try {
+    const existing = await db.$count(documentChunks, sameSettings);
+    let prepared: Awaited<ReturnType<typeof embedDocumentChunks>> | undefined;
+    if (existing === 0) {
+      const text = await readNormalizedDocument(storageDirectory, storageKey);
+      const chunks = chunkDocumentText(text, settings, maxDocumentChunks);
+      await updateIngestionStage(db, runId, "embedding");
+      prepared = await embedDocumentChunks(documentVersionId, chunks, client);
+    }
+    await updateIngestionStage(db, runId, "storing");
+
+    const run = await db.transaction(async (tx) => {
+      // Keep provider requests outside the transaction, then serialize writes for this version.
+      const [current] = await scopedDocumentVersion(
+        tx,
+        projectId,
+        knowledgeBaseId,
+        documentVersionId,
+      ).for("update", { of: documentVersions });
+      if (!current) return undefined;
+
+      const stored = await tx.$count(documentChunks, sameSettings);
+      const reused = stored > 0;
+      let chunkCount = stored;
+      if (!reused) {
+        if (!prepared) throw new Error("Stored chunks are no longer available.");
+        chunkCount = prepared.chunks.length;
+        for (let start = 0; start < chunkCount; start += insertBatchSize) {
+          const rows = prepared.chunks
+            .slice(start, start + insertBatchSize)
+            .map((chunk, index) => ({
+              ...settings,
+              ...chunk,
+              position: start + index,
+            }));
+          await tx.insert(documentChunks).values(rows);
+        }
+      }
+
+      const [completed] = await tx
+        .update(documentIngestionRuns)
+        .set({
+          status: "ready",
+          stage: "complete",
+          chunkCount,
+          reused,
+          finishedAt: sql`clock_timestamp()`,
+        })
+        .where(activeRun(runId))
+        .returning();
+      if (!completed) throw new Error("Ingestion run deadline elapsed.");
+      return completed;
+    });
+    return run ? { run } : undefined;
+  } catch (error) {
+    const forRun = eq(documentIngestionRuns.id, runId);
+    const [failed] = await db
+      .update(documentIngestionRuns)
+      .set({
+        status: "failed",
+        failureReason: sql`case when ${expired} then 'interrupted' else 'processing_failed' end`,
+        finishedAt: sql`clock_timestamp()`,
+      })
+      .where(and(forRun, eq(documentIngestionRuns.status, "processing")))
+      .returning();
+    if (failed) return { run: failed, error };
+
+    // A status check may have already marked this run interrupted, or the commit may have succeeded.
+    const [current] = await db.select().from(documentIngestionRuns).where(forRun);
+    if (!current) return undefined;
+    return current.status === "ready" ? { run: current } : { run: current, error };
+  }
+}
+
+export async function persistDocumentVersionChunks(
+  db: Database,
+  storageDirectory: string,
+  projectId: string,
+  knowledgeBaseId: string,
+  documentVersionId: string,
+  options?: DocumentEmbeddingOptions,
+) {
+  const result = await runDocumentIngestion(
+    db,
+    storageDirectory,
+    projectId,
+    knowledgeBaseId,
+    documentVersionId,
+    options,
+  );
+  if (!result) return undefined;
+  if ("error" in result) throw result.error;
+  return { documentVersionId, chunkCount: result.run.chunkCount, reused: result.run.reused };
 }

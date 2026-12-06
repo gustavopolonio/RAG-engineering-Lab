@@ -77,6 +77,7 @@ export function validateChunkingOptions({ sizeTokens, overlapTokens }: ChunkingO
 export function chunkDocumentText(
   text: string,
   options: ChunkingOptions = defaultChunkingOptions,
+  maxChunks = Infinity,
 ): DocumentChunk[] {
   validateChunkingOptions(options);
   const { sizeTokens, overlapTokens } = options;
@@ -95,6 +96,9 @@ export function chunkDocumentText(
   const chunks: DocumentChunk[] = [];
   let startToken = 0;
   while (startToken < tokens.length) {
+    if (chunks.length >= maxChunks) {
+      throw new RangeError(`A document can produce at most ${maxChunks} chunks for embedding.`);
+    }
     const chunk = readChunk(bytes, offsets, startToken, sizeTokens);
     chunks.push(chunk);
     if (chunk.endToken === tokens.length) {

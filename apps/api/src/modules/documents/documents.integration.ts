@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cosineDistance, eq } from "drizzle-orm";
+import { cosineDistance, eq, sql } from "drizzle-orm";
 import OpenAI from "openai";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
 import {
   documentChunks,
+  documentIngestionRuns,
   documents,
   documentVersions,
   knowledgeBases,
@@ -18,6 +19,7 @@ import {
   embedDocumentVersion,
   extractDocumentVersionText,
   persistDocumentVersionChunks,
+  runDocumentIngestion,
 } from "./service.ts";
 
 function documentForm(filename: string, contents: BlobPart = "Example policy", field = "file") {
@@ -94,6 +96,10 @@ describe("project-scoped document uploads", () => {
   async function expectError(response: Response, status: number, code: string) {
     expect(response.status).toBe(status);
     await expect(response.json()).resolves.toMatchObject({ error: { code } });
+  }
+
+  function ingestionUrl(versionId: string, project = projectId) {
+    return `${database.baseUrl}/projects/${project}/knowledge-bases/${knowledgeBaseId}/documents/${versionId}/ingestion-runs`;
   }
 
   it.each([
@@ -420,6 +426,174 @@ describe("project-scoped document uploads", () => {
         eq(documentChunks.documentVersionId, documentVersionId),
       ),
     ).toBe(0);
+    const [failed] = await database.db
+      .select()
+      .from(documentIngestionRuns)
+      .where(eq(documentIngestionRuns.documentVersionId, documentVersionId));
+    expect(failed).toMatchObject({
+      status: "failed",
+      stage: "embedding",
+      failureReason: "processing_failed",
+      chunkCount: null,
+      finishedAt: expect.any(Date),
+    });
+  });
+
+  it("reports uploaded and runs ingestion through the request-bound routes", async () => {
+    const uploaded = await upload(documentForm("policy.md"));
+    const { documentVersionId } = await uploaded.json();
+    const url = ingestionUrl(documentVersionId);
+    const otherUrl = ingestionUrl(documentVersionId, otherProjectId);
+    await expect((await fetch(url)).json()).resolves.toEqual({
+      uploadStatus: "uploaded",
+      runs: [],
+    });
+    await expectError(await fetch(otherUrl), 404, "DOCUMENT_VERSION_NOT_FOUND");
+    await expectError(await fetch(otherUrl, { method: "POST" }), 404, "DOCUMENT_VERSION_NOT_FOUND");
+    await expectError(
+      await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sizeTokens: 10, overlapTokens: 10 }),
+      }),
+      400,
+      "INVALID_INGESTION_OPTIONS",
+    );
+
+    // Populate the default chunk set with a mocked provider so the HTTP retry uses the cache.
+    const { client } = mockChunkEmbeddings();
+    await persistDocumentVersionChunks(
+      database.db,
+      storageDirectory,
+      projectId,
+      knowledgeBaseId,
+      documentVersionId,
+      { client },
+    );
+    const retried = await fetch(url, { method: "POST" });
+    expect(retried.status).toBe(201);
+    const retry = await retried.json();
+    expect(retry).toMatchObject({
+      status: "ready",
+      stage: "complete",
+      chunkCount: 1,
+      reused: true,
+    });
+    const history = await fetch(url);
+    expect(history.headers.get("Cache-Control")).toBe("no-store");
+    await expect(history.json()).resolves.toMatchObject({
+      uploadStatus: "uploaded",
+      runs: [
+        { id: retry.id, status: "ready", reused: true },
+        { status: "ready", reused: false },
+      ],
+    });
+  });
+
+  it("exposes the embedding stage and marks an expired run interrupted", async () => {
+    const uploaded = await upload(documentForm("policy.md"));
+    const { documentVersionId } = await uploaded.json();
+    let release: (response: Response) => void = () => {};
+    const provider = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const fetchMock = vi.fn<typeof globalThis.fetch>().mockReturnValue(provider);
+    const client = new OpenAI({ apiKey: "test-key", fetch: fetchMock });
+    const url = ingestionUrl(documentVersionId);
+    const inFlight = runDocumentIngestion(
+      database.db,
+      storageDirectory,
+      projectId,
+      knowledgeBaseId,
+      documentVersionId,
+      { client },
+    );
+
+    try {
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      await expect((await fetch(url)).json()).resolves.toMatchObject({
+        runs: [{ status: "processing", stage: "embedding" }],
+      });
+      await database.db
+        .update(documentIngestionRuns)
+        .set({ deadlineAt: sql`clock_timestamp() - interval '1 second'` })
+        .where(eq(documentIngestionRuns.documentVersionId, documentVersionId));
+      await expect((await fetch(url)).json()).resolves.toMatchObject({
+        runs: [{ status: "failed", stage: "embedding", failureReason: "interrupted" }],
+      });
+    } finally {
+      release(
+        Response.json({
+          model: "text-embedding-3-small",
+          usage: { prompt_tokens: 2 },
+          data: [{ index: 0, embedding: embeddingVector(0) }],
+        }),
+      );
+      await expect(inFlight).resolves.toMatchObject({
+        run: { status: "failed", failureReason: "interrupted" },
+      });
+    }
+    expect(
+      await database.db.$count(
+        documentChunks,
+        eq(documentChunks.documentVersionId, documentVersionId),
+      ),
+    ).toBe(0);
+
+    const { client: retryClient } = mockChunkEmbeddings();
+    await expect(
+      runDocumentIngestion(
+        database.db,
+        storageDirectory,
+        projectId,
+        knowledgeBaseId,
+        documentVersionId,
+        { client: retryClient },
+      ),
+    ).resolves.toMatchObject({ run: { status: "ready", chunkCount: 1, reused: false } });
+    expect(
+      await database.db.$count(
+        documentIngestionRuns,
+        eq(documentIngestionRuns.documentVersionId, documentVersionId),
+      ),
+    ).toBe(2);
+  });
+
+  it("rolls back inserted chunks if the ready transition fails", async () => {
+    const uploaded = await upload(documentForm("policy.md"));
+    const { documentVersionId } = await uploaded.json();
+    const { client } = mockChunkEmbeddings();
+    await database.db
+      .execute(sql`CREATE FUNCTION reject_ready() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'Test failure after chunk insert'; END;
+    $$`);
+    await database.db
+      .execute(sql`CREATE TRIGGER reject_ready BEFORE UPDATE ON document_ingestion_runs
+      FOR EACH ROW WHEN (NEW.status = 'ready') EXECUTE FUNCTION reject_ready()`);
+    try {
+      const result = await runDocumentIngestion(
+        database.db,
+        storageDirectory,
+        projectId,
+        knowledgeBaseId,
+        documentVersionId,
+        { client },
+      );
+      expect(result?.run).toMatchObject({
+        status: "failed",
+        stage: "storing",
+        failureReason: "processing_failed",
+      });
+      expect(
+        await database.db.$count(
+          documentChunks,
+          eq(documentChunks.documentVersionId, documentVersionId),
+        ),
+      ).toBe(0);
+    } finally {
+      await database.db.execute(sql`DROP TRIGGER reject_ready ON document_ingestion_runs`);
+      await database.db.execute(sql`DROP FUNCTION reject_ready()`);
+    }
   });
 
   it("rejects a file above the 1 MiB boundary", async () => {

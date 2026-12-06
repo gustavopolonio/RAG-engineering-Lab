@@ -29,6 +29,13 @@
       "when": 1796564952142,
       "tag": "0003_create_document_chunks",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796566922272,
+      "tag": "0004_create_document_ingestion_runs",
+      "breakpoints": true
     }
   ]
 }

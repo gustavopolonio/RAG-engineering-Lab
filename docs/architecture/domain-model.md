@@ -8,6 +8,7 @@ These are candidate entities and responsibilities. Design the persistence schema
 | Knowledge Base | Collects knowledge sources |
 | Document | Provides a stable identity for a source within a knowledge base |
 | Document Version | Identifies an immutable source revision and records its metadata and storage key |
+| Document Ingestion Run | Tracks one attempt to process a document version under specific settings |
 | Index | Represents documents processed under a particular ingestion configuration |
 | Chunk | Represents a segment of a document version |
 | Embedding | Stores a chunk's vector representation |
@@ -36,3 +37,5 @@ PostgreSQL links `documents` to `knowledge_bases` and `document_versions` to `do
 The upload transaction checks the knowledge base again after parsing the request, then inserts both rows and writes the file before committing. A storage failure rolls back the rows. If the commit outcome is uncertain, the API keeps the file because a committed version may reference it. A process crash between the file write and database commit can leave an orphaned file. Cleanup and interrupted ingestion handling are tracked in the [ingestion epic](../development/epics/epic-02-knowledge-base-ingestion.md).
 
 `document_chunks` stores one embedded chunk per row. Its foreign key links to `document_versions` and cascades on version deletion. Each row stores its text, zero-based position, normalized byte and token offsets, token count, and pgvector `vector(1536)`. The document version, processing revision, embedding model, chunk size, and overlap identify a chunk set. A uniqueness constraint enforces one row per position in that set. This gives each document version room for multiple chunking configurations ahead of the published index work. [Document chunk migration](../../apps/api/drizzle/0003_create_document_chunks.sql)
+
+`document_ingestion_runs` has one row per processing attempt. It links to a source document version and records the processing revision, embedding model, chunking settings, stage, status, start time, deadline, and finish time. Successful runs record the chunk count and whether a stored set was reused. Failed runs record a safe failure reason. Multiple attempts can reference the same chunk set. [Ingestion run migration](../../apps/api/drizzle/0004_create_document_ingestion_runs.sql)

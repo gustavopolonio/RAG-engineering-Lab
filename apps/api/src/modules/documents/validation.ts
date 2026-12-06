@@ -1,10 +1,42 @@
 import { extname } from "node:path";
 import type { Request, Response } from "express";
 import multer from "multer";
+import { z } from "zod";
 import { ApiError } from "../../http/errors.ts";
+import { resourceId } from "../../http/validation.ts";
 import { decodeDocumentText } from "./text.ts";
 
 const maxFileBytes = 1024 * 1024;
+const ingestionOptions = z.union([
+  z
+    .strictObject({ sizeTokens: z.int().positive(), overlapTokens: z.int().nonnegative() })
+    .refine(({ sizeTokens, overlapTokens }) => overlapTokens < sizeTokens),
+  z.strictObject({}).transform(() => undefined),
+]);
+
+export function readDocumentVersionId(value: string) {
+  const result = resourceId.safeParse(value);
+  if (!result.success) {
+    throw new ApiError(
+      400,
+      "INVALID_DOCUMENT_VERSION_ID",
+      "Document version ID must be a valid UUID.",
+    );
+  }
+  return result.data;
+}
+
+export function readIngestionOptions(body: unknown) {
+  const result = ingestionOptions.safeParse(body === undefined ? {} : body);
+  if (!result.success) {
+    throw new ApiError(
+      400,
+      "INVALID_INGESTION_OPTIONS",
+      "Provide a positive integer sizeTokens and a nonnegative integer overlapTokens smaller than sizeTokens, or use the defaults.",
+    );
+  }
+  return result.data;
+}
 const mediaTypes = new Map([
   [".txt", "text/plain"],
   [".md", "text/markdown"],

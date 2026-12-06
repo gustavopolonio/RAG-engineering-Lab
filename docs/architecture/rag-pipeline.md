@@ -25,7 +25,9 @@ The internal document embedding service sends chunk texts to OpenAI using `text-
 
 The initial embedding limits are 8,191 tokens per chunk, 4,096 chunks per document, and a 30-second deadline shared by all requests for that document. A failed batch ends the run and returns an error. The upload endpoint continues to store the original document and its first version. Embeddings are generated through the internal `embedDocumentVersion` service.
 
-The internal `persistDocumentVersionChunks` service checks the project and knowledge base, then reuses an existing chunk set for the same document version and processing settings when available. Otherwise it prepares the embeddings and stores the full set in one database transaction. It serializes concurrent writes for the document version. If two runs start before either has stored its results, both may call OpenAI, and the second writer reuses the committed set. The service returns the document version ID, chunk count, and whether it reused the stored set. [Document persistence model](domain-model.md#implemented-document-persistence)
+The ingestion service checks the project and knowledge base and commits a `processing` run before starting work. It records the `chunking`, `embedding`, and `storing` stages as it reaches them. An existing chunk set for the same version and settings can move straight from the initial stage to `storing` and reuse its vectors. Otherwise the service prepares embeddings and saves the full chunk set and the run's `ready` status in one transaction. It serializes concurrent writes for the document version. If two runs start before either has stored its results, both may call OpenAI, and the second writer reuses the committed set. [Document persistence model](domain-model.md#implemented-document-persistence)
+
+Runs have a 60-second deadline. A status read marks an expired `processing` run `failed` with reason `interrupted`. A run that misses its deadline cannot commit new chunks. A retry creates a new run for the uploaded version and preserves the previous attempt for inspection. [Ingestion status API](../development/setup.md#document-ingestion-api)
 
 ## Initial query
 

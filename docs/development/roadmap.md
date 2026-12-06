@@ -6,7 +6,7 @@ The four initial architecture decisions are accepted. Phase 0 delivered the term
 | --- | --- | --- | --- |
 | 0 · Planning and proof of concept | [E00 · Planning and terminal RAG proof of concept](epics/epic-00-planning-and-poc.md) | Owner approval before application implementation | Complete |
 | 1 · MVP | [E01 · Project Foundation](epics/epic-01-project-foundation.md) | E00 | Complete |
-| 1 · MVP | [E02 · Knowledge Base and Data Ingestion](epics/epic-02-knowledge-base-ingestion.md) | E01 | In progress. Chunk and vector storage verified, ingestion status tracking next |
+| 1 · MVP | [E02 · Knowledge Base and Data Ingestion](epics/epic-02-knowledge-base-ingestion.md) | E01 | In progress. Ingestion status verified, exact-byte upload deduplication next |
 | 1 · MVP | [E03 · Retrieval Engine](epics/epic-03-retrieval-engine.md) | E02 | Planned |
 | 1 · MVP | [E04 · Generation Engine](epics/epic-04-generation-engine.md) | E03 | Planned |
 | 1 · MVP | [E05 · Pipeline Configuration and Playground](epics/epic-05-pipeline-configuration-playground.md) | E02–E04 | Planned |

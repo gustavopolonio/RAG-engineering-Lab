@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -99,6 +100,42 @@ export const documentChunks = pgTable(
     check(
       "document_chunks_valid_ranges",
       sql`${table.position} >= 0 AND ${table.startByte} >= 0 AND ${table.endByte} > ${table.startByte} AND ${table.startToken} >= 0 AND ${table.endToken} > ${table.startToken} AND ${table.tokenCount} > 0 AND ${table.tokenCount} <= ${table.sizeTokens}`,
+    ),
+  ],
+);
+
+export const documentIngestionRuns = pgTable(
+  "document_ingestion_runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    documentVersionId: uuid("document_version_id")
+      .notNull()
+      .references(() => documentVersions.id, { onDelete: "cascade" }),
+    processingVersion: text("processing_version").notNull(),
+    embeddingModel: text("embedding_model").notNull(),
+    sizeTokens: bigint("size_tokens", { mode: "number" }).notNull(),
+    overlapTokens: bigint("overlap_tokens", { mode: "number" }).notNull(),
+    status: text("status", { enum: ["processing", "ready", "failed"] }).notNull(),
+    stage: text("stage", { enum: ["chunking", "embedding", "storing", "complete"] }).notNull(),
+    failureReason: text("failure_reason", { enum: ["processing_failed", "interrupted"] }),
+    chunkCount: integer("chunk_count"),
+    reused: boolean("reused"),
+    startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+    deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("document_ingestion_runs_version_started_idx").on(
+      table.documentVersionId,
+      table.startedAt,
+    ),
+    check(
+      "document_ingestion_runs_state",
+      sql`
+      (${table.status} = 'processing' AND ${table.stage} IN ('chunking', 'embedding', 'storing') AND ${table.finishedAt} IS NULL AND ${table.failureReason} IS NULL AND ${table.chunkCount} IS NULL AND ${table.reused} IS NULL) OR
+      (${table.status} = 'ready' AND ${table.stage} = 'complete' AND ${table.finishedAt} IS NOT NULL AND ${table.failureReason} IS NULL AND ${table.chunkCount} IS NOT NULL AND ${table.chunkCount} > 0 AND ${table.reused} IS NOT NULL) OR
+      (${table.status} = 'failed' AND ${table.stage} IN ('chunking', 'embedding', 'storing') AND ${table.finishedAt} IS NOT NULL AND ${table.failureReason} IS NOT NULL AND ${table.failureReason} IN ('processing_failed', 'interrupted') AND ${table.chunkCount} IS NULL AND ${table.reused} IS NULL)
+    `,
     ),
   ],
 );

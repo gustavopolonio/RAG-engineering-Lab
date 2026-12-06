@@ -211,3 +211,14 @@ The endpoint returns `201 Created` with `documentId`, `documentVersionId`, `vers
 ### Document embedding configuration
 
 To run [document embedding](../architecture/rag-pipeline.md#ingestion) with OpenAI, set `OPENAI_API_KEY` in the ignored root `.env` or the process environment. Use a key with access to the Embeddings endpoint. The API's upload and CRUD routes work without this key. The automated embedding tests use a mocked OpenAI transport and require no OpenAI credentials.
+
+### Document ingestion API
+
+After applying the [ingestion run migration](../../apps/api/drizzle/0004_create_document_ingestion_runs.sql), use the `documentVersionId` returned by the upload API.
+
+| Method and route | Behavior |
+| --- | --- |
+| `POST /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents/:documentVersionId/ingestion-runs` | Creates an attempt and runs ingestion within the request. Returns `201` with the final `ready` or `failed` run. Send optional JSON with both `sizeTokens` and `overlapTokens`. Omit the body or send `{}` to use defaults. Repeat the request to retry. |
+| `GET /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents/:documentVersionId/ingestion-runs` | Returns `200` with `uploadStatus: "uploaded"` and the 20 most recent runs, newest first. Call it while a POST is running or after reconnecting to check progress. The read marks expired runs as interrupted. |
+
+Both routes return `404` for a missing or out-of-project version. The API runs up to two ingestion requests at a time per process and returns `429 INGESTION_BUSY` when both slots are occupied. [Ingestion lifecycle](../architecture/rag-pipeline.md#ingestion)
