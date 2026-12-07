@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
 import { embeddingSettings } from "../../ai/embeddings.ts";
@@ -101,6 +101,18 @@ describe("pgvector cosine ranking", () => {
     await expect(rankStoredChunks(db, query, candidateScope, 1)).resolves.toEqual([
       { chunkId: tiedIds[0], similarity: 1 },
     ]);
+    await expect(rankStoredChunks(db, query, candidateScope, 10, 0)).resolves.toEqual(
+      matches.slice(0, 4),
+    );
+    await expect(
+      rankStoredChunks(db, query, candidateScope, 10, matches[2].similarity),
+    ).resolves.toEqual(matches.slice(0, 3));
+    await expect(rankStoredChunks(db, query, candidateScope, 1, 1)).resolves.toEqual(
+      matches.slice(0, 1),
+    );
+    await expect(
+      rankStoredChunks(db, query, eq(documentChunks.id, testChunks[0].id), 5, 0),
+    ).resolves.toEqual([]);
     await expect(rankStoredChunks(db, query, inArray(documentChunks.id, []), 5)).resolves.toEqual(
       [],
     );
@@ -111,6 +123,16 @@ describe("pgvector cosine ranking", () => {
     const candidateScope = inArray(documentChunks.id, []);
     for (const topK of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
       expect(() => rankStoredChunks(database.db, query, candidateScope, topK)).toThrow(RangeError);
+    }
+  });
+
+  it("rejects thresholds outside the finite cosine similarity range", () => {
+    const query = { model: embeddingSettings.model, embedding: vector(1, 0) };
+    const candidateScope = inArray(documentChunks.id, []);
+    for (const minSimilarity of [-1.1, 1.1, NaN, Infinity]) {
+      expect(() => rankStoredChunks(database.db, query, candidateScope, 5, minSimilarity)).toThrow(
+        RangeError,
+      );
     }
   });
 });

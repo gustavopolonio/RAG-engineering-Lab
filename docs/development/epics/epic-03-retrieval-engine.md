@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Retriever contracts, query embedding, cosine ranking, and Top-K are implemented. Similarity threshold configuration is next.
+**Completion status** In progress. Retriever contracts, query embedding, cosine ranking, Top-K, and similarity filtering are implemented. Returning document metadata is next.
 
 ## Objective
 
@@ -22,7 +22,7 @@ Retriever contracts, query embeddings, cosine search, configurable limits, proje
 - [x] **E03-02** Implement query embedding generation.
 - [x] **E03-03** Implement cosine similarity search.
 - [x] **E03-04** Implement configurable Top-K.
-- [ ] **E03-05** Implement similarity threshold configuration.
+- [x] **E03-05** Implement similarity threshold configuration.
 - [ ] **E03-06** Return similarity scores and document metadata.
 - [ ] **E03-07** Implement project and index filtering.
 - [ ] **E03-08** Create an isolated retrieval testing endpoint.
@@ -36,6 +36,8 @@ E03-02 uses the same OpenAI request and response validation code as document ing
 E03-03 adds exact cosine ranking for a supplied set of eligible chunks. A PostgreSQL integration test verified scores and ordering for known vectors, tie-breaking, candidate filtering, and exclusion of deleted versions and incompatible models. [Ranking integration test](../../apps/api/src/modules/retrieval/retrieval.integration.ts)
 
 E03-04 accepts a per-search `topK`. Tests verified the SQL limit, tie-breaking at the cutoff, fewer matches when the corpus is smaller than the limit, and rejection of invalid limits. [Ranking integration test](../../apps/api/src/modules/retrieval/retrieval.integration.ts)
+
+E03-05 accepts an optional inclusive minimum similarity and filters in SQL before limiting the results. PostgreSQL tests verified equality at the threshold, zero as a valid cutoff, an empty result when all candidates fall below it, and rejection of invalid thresholds. [Ranking integration test](../../apps/api/src/modules/retrieval/retrieval.integration.ts)
 
 ## Acceptance criteria
 
