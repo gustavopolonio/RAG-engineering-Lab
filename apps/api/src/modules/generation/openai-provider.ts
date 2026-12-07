@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import type { GenerationProvider, GenerationRequest, GenerationResult } from "./contracts.ts";
+import { generationSourceInput } from "./input.ts";
 
 const generationDeadlineMs = 30_000;
 const answerSchema = z.strictObject({
@@ -59,7 +60,7 @@ export function createOpenAiGenerationProvider(client?: OpenAI): GenerationProvi
             instructions,
             input: JSON.stringify({
               question,
-              sources: sources.map(({ sourceId, content }) => ({ sourceId, content })),
+              sources: generationSourceInput(sources),
             }),
             max_output_tokens: maxOutputTokens,
             store: false,
