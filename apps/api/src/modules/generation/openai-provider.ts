@@ -1,0 +1,109 @@
+import OpenAI from "openai";
+import { zodTextFormat } from "openai/helpers/zod";
+import { z } from "zod";
+import type { GenerationProvider, GenerationRequest, GenerationResult } from "./contracts.ts";
+
+const generationDeadlineMs = 30_000;
+const answerSchema = z.strictObject({
+  status: z.enum(["answered", "insufficient_evidence"]),
+  answer: z.string(),
+  citedSourceIds: z
+    .array(z.string())
+    .describe("IDs of supplied passages used to support the answer."),
+});
+const answerFormat = zodTextFormat(answerSchema, "grounded_answer");
+
+function readGeneratedAnswer(text: string) {
+  let output: unknown;
+  try {
+    output = JSON.parse(text);
+  } catch (error) {
+    throw new Error("OpenAI returned an invalid answer format.", { cause: error });
+  }
+  const parsed = answerSchema.safeParse(output);
+  if (!parsed.success || !parsed.data.answer.trim()) {
+    throw new Error("OpenAI returned an invalid answer format.");
+  }
+  return { ...parsed.data, answer: parsed.data.answer.trim() };
+}
+
+function validateRequest({
+  question,
+  instructions,
+  sources,
+  model,
+  maxOutputTokens,
+}: GenerationRequest) {
+  if (!question.trim() || !instructions.trim() || !model.trim()) {
+    throw new RangeError("Generation requires a nonblank question, instructions, and model.");
+  }
+  if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1) {
+    throw new RangeError("Maximum output tokens must be a positive safe integer.");
+  }
+  const ids = sources.map(({ sourceId }) => sourceId);
+  if (ids.some((id) => !id.trim()) || new Set(ids).size !== ids.length) {
+    throw new RangeError("Generation sources require unique, nonblank IDs.");
+  }
+}
+
+export function createOpenAiGenerationProvider(client?: OpenAI): GenerationProvider {
+  return {
+    async generate(request): Promise<GenerationResult> {
+      validateRequest(request);
+      const { question, instructions, sources, model, maxOutputTokens } = request;
+      const openai = client ?? new OpenAI({ logLevel: "off" });
+      const response = await openai.responses
+        .create(
+          {
+            model,
+            instructions,
+            input: JSON.stringify({
+              question,
+              sources: sources.map(({ sourceId, content }) => ({ sourceId, content })),
+            }),
+            max_output_tokens: maxOutputTokens,
+            store: false,
+            text: { format: answerFormat },
+          },
+          { signal: AbortSignal.timeout(generationDeadlineMs), maxRetries: 0 },
+        )
+        .catch((error: unknown) => {
+          throw new Error("OpenAI generation request failed.", { cause: error });
+        });
+
+      if (response.status !== "completed") {
+        throw new Error("OpenAI did not complete the generation request.");
+      }
+      const refused = response.output.some(
+        (item) =>
+          item.type === "message" && item.content.some((content) => content.type === "refusal"),
+      );
+      if (refused) throw new Error("OpenAI refused the generation request.");
+      if (!response.output_text || typeof response.model !== "string" || !response.model.trim()) {
+        throw new Error("OpenAI returned an incomplete answer payload.");
+      }
+
+      const output = readGeneratedAnswer(response.output_text);
+      const sourcesById = new Map(sources.map((source) => [source.sourceId, source]));
+      const citations = [...new Set(output.citedSourceIds)].map((id) => {
+        const source = sourcesById.get(id);
+        if (!source) throw new Error("OpenAI cited a source outside the supplied context.");
+        const { sourceId, chunkId, documentVersionId, filename, startByte, endByte } = source;
+        return { sourceId, chunkId, documentVersionId, filename, startByte, endByte };
+      });
+      const telemetry = { model: response.model };
+      if (output.status === "insufficient_evidence") {
+        return { status: output.status, answer: output.answer, citations, telemetry };
+      }
+
+      const [firstCitation, ...remainingCitations] = citations;
+      if (!firstCitation) throw new Error("OpenAI returned an answer without a citation.");
+      return {
+        status: output.status,
+        answer: output.answer,
+        citations: [firstCitation, ...remainingCitations],
+        telemetry,
+      };
+    },
+  };
+}

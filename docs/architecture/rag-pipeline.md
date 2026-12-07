@@ -60,6 +60,8 @@ The generation provider contract accepts the question, trusted application instr
 
 The result contains answer text, an `answered` or `insufficient_evidence` status, and citations resolved from the request's source IDs. `answered` requires at least one citation. `insufficient_evidence` can still include citations when a passage supports partial guidance. Provider failures reject the request. Telemetry is separate from the answer and accommodates the actual model, token usage, latency, and estimated cost as their implementations land. [Generation epic](../development/epics/epic-04-generation-engine.md)
 
+The OpenAI adapter sends instructions in the `instructions` field and the question and source passages as JSON input. It requests a strict schema for the answer, evidence status, and cited source IDs with `store: false` and the configured output token limit. It validates the response and resolves cited IDs against the supplied passages. Requests use a 30-second deadline and zero automatic retries. [OpenAI adapter](../../apps/api/src/modules/generation/openai-provider.ts) · [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+
 ## Advanced query
 
 ```text

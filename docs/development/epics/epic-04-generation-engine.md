@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Generation provider contracts are defined. The OpenAI Responses adapter is next.
+**Completion status** In progress. The OpenAI Responses adapter implements the generation contract. Prompt templates are next.
 
 ## Objective
 
@@ -19,7 +19,7 @@ Provider contracts, prompt templates, context construction and budgeting, genera
 ## Tasks
 
 - [x] **E04-01** Define generation provider contracts.
-- [ ] **E04-02** Integrate OpenAI Responses API.
+- [x] **E04-02** Integrate OpenAI Responses API.
 - [ ] **E04-03** Implement prompt templates.
 - [ ] **E04-04** Implement context construction.
 - [ ] **E04-05** Implement context token budgeting.
@@ -32,6 +32,8 @@ Provider contracts, prompt templates, context construction and budgeting, genera
 - [ ] **E04-12** Implement error handling and retry policies.
 
 E04-01 defines the provider request, citeable context, structured answer, and telemetry types independently of the OpenAI SDK. [Generation contract](../../architecture/rag-pipeline.md#initial-query)
+
+E04-02 implements the provider using the OpenAI Responses API and a strict output schema. Mocked transport tests verify request configuration, source ID resolution, insufficient evidence, malformed output, refusals, incomplete responses, and provider failures. [OpenAI adapter tests](../../apps/api/src/modules/generation/openai-provider.test.ts)
 
 ## Acceptance criteria
 
