@@ -68,6 +68,8 @@ The default `grounded-answer` prompt, version 1, instructs the model to use only
 
 The grounded answer service runs scoped retrieval, builds context with the default token budget, and sends the selected passages with the default prompt. It checks index availability again after the model call before returning the answer, citations, sources, and prompt version. The standalone retrieval endpoint remains available for inspecting search results. [Grounded answer service](../../apps/api/src/modules/generation/service.ts) · [Grounded answer API](../development/setup.md#grounded-answer-api)
 
+When retrieval leaves the generation context empty, the grounded answer service returns a standard `insufficient_evidence` result and skips the Responses API call. When the model reports insufficient evidence, the service preserves cited partial guidance and uses the standard response for uncited text. A completed model call retains its provider telemetry in either case. [Grounded answer service](../../apps/api/src/modules/generation/service.ts)
+
 ## Advanced query
 
 ```text

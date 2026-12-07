@@ -291,7 +291,9 @@ curl --json "{\"indexVersionId\":\"$INDEX_VERSION_ID\",\"query\":\"What is the r
   "http://127.0.0.1:3001/projects/$PROJECT_ID/generation/answer"
 ```
 
-The response includes `indexVersionId`, the `prompt` ID and version, the budgeted `sources`, and `generation` with the answer, status, citations, and model. The service defaults to `gpt-6-luna` and permits up to 400 output tokens. It returns `422 GENERATION_CONTEXT_REQUIRED` when no passage fits, and `409 INDEX_VERSION_UNAVAILABLE` when a source in the index has been deleted. [GPT-6 Luna model](https://developers.openai.com/api/docs/models/gpt-6-luna)
+The response includes `indexVersionId`, the `prompt` ID and version, the budgeted `sources`, and `generation` with the answer, status, citations, and provider telemetry when generation runs. The service defaults to `gpt-6-luna` and permits up to 400 output tokens. [GPT-6 Luna model](https://developers.openai.com/api/docs/models/gpt-6-luna)
+
+`200` with `generation.status: "insufficient_evidence"` indicates that the selected sources could not support a full answer. When no passage reaches generation, `sources` and `citations` are empty and generation telemetry is absent. Cited partial guidance can accompany the insufficient-evidence status. A deleted source still invalidates the index with `409 INDEX_VERSION_UNAVAILABLE`.
 
 ### Document deletion API
 

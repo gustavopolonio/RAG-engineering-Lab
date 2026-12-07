@@ -15,6 +15,9 @@ import { groundedAnswerPrompt } from "./prompts.ts";
 const returnsText = "Customers can return items within 30 days.";
 const oversizedText = "Shipping" + " token".repeat(2_600);
 const question = "What is the return window?";
+const unrelatedQuestion = "Does the store repair bicycles?";
+const fallbackAnswer =
+  "The retrieved sources do not provide enough evidence to answer this question.";
 
 function embeddingResponse(options?: RequestInit) {
   const { input } = JSON.parse(String(options?.body)) as { input: string[] };
@@ -23,13 +26,20 @@ function embeddingResponse(options?: RequestInit) {
     usage: { prompt_tokens: input.length },
     data: input.map((text, index) => {
       const embedding = Array<number>(embeddingSettings.dimensions).fill(0);
-      embedding[text === oversizedText ? 1 : 0] = 1;
+      const dimension = text === oversizedText ? 1 : text === unrelatedQuestion ? 2 : 0;
+      embedding[dimension] = 1;
       return { index, embedding };
     }),
   });
 }
 
-function generationResponse() {
+function generationResponse(
+  output = {
+    status: "answered",
+    answer: "You have 30 days.",
+    citedSourceIds: ["S1"],
+  },
+) {
   return Response.json({
     object: "response",
     model: "gpt-6-luna",
@@ -41,11 +51,7 @@ function generationResponse() {
         content: [
           {
             type: "output_text",
-            text: JSON.stringify({
-              status: "answered",
-              answer: "You have 30 days.",
-              citedSourceIds: ["S1"],
-            }),
+            text: JSON.stringify(output),
           },
         ],
       },
@@ -123,14 +129,23 @@ describe("project-scoped grounded generation", () => {
       ingestionRunIds: [shipping.runId, returns.runId],
     });
     openaiFetch.mockClear();
-    return { scope, source: returns.source, indexVersionId: index.id };
+    return {
+      scope,
+      source: returns.source,
+      indexVersionId: index.id,
+      oversizedRunId: shipping.runId,
+    };
   }
 
-  function answer(projectId: string, indexVersionId: string) {
+  function answer(
+    projectId: string,
+    indexVersionId: string,
+    options: { query?: string; minSimilarity?: number } = {},
+  ) {
     return fetch(`${database.baseUrl}/projects/${projectId}/generation/answer`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ indexVersionId, query: question, topK: 2 }),
+      body: JSON.stringify({ indexVersionId, query: question, topK: 2, ...options }),
     });
   }
 
@@ -199,5 +214,72 @@ describe("project-scoped grounded generation", () => {
       error: { code: "INDEX_VERSION_UNAVAILABLE" },
     });
     expect(openaiFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns insufficient evidence without generation when retrieval or context selection is empty", async () => {
+    const { scope, indexVersionId, oversizedRunId } = await createFixture();
+    const oversizedIndex = await publishIndexVersion(database.db, {
+      ...scope,
+      ingestionRunIds: [oversizedRunId],
+    });
+    const noMatches = await answer(scope.projectId, indexVersionId, {
+      query: unrelatedQuestion,
+      minSimilarity: 0.5,
+    });
+    const noPassagesFit = await answer(scope.projectId, oversizedIndex.id);
+
+    for (const [response, selectedId] of [
+      [noMatches, indexVersionId],
+      [noPassagesFit, oversizedIndex.id],
+    ] as const) {
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({
+        indexVersionId: selectedId,
+        prompt: { id: groundedAnswerPrompt.id, version: groundedAnswerPrompt.version },
+        sources: [],
+        generation: { status: "insufficient_evidence", answer: fallbackAnswer, citations: [] },
+      });
+    }
+    expect(openaiFetch.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+      "/v1/embeddings",
+      "/v1/embeddings",
+    ]);
+  });
+
+  it("keeps cited partial guidance and replaces uncited model text with the fallback", async () => {
+    const { scope, indexVersionId } = await createFixture();
+    const partialGuidance =
+      "Returns are accepted within 30 days. The passages do not say whether the window can be extended.";
+    const unsupportedText = "You can get a 30-day extension by calling support.";
+    const outputs = [
+      { status: "insufficient_evidence", answer: partialGuidance, citedSourceIds: ["S1"] },
+      { status: "insufficient_evidence", answer: unsupportedText, citedSourceIds: [] },
+    ];
+    openaiFetch.mockImplementation(async (url, options) => {
+      if (String(url).endsWith("/embeddings")) return embeddingResponse(options);
+      return generationResponse(outputs.shift());
+    });
+
+    const partial = await answer(scope.projectId, indexVersionId);
+    expect(partial.status).toBe(200);
+    await expect(partial.json()).resolves.toMatchObject({
+      generation: {
+        status: "insufficient_evidence",
+        answer: partialGuidance,
+        citations: [{ sourceId: "S1", filename: "returns.txt" }],
+      },
+    });
+
+    const uncited = await answer(scope.projectId, indexVersionId);
+    expect(uncited.status).toBe(200);
+    await expect(uncited.json()).resolves.toMatchObject({
+      sources: [{ sourceId: "S1", filename: "returns.txt" }],
+      generation: {
+        status: "insufficient_evidence",
+        answer: fallbackAnswer,
+        citations: [],
+        telemetry: { model: "gpt-6-luna" },
+      },
+    });
   });
 });
