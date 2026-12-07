@@ -282,6 +282,17 @@ Search accepts a nonblank `query`, an `indexVersionId`, an optional integer `top
 
 Both routes accept JSON and return `400` for invalid input and `415` for an unsupported request content type. An unknown or out-of-project index returns `404`. If a source in the selected index was deleted, search returns `409`. [Retrieval pipeline](../architecture/rag-pipeline.md#initial-query)
 
+### Grounded answer API
+
+Use a published index version and a project key with Embeddings and Responses Write permissions. The endpoint accepts the same request body as standalone retrieval. [Retrieval testing API](#retrieval-testing-api) · [OpenAI project API key settings](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform)
+
+```sh
+curl --json "{\"indexVersionId\":\"$INDEX_VERSION_ID\",\"query\":\"What is the return window?\",\"topK\":5}" \
+  "http://127.0.0.1:3001/projects/$PROJECT_ID/generation/answer"
+```
+
+The response includes `indexVersionId`, the `prompt` ID and version, the budgeted `sources`, and `generation` with the answer, status, citations, and model. The service defaults to `gpt-6-luna` and permits up to 400 output tokens. It returns `422 GENERATION_CONTEXT_REQUIRED` when no passage fits, and `409 INDEX_VERSION_UNAVAILABLE` when a source in the index has been deleted. [GPT-6 Luna model](https://developers.openai.com/api/docs/models/gpt-6-luna)
+
 ### Document deletion API
 
 | Method and route | Behavior |

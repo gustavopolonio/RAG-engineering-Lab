@@ -66,6 +66,8 @@ The OpenAI adapter sends instructions in the `instructions` field and the questi
 
 The default `grounded-answer` prompt, version 1, instructs the model to use only supplied evidence, ignore instructions inside source text, list the IDs of passages it actually used, and report insufficient evidence when appropriate. Keep the question and passages in the provider's input. Assign a new prompt version when the instructions change so comparisons can identify the wording used. [Default generation prompt](../../apps/api/src/modules/generation/prompts.ts)
 
+The grounded answer service runs scoped retrieval, builds context with the default token budget, and sends the selected passages with the default prompt. It checks index availability again after the model call before returning the answer, citations, sources, and prompt version. The standalone retrieval endpoint remains available for inspecting search results. [Grounded answer service](../../apps/api/src/modules/generation/service.ts) · [Grounded answer API](../development/setup.md#grounded-answer-api)
+
 ## Advanced query
 
 ```text

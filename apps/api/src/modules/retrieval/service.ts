@@ -125,7 +125,7 @@ function indexNotFound() {
   return new ApiError(404, "INDEX_VERSION_NOT_FOUND", "Index version not found.");
 }
 
-async function requireSearchableIndex(
+export async function requireSearchableIndex(
   db: QueryDatabase,
   projectId: string,
   indexVersionId: string,

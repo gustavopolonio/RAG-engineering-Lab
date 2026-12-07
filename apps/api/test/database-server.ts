@@ -10,7 +10,7 @@ import { startHttpTestServer } from "./http-server.ts";
 
 export async function startDatabaseTestServer(
   documentStorageDirectory?: string,
-  retrievalClient?: OpenAI,
+  openaiClient?: OpenAI,
 ) {
   const testUrl = process.env.TEST_DATABASE_URL;
   if (!testUrl) throw new Error("Set TEST_DATABASE_URL to a dedicated PostgreSQL test database.");
@@ -46,7 +46,7 @@ export async function startDatabaseTestServer(
       migrationsSchema: schema,
     });
     server = await startHttpTestServer(
-      createApp(database.db, documentStorageDirectory, retrievalClient),
+      createApp(database.db, documentStorageDirectory, openaiClient),
     );
     return { db: database.db, baseUrl: server.baseUrl, close };
   } catch (error) {
