@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The backend publishes and searches project-scoped index versions. The isolated retrieval endpoint is next.
+**Completion status** In progress. The HTTP API publishes and searches project-scoped index versions. The retrieval inspection interface is next.
 
 ## Objective
 
@@ -25,7 +25,7 @@ Retriever contracts, query embeddings, cosine search, configurable limits, proje
 - [x] **E03-05** Implement similarity threshold configuration.
 - [x] **E03-06** Return similarity scores and document metadata.
 - [x] **E03-07** Implement project and index filtering.
-- [ ] **E03-08** Create an isolated retrieval testing endpoint.
+- [x] **E03-08** Create an isolated retrieval testing endpoint.
 - [ ] **E03-09** Create a retrieval inspection interface.
 - [ ] **E03-10** Add deterministic retrieval tests.
 
@@ -42,6 +42,8 @@ E03-05 accepts an optional inclusive minimum similarity and filters in SQL befor
 E03-06 returns the full `RetrievedChunk` contract for each match. The PostgreSQL test verified filenames and version IDs across two sources, plus the stored chunk text and its byte and token offsets. [Ranking integration test](../../apps/api/src/modules/retrieval/retrieval.integration.ts)
 
 E03-07 adds backend publication and retrieval for a version tied to one knowledge base. PostgreSQL tests verified equivalent index reuse, alternative chunk sets, project and knowledge base boundaries, and invalidation during a query. HTTP and UI access are tracked in E03-08 and E03-09. E05-03 covers index versioning in pipeline configuration and replay. [Index integration tests](../../apps/api/src/modules/retrieval/index.integration.ts)
+
+E03-08 exposes index publication and standalone search over HTTP. Integration tests verified publication and reuse, default and custom limits, scored chunk responses, and boundary errors with mocked query embeddings. [Retrieval testing API](../setup.md#retrieval-testing-api)
 
 ## Acceptance criteria
 

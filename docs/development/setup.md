@@ -258,6 +258,26 @@ These read routes are under `/projects/:projectId/knowledge-bases/:knowledgeBase
 
 Deleted and out-of-scope versions return `404`. Requesting chunks from an unfinished or failed run returns `409`. The existing [ingestion history route](#document-ingestion-api) supplies the run IDs and settings for inspection.
 
+### Retrieval testing API
+
+Apply the [index migration](../../apps/api/drizzle/0007_create_index_versions.sql) and get at least one ready run ID from the [ingestion API](#document-ingestion-api). Publish an index with one ready run per document in the selected knowledge base.
+
+```sh
+curl --json "{\"ingestionRunIds\":[\"$INGESTION_RUN_ID\"]}" \
+  "http://127.0.0.1:3001/projects/$PROJECT_ID/knowledge-bases/$KNOWLEDGE_BASE_ID/index-versions"
+```
+
+Publication returns `201` for a new index or `200` when an equivalent index already exists. The response includes `indexVersionId`, `knowledgeBaseId`, `embeddingModel`, `dimensions`, `createdAt`, and `reused`. Save `indexVersionId` as `INDEX_VERSION_ID` for the search request.
+
+```sh
+curl --json "{\"indexVersionId\":\"$INDEX_VERSION_ID\",\"query\":\"What is the return window?\",\"topK\":5}" \
+  "http://127.0.0.1:3001/projects/$PROJECT_ID/retrieval/search"
+```
+
+Search accepts a nonblank `query`, an `indexVersionId`, an optional integer `topK` from 1 to 50 (default 5), and an optional inclusive `minSimilarity` from −1 to 1. It returns `200` with the index version ID and ranked `matches`, including chunk text, scores, filenames, version IDs, and offsets. A search with no qualifying chunks returns `matches: []`. Search uses the OpenAI Embeddings API and requires `OPENAI_API_KEY`. [Document embedding configuration](#document-embedding-configuration)
+
+Both routes accept JSON and return `400` for invalid input and `415` for an unsupported request content type. An unknown or out-of-project index returns `404`. If a source in the selected index was deleted, search returns `409`. [Retrieval pipeline](../architecture/rag-pipeline.md#initial-query)
+
 ### Document deletion API
 
 | Method and route | Behavior |

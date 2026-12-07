@@ -3,6 +3,37 @@ import { ApiError } from "../../http/errors.ts";
 import { resourceId } from "../../http/validation.ts";
 
 const indexRunIds = z.array(resourceId.transform((id) => id.toLowerCase())).min(1);
+const indexPublicationBody = z.strictObject({ ingestionRunIds: indexRunIds });
+const retrievalSearchBody = z.strictObject({
+  indexVersionId: resourceId,
+  query: z.string().refine((query) => query.trim().length > 0),
+  topK: z.int().min(1).max(50).default(5),
+  minSimilarity: z.number().min(-1).max(1).optional(),
+});
+
+export function readIndexPublication(body: unknown) {
+  const result = indexPublicationBody.safeParse(body);
+  if (!result.success) {
+    throw new ApiError(
+      400,
+      "INVALID_INDEX_MEMBERS",
+      "Provide ingestionRunIds as a nonempty array of UUIDs.",
+    );
+  }
+  return result.data;
+}
+
+export function readRetrievalSearch(body: unknown) {
+  const result = retrievalSearchBody.safeParse(body);
+  if (!result.success) {
+    throw new ApiError(
+      400,
+      "INVALID_RETRIEVAL_SEARCH",
+      "Provide an index version ID and a nonblank query. Optional topK must be an integer from 1 to 50, and minSimilarity must be between -1 and 1.",
+    );
+  }
+  return result.data;
+}
 
 export function readIndexRunIds(value: readonly string[]) {
   const result = indexRunIds.safeParse(value);

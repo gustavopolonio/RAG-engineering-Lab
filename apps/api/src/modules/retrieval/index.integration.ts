@@ -27,10 +27,12 @@ function embeddingResponse(count: number) {
 describe("project-scoped index versions", () => {
   let database: Awaited<ReturnType<typeof startDatabaseTestServer>>;
   let storageDirectory: string | undefined;
+  const httpEmbeddingFetch = vi.fn<typeof globalThis.fetch>();
 
   beforeAll(async () => {
     storageDirectory = await mkdtemp(join(tmpdir(), "rag-lab-indexes-"));
-    database = await startDatabaseTestServer(storageDirectory);
+    const retrievalClient = new OpenAI({ apiKey: "test-key", fetch: httpEmbeddingFetch });
+    database = await startDatabaseTestServer(storageDirectory, retrievalClient);
   });
 
   afterAll(async () => {
@@ -49,6 +51,14 @@ describe("project-scoped index versions", () => {
       .values({ projectId: project.id, name: "Policies" })
       .returning();
     return { projectId: project.id, knowledgeBaseId: knowledgeBase.id };
+  }
+
+  function postJson(path: string, body: object) {
+    return fetch(database.baseUrl + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
   }
 
   async function upload(
@@ -234,5 +244,101 @@ describe("project-scoped index versions", () => {
     expect(replacement.id).not.toBe(index.id);
     const result = await retriever.retrieve({ ...request, indexVersionId: replacement.id });
     expect(result.matches.map(({ filename }) => filename)).toEqual(["shipping.txt"]);
+  });
+
+  it("publishes an index and returns ranked chunks through the standalone HTTP endpoint", async () => {
+    httpEmbeddingFetch.mockReset().mockImplementation(async () => embeddingResponse(1));
+    const scope = await createScope();
+    const projectPath = `/projects/${scope.projectId}`;
+    const indexPath = `${projectPath}/knowledge-bases/${scope.knowledgeBaseId}/index-versions`;
+    const searchPath = `${projectPath}/retrieval/search`;
+    const source = await upload(
+      scope,
+      "returns.txt",
+      "Return unopened items within thirty days and keep your original receipt for verification.",
+    );
+    const run = await ingest(scope, source.documentVersionId, { sizeTokens: 3, overlapTokens: 1 });
+    expect(run.chunkCount).toBeGreaterThan(5);
+
+    const response = await postJson(indexPath, { ingestionRunIds: [run.id] });
+    expect(response.status).toBe(201);
+    const index = await response.json();
+    expect(index).toEqual({
+      indexVersionId: expect.any(String),
+      knowledgeBaseId: scope.knowledgeBaseId,
+      embeddingModel: embeddingSettings.model,
+      dimensions: embeddingSettings.dimensions,
+      createdAt: expect.any(String),
+      reused: false,
+    });
+    const repeated = await postJson(indexPath, { ingestionRunIds: [run.id] });
+    expect(repeated.status).toBe(200);
+    await expect(repeated.json()).resolves.toEqual({ ...index, reused: true });
+    expect(httpEmbeddingFetch).not.toHaveBeenCalled();
+
+    const request = { indexVersionId: index.indexVersionId, query: "What is the return window?" };
+    const search = await postJson(searchPath, request);
+    expect(search.status).toBe(200);
+    expect(search.headers.get("cache-control")).toBe("no-store");
+    const result = await search.json();
+    expect(result).toEqual({ indexVersionId: index.indexVersionId, matches: expect.any(Array) });
+    expect(result.matches).toHaveLength(5);
+    expect(result.matches[0]).toMatchObject({
+      filename: "returns.txt",
+      documentVersionId: source.documentVersionId,
+      similarity: 1,
+      content: expect.any(String),
+      startByte: expect.any(Number),
+    });
+
+    const limited = await postJson(searchPath, { ...request, topK: 2, minSimilarity: 1 });
+    expect(limited.status).toBe(200);
+    await expect(limited.json()).resolves.toEqual({
+      ...result,
+      matches: result.matches.slice(0, 2),
+    });
+    expect(httpEmbeddingFetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(httpEmbeddingFetch.mock.calls[0][1]?.body))).toMatchObject({
+      input: [request.query],
+      model: embeddingSettings.model,
+    });
+  });
+
+  it("rejects invalid and out-of-project HTTP searches before embedding", async () => {
+    httpEmbeddingFetch.mockClear();
+    const scope = await createScope();
+    const other = await createScope();
+    const source = await upload(scope, "shipping.txt", "Orders ship free.");
+    const run = await ingest(scope, source.documentVersionId);
+    const index = await publishIndexVersion(database.db, { ...scope, ingestionRunIds: [run.id] });
+    const path = `/projects/${scope.projectId}/retrieval/search`;
+    const request = { indexVersionId: index.id, query: "Shipping?" };
+
+    const textBody = await fetch(database.baseUrl + path, { method: "POST", body: "Shipping?" });
+    expect(textBody.status).toBe(415);
+    for (const body of [
+      { ...request, topK: 51 },
+      { ...request, minSimilarity: 1.1 },
+      { ...request, query: "  " },
+    ]) {
+      const response = await postJson(path, body);
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: "INVALID_RETRIEVAL_SEARCH" },
+      });
+    }
+    const foreign = await postJson(`/projects/${other.projectId}/retrieval/search`, request);
+    expect(foreign.status).toBe(404);
+    await expect(foreign.json()).resolves.toMatchObject({
+      error: { code: "INDEX_VERSION_NOT_FOUND" },
+    });
+
+    await deleteDocumentVersion(database.db, storageDirectory!, { ...scope, ...source });
+    const unavailable = await postJson(path, request);
+    expect(unavailable.status).toBe(409);
+    await expect(unavailable.json()).resolves.toMatchObject({
+      error: { code: "INDEX_VERSION_UNAVAILABLE" },
+    });
+    expect(httpEmbeddingFetch).not.toHaveBeenCalled();
   });
 });

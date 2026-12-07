@@ -63,12 +63,13 @@ export async function publishIndexVersion(db: Database, input: IndexPublication)
       .update(JSON.stringify([embeddingModel, dimensions, chunkSets]))
       .digest("hex");
     const existing = await findIndexByFingerprint(tx, knowledgeBaseId, fingerprint);
-    if (existing) return existing;
-    return insertIndexVersion(
+    if (existing) return { ...existing, reused: true };
+    const saved = await insertIndexVersion(
       tx,
       { knowledgeBaseId, embeddingModel, dimensions, fingerprint },
       runIds,
     );
+    return { ...saved, reused: false };
   });
 }
 

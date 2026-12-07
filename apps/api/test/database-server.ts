@@ -2,12 +2,16 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import type OpenAI from "openai";
 import { createApp } from "../src/app.ts";
 import { createDatabase } from "../src/db/client.ts";
 import { logger } from "../src/logger.ts";
 import { startHttpTestServer } from "./http-server.ts";
 
-export async function startDatabaseTestServer(documentStorageDirectory?: string) {
+export async function startDatabaseTestServer(
+  documentStorageDirectory?: string,
+  retrievalClient?: OpenAI,
+) {
   const testUrl = process.env.TEST_DATABASE_URL;
   if (!testUrl) throw new Error("Set TEST_DATABASE_URL to a dedicated PostgreSQL test database.");
 
@@ -41,7 +45,9 @@ export async function startDatabaseTestServer(documentStorageDirectory?: string)
       migrationsFolder: fileURLToPath(new URL("../drizzle/", import.meta.url)),
       migrationsSchema: schema,
     });
-    server = await startHttpTestServer(createApp(database.db, documentStorageDirectory));
+    server = await startHttpTestServer(
+      createApp(database.db, documentStorageDirectory, retrievalClient),
+    );
     return { db: database.db, baseUrl: server.baseUrl, close };
   } catch (error) {
     await close();
