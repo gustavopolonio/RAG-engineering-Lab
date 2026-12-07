@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Retriever contracts are defined. Query embedding is next.
+**Completion status** In progress. Retriever contracts and query embedding are implemented. Cosine similarity search is next.
 
 ## Objective
 
@@ -19,7 +19,7 @@ Retriever contracts, query embeddings, cosine search, configurable limits, proje
 ## Tasks
 
 - [x] **E03-01** Define retriever contracts.
-- [ ] **E03-02** Implement query embedding generation.
+- [x] **E03-02** Implement query embedding generation.
 - [ ] **E03-03** Implement cosine similarity search.
 - [ ] **E03-04** Implement configurable Top-K.
 - [ ] **E03-05** Implement similarity threshold configuration.
@@ -30,6 +30,8 @@ Retriever contracts, query embeddings, cosine search, configurable limits, proje
 - [ ] **E03-10** Add deterministic retrieval tests.
 
 E03-01 defines the typed search request, ranked result, and source provenance independently of OpenAI, PostgreSQL, and HTTP. E03-07 will implement index resolution and scoping. [Retrieval contract](../../architecture/rag-pipeline.md#initial-query)
+
+E03-02 uses the same OpenAI request and response validation code as document ingestion. Mocked transport tests verified settings, input limits, token usage, malformed responses, and provider failure handling. [Query embedding](../../architecture/rag-pipeline.md#initial-query)
 
 ## Acceptance criteria
 

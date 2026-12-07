@@ -50,6 +50,8 @@ The MVP uses cosine similarity with configurable Top-K and a similarity threshol
 
 The retrieval contract accepts a nonblank query, a project ID, an index version ID, a positive `topK`, and an optional inclusive minimum cosine similarity. It returns the searched index version and up to `topK` matches in descending similarity order. Each match carries its text, chunk and document version IDs, filename, position, token count, and offsets into the normalized source. A valid search with no eligible matches returns an empty list. [Retriever contracts](../../apps/api/src/modules/retrieval/contracts.ts)
 
+The query embedding service checks for a nonblank question and counts its tokens locally with `cl100k_base`. Questions over 8,191 tokens are rejected before a provider call. It sends one text input using the same `text-embedding-3-small` model, 1,536 dimensions, and float encoding as ingestion. It verifies the response and returns the vector with its model, dimensions, and reported token usage. The request has a 30-second deadline and no automatic retries. [Query embedding service](../../apps/api/src/modules/retrieval/embedding.ts) · [OpenAI Embeddings API](https://developers.openai.com/api/reference/resources/embeddings/methods/create)
+
 The future implementation must resolve a ready index version within the requested project before generating the query embedding. It must use that index's embedding model and dimensions and search its exact chunk sets. An unavailable index or provider failure is a failed request. E03-07 owns the index representation and scoping implementation. [Index version decision](decisions/0002-versioning-and-data-lifecycle.md)
 
 ## Advanced query

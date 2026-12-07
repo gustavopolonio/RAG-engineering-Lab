@@ -1,4 +1,5 @@
 import type OpenAI from "openai";
+import { embeddingSettings } from "../../ai/embeddings.ts";
 import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import {
@@ -7,7 +8,7 @@ import {
   validateChunkingOptions,
   type ChunkingOptions,
 } from "./chunking.ts";
-import { embedDocumentChunks, embeddingSettings, maxDocumentChunks } from "./embeddings.ts";
+import { embedDocumentChunks, maxDocumentChunks } from "./embeddings.ts";
 import { publishDocumentChange } from "./events.ts";
 import {
   completeIngestionRun,
