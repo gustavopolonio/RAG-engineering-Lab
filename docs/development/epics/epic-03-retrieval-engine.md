@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The retrieval workspace can publish and search project-scoped indexes. Deterministic retrieval tests are next.
+**Completion status** Complete. The retrieval workspace can publish and search project-scoped indexes. PostgreSQL integration tests verify deterministic search results through the HTTP API.
 
 ## Objective
 
@@ -27,7 +27,7 @@ Retriever contracts, query embeddings, cosine search, configurable limits, proje
 - [x] **E03-07** Implement project and index filtering.
 - [x] **E03-08** Create an isolated retrieval testing endpoint.
 - [x] **E03-09** Create a retrieval inspection interface.
-- [ ] **E03-10** Add deterministic retrieval tests.
+- [x] **E03-10** Add deterministic retrieval tests.
 
 E03-01 defines the typed search request, ranked result, and source provenance independently of OpenAI, PostgreSQL, and HTTP. [Retrieval contract](../../architecture/rag-pipeline.md#initial-query)
 
@@ -46,6 +46,8 @@ E03-07 adds backend publication and retrieval for a version tied to one knowledg
 E03-08 exposes index publication and standalone search over HTTP. Integration tests verified publication and reuse, default and custom limits, scored chunk responses, and boundary errors with mocked query embeddings. [Retrieval testing API](../setup.md#retrieval-testing-api)
 
 E03-09 adds a retrieval tester to the knowledge base workspace. Desktop and mobile Chrome checks with mocked embeddings verified run selection, publishing and switching indexes, preserved search inputs, ranked results, empty results, and removal of displayed matches after source deletion. [Web app guide](../setup.md#web-app)
+
+E03-10 exercises the standalone HTTP search with known vectors supplied during ingestion and query embedding. The PostgreSQL test verifies ordered scores, the inclusive threshold, Top-K, empty results, and exclusion of a higher-scoring chunk from an alternate run of the same document. [Deterministic search integration test](../../apps/api/src/modules/retrieval/index.integration.ts)
 
 ## Acceptance criteria
 

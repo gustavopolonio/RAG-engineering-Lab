@@ -14,13 +14,18 @@ import { runDocumentIngestion } from "../documents/ingestion.service.ts";
 import { uploadDocument } from "../documents/upload.service.ts";
 import { createRetriever, publishIndexVersion } from "./service.ts";
 
-function embeddingResponse(count: number) {
+function embeddingVector(first: number, second = 0) {
   const vector = Array<number>(embeddingSettings.dimensions).fill(0);
-  vector[0] = 1;
+  vector[0] = first;
+  vector[1] = second;
+  return vector;
+}
+
+function embeddingResponse(count: number, embedding = embeddingVector(1)) {
   return Response.json({
     model: embeddingSettings.model,
     usage: { prompt_tokens: count },
-    data: Array.from({ length: count }, (_, index) => ({ index, embedding: vector })),
+    data: Array.from({ length: count }, (_, index) => ({ index, embedding })),
   });
 }
 
@@ -77,12 +82,14 @@ describe("project-scoped index versions", () => {
   async function ingest(
     scope: Awaited<ReturnType<typeof createScope>>,
     documentVersionId: string,
-    chunking?: ChunkingOptions,
+    options: { chunking?: ChunkingOptions; embedding?: number[] } = {},
   ) {
-    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_request, options) => {
-      const { input } = JSON.parse(String(options?.body)) as { input: string[] };
-      return embeddingResponse(input.length);
-    });
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockImplementation(async (_request, requestInit) => {
+        const { input } = JSON.parse(String(requestInit?.body)) as { input: string[] };
+        return embeddingResponse(input.length, options.embedding);
+      });
     const client = new OpenAI({ apiKey: "test-key", fetch });
     const result = await runDocumentIngestion(
       database.db,
@@ -90,7 +97,7 @@ describe("project-scoped index versions", () => {
       scope.projectId,
       scope.knowledgeBaseId,
       documentVersionId,
-      { client, chunking },
+      { client, chunking: options.chunking },
     );
     expect(result?.run.status).toBe("ready");
     return result!.run;
@@ -112,8 +119,7 @@ describe("project-scoped index versions", () => {
     );
     const full = await ingest(scope, returns.documentVersionId);
     const short = await ingest(scope, returns.documentVersionId, {
-      sizeTokens: 3,
-      overlapTokens: 1,
+      chunking: { sizeTokens: 3, overlapTokens: 1 },
     });
     const retry = await ingest(scope, returns.documentVersionId);
     const shippingRun = await ingest(scope, shipping.documentVersionId);
@@ -257,7 +263,9 @@ describe("project-scoped index versions", () => {
       "returns.txt",
       "Return unopened items within thirty days and keep your original receipt for verification.",
     );
-    const run = await ingest(scope, source.documentVersionId, { sizeTokens: 3, overlapTokens: 1 });
+    const run = await ingest(scope, source.documentVersionId, {
+      chunking: { sizeTokens: 3, overlapTokens: 1 },
+    });
     expect(run.chunkCount).toBeGreaterThan(5);
 
     const candidates = await fetch(database.baseUrl + indexPath + "/candidates");
@@ -337,6 +345,90 @@ describe("project-scoped index versions", () => {
       input: [request.query],
       model: embeddingSettings.model,
     });
+  });
+
+  it("ranks known vectors over HTTP with inclusive filtering and exact index membership", async () => {
+    httpEmbeddingFetch.mockReset().mockImplementation(async () => embeddingResponse(1));
+    const scope = await createScope();
+    const { db } = database;
+    const returnsText = "Return unopened items within thirty days.";
+    const returns = await upload(scope, "returns.txt", returnsText);
+    const shipping = await upload(scope, "shipping.txt", "Orders ship for free.");
+    const warranty = await upload(scope, "warranty.txt", "Warranties cover manufacturing defects.");
+
+    const returnsRun = await ingest(scope, returns.documentVersionId, {
+      embedding: embeddingVector(3, 4),
+    });
+    const shippingRun = await ingest(scope, shipping.documentVersionId, {
+      embedding: embeddingVector(0, 2),
+    });
+    const warrantyRun = await ingest(scope, warranty.documentVersionId, {
+      embedding: embeddingVector(-1),
+    });
+    const alternateRun = await ingest(scope, returns.documentVersionId, {
+      chunking: { sizeTokens: 100, overlapTokens: 2 },
+      embedding: embeddingVector(1),
+    });
+    const index = await publishIndexVersion(db, {
+      ...scope,
+      ingestionRunIds: [warrantyRun.id, shippingRun.id, returnsRun.id],
+    });
+    const alternateIndex = await publishIndexVersion(db, {
+      ...scope,
+      ingestionRunIds: [alternateRun.id],
+    });
+
+    const path = `/projects/${scope.projectId}/retrieval/search`;
+    const query = "What is the return window?";
+    const request = { indexVersionId: index.id, query, topK: 5 };
+    const full = await postJson(path, request);
+    expect(full.status).toBe(200);
+    const ranked = await full.json();
+    expect(ranked).toEqual({
+      indexVersionId: index.id,
+      matches: [
+        expect.objectContaining({
+          documentVersionId: returns.documentVersionId,
+          filename: "returns.txt",
+          content: returnsText,
+          similarity: expect.closeTo(0.6, 8),
+        }),
+        expect.objectContaining({ documentVersionId: shipping.documentVersionId, similarity: 0 }),
+        expect.objectContaining({ documentVersionId: warranty.documentVersionId, similarity: -1 }),
+      ],
+    });
+
+    const filtered = await postJson(path, { ...request, minSimilarity: 0 });
+    expect(filtered.status).toBe(200);
+    await expect(filtered.json()).resolves.toEqual({
+      ...ranked,
+      matches: ranked.matches.slice(0, 2),
+    });
+    const limited = await postJson(path, { ...request, topK: 1, minSimilarity: 0 });
+    expect(limited.status).toBe(200);
+    await expect(limited.json()).resolves.toEqual({
+      ...ranked,
+      matches: ranked.matches.slice(0, 1),
+    });
+    const empty = await postJson(path, { ...request, minSimilarity: 0.8 });
+    expect(empty.status).toBe(200);
+    await expect(empty.json()).resolves.toEqual({ indexVersionId: index.id, matches: [] });
+
+    const comparison = await postJson(path, {
+      ...request,
+      indexVersionId: alternateIndex.id,
+      minSimilarity: 0.8,
+    });
+    expect(comparison.status).toBe(200);
+    const alternate = await comparison.json();
+    expect(alternate).toEqual({
+      indexVersionId: alternateIndex.id,
+      matches: [
+        expect.objectContaining({ documentVersionId: returns.documentVersionId, similarity: 1 }),
+      ],
+    });
+    expect(alternate.matches[0].chunkId).not.toBe(ranked.matches[0].chunkId);
+    expect(httpEmbeddingFetch).toHaveBeenCalledTimes(5);
   });
 
   it("rejects invalid and out-of-project HTTP searches before embedding", async () => {
