@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The OpenAI Responses adapter and default grounded-answer prompt are available. Context construction is next.
+**Completion status** In progress. The OpenAI Responses adapter, default prompt, and context builder are available. Context token budgeting is next.
 
 ## Objective
 
@@ -21,7 +21,7 @@ Provider contracts, prompt templates, context construction and budgeting, genera
 - [x] **E04-01** Define generation provider contracts.
 - [x] **E04-02** Integrate OpenAI Responses API.
 - [x] **E04-03** Implement prompt templates.
-- [ ] **E04-04** Implement context construction.
+- [x] **E04-04** Implement context construction.
 - [ ] **E04-05** Implement context token budgeting.
 - [ ] **E04-06** Generate grounded responses.
 - [ ] **E04-07** Handle insufficient retrieved context.
@@ -36,6 +36,8 @@ E04-01 defines the provider request, citeable context, structured answer, and te
 E04-02 implements the provider using the OpenAI Responses API and a strict output schema. Mocked transport tests verify request configuration, source ID resolution, insufficient evidence, malformed output, refusals, incomplete responses, and provider failures. [OpenAI adapter tests](../../apps/api/src/modules/generation/openai-provider.test.ts)
 
 E04-03 defines the versioned default grounded-answer instructions. The adapter test verifies that the instructions travel separately from the question and retrieved text. Pipeline-specific templates are planned in E05-08. [Generation prompt](../../architecture/rag-pipeline.md#initial-query)
+
+E04-04 maps ranked chunks to citeable passages in memory. Tests verify request-local source IDs, retrieval order, verbatim text, citation metadata, and empty input. [Context builder tests](../../apps/api/src/modules/generation/context.test.ts)
 
 ## Acceptance criteria
 
