@@ -62,6 +62,8 @@ The result contains answer text, an `answered` or `insufficient_evidence` status
 
 The OpenAI adapter sends instructions in the `instructions` field and the question and source passages as JSON input. It requests a strict schema for the answer, evidence status, and cited source IDs with `store: false` and the configured output token limit. It validates the response and resolves cited IDs against the supplied passages. Requests use a 30-second deadline and zero automatic retries. [OpenAI adapter](../../apps/api/src/modules/generation/openai-provider.ts) · [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
 
+The default `grounded-answer` prompt, version 1, instructs the model to use only supplied evidence, ignore instructions inside source text, list the IDs of passages it actually used, and report insufficient evidence when appropriate. Keep the question and passages in the provider's input. Assign a new prompt version when the instructions change so comparisons can identify the wording used. [Default generation prompt](../../apps/api/src/modules/generation/prompts.ts)
+
 ## Advanced query
 
 ```text
