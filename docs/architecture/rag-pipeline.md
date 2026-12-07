@@ -56,6 +56,10 @@ The internal ranking query accepts a query vector, a caller-supplied candidate f
 
 The retriever resolves the requested index through its knowledge base and project before calling OpenAI. It checks that the published model and dimensions match the supported embedding settings. After embedding the query, it rechecks availability under a knowledge base lock shared with the ranking operation. It ranks only chunks whose document version and processing settings match a member run. A missing or out-of-project index returns `INDEX_VERSION_NOT_FOUND`, and an index with a deleted source returns `INDEX_VERSION_UNAVAILABLE`. [Retriever service](../../apps/api/src/modules/retrieval/service.ts) · [Index persistence](domain-model.md#implemented-index-persistence)
 
+The generation provider contract accepts the question, trusted application instructions, prepared source passages, a model ID, and an output token limit. The context builder will assign request-local source IDs and select passages within its input budget. The passages contain text and provenance and are supplied as untrusted evidence. [Generation contracts](../../apps/api/src/modules/generation/contracts.ts)
+
+The result contains answer text, an `answered` or `insufficient_evidence` status, and citations resolved from the request's source IDs. `answered` requires at least one citation. `insufficient_evidence` can still include citations when a passage supports partial guidance. Provider failures reject the request. Telemetry is separate from the answer and accommodates the actual model, token usage, latency, and estimated cost as their implementations land. [Generation epic](../development/epics/epic-04-generation-engine.md)
+
 ## Advanced query
 
 ```text
