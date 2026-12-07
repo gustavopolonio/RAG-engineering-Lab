@@ -52,6 +52,8 @@ The retrieval contract accepts a nonblank query, a project ID, an index version 
 
 The query embedding service checks for a nonblank question and counts its tokens locally with `cl100k_base`. Questions over 8,191 tokens are rejected before a provider call. It sends one text input using the same `text-embedding-3-small` model, 1,536 dimensions, and float encoding as ingestion. It verifies the response and returns the vector with its model, dimensions, and reported token usage. The request has a 30-second deadline and no automatic retries. [Query embedding service](../../apps/api/src/modules/retrieval/embedding.ts) · [OpenAI Embeddings API](https://developers.openai.com/api/reference/resources/embeddings/methods/create)
 
+The internal ranking query accepts a query vector and a caller-supplied candidate filter. It excludes deleted source versions and rows from a different embedding model, ranks with pgvector's cosine distance operator `<=>`, and returns chunk IDs with scores calculated as `1 - distance`. Ties are ordered by chunk ID. [Ranking query](../../apps/api/src/modules/retrieval/queries.ts)
+
 The future implementation must resolve a ready index version within the requested project before generating the query embedding. It must use that index's embedding model and dimensions and search its exact chunk sets. An unavailable index or provider failure is a failed request. E03-07 owns the index representation and scoping implementation. [Index version decision](decisions/0002-versioning-and-data-lifecycle.md)
 
 ## Advanced query
