@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Retriever contracts, query embedding, and cosine ranking are implemented. Configurable Top-K is next.
+**Completion status** In progress. Retriever contracts, query embedding, cosine ranking, and Top-K are implemented. Similarity threshold configuration is next.
 
 ## Objective
 
@@ -21,7 +21,7 @@ Retriever contracts, query embeddings, cosine search, configurable limits, proje
 - [x] **E03-01** Define retriever contracts.
 - [x] **E03-02** Implement query embedding generation.
 - [x] **E03-03** Implement cosine similarity search.
-- [ ] **E03-04** Implement configurable Top-K.
+- [x] **E03-04** Implement configurable Top-K.
 - [ ] **E03-05** Implement similarity threshold configuration.
 - [ ] **E03-06** Return similarity scores and document metadata.
 - [ ] **E03-07** Implement project and index filtering.
@@ -34,6 +34,8 @@ E03-01 defines the typed search request, ranked result, and source provenance in
 E03-02 uses the same OpenAI request and response validation code as document ingestion. Mocked transport tests verified settings, input limits, token usage, malformed responses, and provider failure handling. [Query embedding](../../architecture/rag-pipeline.md#initial-query)
 
 E03-03 adds exact cosine ranking for a supplied set of eligible chunks. A PostgreSQL integration test verified scores and ordering for known vectors, tie-breaking, candidate filtering, and exclusion of deleted versions and incompatible models. [Ranking integration test](../../apps/api/src/modules/retrieval/retrieval.integration.ts)
+
+E03-04 accepts a per-search `topK`. Tests verified the SQL limit, tie-breaking at the cutoff, fewer matches when the corpus is smaller than the limit, and rejection of invalid limits. [Ranking integration test](../../apps/api/src/modules/retrieval/retrieval.integration.ts)
 
 ## Acceptance criteria
 

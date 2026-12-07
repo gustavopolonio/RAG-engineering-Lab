@@ -88,11 +88,8 @@ describe("pgvector cosine ranking", () => {
     );
 
     const query = { model: embeddingSettings.model, embedding: vector(1, 0) };
-    const matches = await rankStoredChunks(
-      db,
-      query,
-      inArray(documentChunks.documentVersionId, [versionId, deletedId]),
-    );
+    const candidateScope = inArray(documentChunks.documentVersionId, [versionId, deletedId]);
+    const matches = await rankStoredChunks(db, query, candidateScope, 10);
     const tiedIds = [testChunks[2].id, testChunks[4].id].sort();
     expect(matches).toEqual([
       { chunkId: tiedIds[0], similarity: 1 },
@@ -101,6 +98,19 @@ describe("pgvector cosine ranking", () => {
       { chunkId: testChunks[1].id, similarity: 0 },
       { chunkId: testChunks[0].id, similarity: -1 },
     ]);
-    await expect(rankStoredChunks(db, query, inArray(documentChunks.id, []))).resolves.toEqual([]);
+    await expect(rankStoredChunks(db, query, candidateScope, 1)).resolves.toEqual([
+      { chunkId: tiedIds[0], similarity: 1 },
+    ]);
+    await expect(rankStoredChunks(db, query, inArray(documentChunks.id, []), 5)).resolves.toEqual(
+      [],
+    );
+  });
+
+  it("rejects Top-K values that are not positive safe integers", () => {
+    const query = { model: embeddingSettings.model, embedding: vector(1, 0) };
+    const candidateScope = inArray(documentChunks.id, []);
+    for (const topK of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => rankStoredChunks(database.db, query, candidateScope, topK)).toThrow(RangeError);
+    }
   });
 });

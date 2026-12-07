@@ -6,7 +6,12 @@ export function rankStoredChunks(
   db: QueryDatabase,
   query: { model: string; embedding: number[] },
   candidateScope: SQL,
+  topK: number,
 ) {
+  if (!Number.isSafeInteger(topK) || topK < 1) {
+    throw new RangeError("Top-K must be a positive safe integer.");
+  }
+
   const distance = cosineDistance(documentChunks.embedding, query.embedding);
   return db
     .select({
@@ -22,5 +27,6 @@ export function rankStoredChunks(
         isNull(documentVersions.deletedAt),
       ),
     )
-    .orderBy(distance, documentChunks.id);
+    .orderBy(distance, documentChunks.id)
+    .limit(topK);
 }
