@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Upload through embedding generation is verified against the live OpenAI API. The knowledge base management and inspection interfaces are verified alongside chunk persistence, status tracking, deduplication, and cleanup. PDF support remains conditional.
+**Completion status** Complete. The initial ingestion flow has TXT and Markdown regression coverage and a live OpenAI smoke test with Markdown. PDF upload, extraction, ingestion, and inspection are verified with mocked OpenAI embeddings.
 
 ## Objective
 
@@ -10,7 +10,7 @@ Make source documents ingestible, searchable through later retrieval work, and i
 
 ## Scope
 
-Knowledge base management, initial TXT and Markdown ingestion, source preservation, chunk and embedding storage, status, deletion, and inspection screens. The PDF task remains conditional on the initial ingestion flow being stable. See [MVP sign-off question](../../product/prd.md#open-product-questions).
+Knowledge base management, TXT and Markdown ingestion, PDF ingestion for files with selectable text, source preservation, chunk and embedding storage, status, deletion, and inspection screens.
 
 ## Dependencies
 
@@ -32,11 +32,11 @@ Knowledge base management, initial TXT and Markdown ingestion, source preservati
 - [x] **E02-12** Implement document deletion and cleanup.
 - [x] **E02-13** Create a knowledge base management interface.
 - [x] **E02-14** Create a document and chunk inspection interface.
-- [ ] **E02-15** Add PDF support after the initial ingestion flow is stable.
+- [x] **E02-15** Add PDF support after the initial ingestion flow is stable.
 
 The [knowledge base API](../setup.md#knowledge-base-api) manages named collections within a project. PostgreSQL integration tests verified persistence, project boundaries, cascade deletion for empty knowledge bases, and deletion protection while original files are present.
 
-The [document upload API](../setup.md#document-upload-api) validates and stores a single TXT or Markdown file and records its first version. PostgreSQL integration tests verified the upload constraints, exact byte preservation, and rollback when file storage fails. Rejected content leaves both the database and the storage directory unchanged.
+The upload API validates and stores a single source file and records its first version. PostgreSQL integration tests verified the upload constraints, exact byte preservation, and rollback when file storage fails. Rejected content leaves both the database and the storage directory unchanged. [Document upload API](../setup.md#document-upload-api)
 
 Integration tests verified that [text extraction](../../architecture/rag-pipeline.md#ingestion) produces normalized TXT and Markdown from stored versions, preserves the original bytes, and respects project and knowledge base scoping.
 
@@ -56,9 +56,11 @@ Desktop and mobile Chrome checks exercised the [knowledge base workspace](../set
 
 Desktop and mobile Chrome checks verified original text, run selection, chunk paging, and adjacent overlap in the inspector. PostgreSQL integration tests verified original text fidelity, run-specific chunk selection, deterministic ordering, and project and deletion boundaries. See the [inspection API](../setup.md#document-inspection-api).
 
+The initial flow met the PDF gate through the live Markdown ingestion smoke test, PostgreSQL regression tests for the initial formats, and browser checks. PDF integration tests verified unchanged original bytes, extraction in page order, matching inspector and embedding text, persisted chunks, and rejection of malformed, image-only, and over-limit PDFs. A Chrome smoke test verified PDF upload, processing, and inspection with a mocked OpenAI endpoint.
+
 ## Acceptance criteria
 
-- Users can manage knowledge bases and upload valid TXT and Markdown documents. Unsupported or invalid input receives a validation error.
+- Users can manage knowledge bases and upload valid TXT and Markdown documents and PDFs with selectable text. Unsupported or invalid input receives a validation error.
 - Original content is preserved. Token-aware fixed-size chunking honors configured size and overlap, and chunks, embeddings, and metadata are persisted.
 - Users can inspect ingestion status and document and chunk data. Duplicate ingestion, deletion, and cleanup follow the [accepted data lifecycle rules](../../architecture/decisions/0002-versioning-and-data-lifecycle.md), including invalidation and removal of affected historical evidence.
 - Ingestion honors request and upload limits, records interruptions, and supports an explicit retry under the [MVP runtime decision](../../architecture/decisions/0004-runtime-security-and-deployment.md).

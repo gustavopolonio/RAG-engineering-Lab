@@ -118,9 +118,9 @@ Run `pnpm --filter @rag-lab/web dev` and open `http://127.0.0.1:3000`. The produ
 
 Start PostgreSQL, apply the app migrations, and start the Express API to use the knowledge base workspace. The browser calls `/api/projects` on the web origin, which Next.js forwards to the API on `http://127.0.0.1:3001`. Set `RAG_LAB_API_URL` in the web process environment before starting development or building if the API uses a different port.
 
-Create or select a project, then create, rename, or delete a knowledge base. In a knowledge base, choose a TXT or Markdown source and upload it. Select **Process** to generate and store embeddings. Server-Sent Events refresh the source list when it changes, and the screen provides a retry on failure. Use **Remove** on a source version to delete its file and chunks. Pending file cleanups remain visible so they can be retried. The API needs an OpenAI key to process new source files.
+Create or select a project, then create, rename, or delete a knowledge base. In a knowledge base, upload a TXT file, Markdown file, or PDF with selectable text. Select **Process** to generate and store embeddings. Server-Sent Events refresh the source list when it changes, and the screen provides a retry on failure. Use **Remove** on a source version to delete its file and chunks. Pending file cleanups remain visible so they can be retried. The API needs an OpenAI key to process new source files.
 
-Choose **Inspect** on an active source to read its original text and review recent ingestion runs. For a ready run, select a chunk to see its text, token count, and byte range in the normalized document. The inspector shows overlap with the preceding chunk when both are on the current page.
+Choose **Inspect** on an active source to read the original TXT or Markdown text or the extracted PDF text and review recent ingestion runs. For a ready run, select a chunk to see its text, token count, and byte range in the normalized document. The inspector shows overlap with the preceding chunk when both are on the current page.
 
 ### API
 
@@ -222,9 +222,11 @@ curl --form 'file=@poc/knowledge-base/DOC-001_payment_policy.md' \
   "http://127.0.0.1:3001/projects/$PROJECT_ID/knowledge-bases/$KNOWLEDGE_BASE_ID/documents"
 ```
 
-The endpoint accepts nonempty files with `.txt` or `.md` extensions, matched case-insensitively, up to 1 MiB (1,048,576 bytes) per file. This is a provisional MVP limit. The API determines the reported format from the extension. Invalid UUIDs, missing or empty files, malformed multipart, and additional or incorrectly named fields return `400`. Missing or out-of-project knowledge bases return `404`. Files above the size limit return `413`. Unsupported extensions or request content types return `415`.
+The endpoint accepts nonempty files with `.txt`, `.md`, or `.pdf` extensions, matched case-insensitively, up to 1 MiB (1,048,576 bytes) per file. This is a provisional MVP limit. The API determines the reported format from the extension. Invalid UUIDs, missing or empty files, malformed multipart, and additional or incorrectly named fields return `400`. Missing or out-of-project knowledge bases return `404`. Files above the size limit return `413`. Unsupported extensions or request content types return `415`.
 
-Nonempty uploads return `422 INVALID_DOCUMENT_CONTENT` if their bytes are invalid UTF-8, contain null bytes, or decode to only whitespace or a byte order mark (BOM). A leading UTF-8 BOM and CRLF line endings are allowed in files that contain text. These checks run before any database inserts or file writes.
+TXT and Markdown uploads return `422 INVALID_DOCUMENT_CONTENT` if their bytes are invalid UTF-8, contain null bytes, or decode to only whitespace or a byte order mark (BOM). A leading UTF-8 BOM and CRLF line endings are allowed in files that contain text.
+
+PDF uploads require readable, selectable text. They return `422` with `INVALID_PDF` for unreadable files, `PDF_PASSWORD_REQUIRED` for locked files, `PDF_TEXT_REQUIRED` for files without extractable text, and `PDF_EXTRACTION_LIMIT` for PDFs over 100 pages or 1 MiB of extracted UTF-8 text. Scan-only PDFs require OCR before upload. All content validation runs before database inserts or file writes.
 
 The endpoint returns `201 Created` with `documentId`, `documentVersionId`, `version: 1`, `filename`, `sizeBytes`, `mediaType`, `stored: true`, and `duplicate: false`. An exact-byte re-upload in the same knowledge base returns `200 OK` with the existing IDs and file metadata and `duplicate: true`, even when the filename has changed. A different knowledge base owns its own copy. The API hashes the bytes as uploaded, so changes such as CRLF to LF produce a new document.
 
@@ -251,7 +253,7 @@ These read routes are under `/projects/:projectId/knowledge-bases/:knowledgeBase
 
 | Route | Response |
 | --- | --- |
-| `GET /content` | The original UTF-8 text in a `text` field, with its original line endings. |
+| `GET /content` | A `text` field that contains original UTF-8 text for TXT and Markdown, or extracted and normalized text for PDF. |
 | `GET /ingestion-runs/:runId/chunks?offset=0` | Up to 25 saved chunks for the ready run, ordered by position. Each contains text, token count, and normalized byte and token offsets. The response includes the total and next offset. |
 
 Deleted and out-of-scope versions return `404`. Requesting chunks from an unfinished or failed run returns `409`. The existing [ingestion history route](#document-ingestion-api) supplies the run IDs and settings for inspection.

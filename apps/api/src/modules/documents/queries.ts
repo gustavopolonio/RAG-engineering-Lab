@@ -41,6 +41,7 @@ export function selectKnowledgeBaseDocumentVersions(
       documentId: documents.id,
       documentVersionId: documentVersions.id,
       filename: documentVersions.filename,
+      mediaType: documentVersions.mediaType,
       version: documentVersions.version,
       sizeBytes: documentVersions.sizeBytes,
       createdAt: documentVersions.createdAt,
@@ -126,7 +127,7 @@ export async function findActiveDocumentVersion(
   lock?: "key share" | "update",
 ) {
   const query = db
-    .select({ storageKey: documentVersions.storageKey })
+    .select({ storageKey: documentVersions.storageKey, mediaType: documentVersions.mediaType })
     .from(documentVersions)
     .innerJoin(documents, eq(documents.id, documentVersions.documentId))
     .innerJoin(knowledgeBases, eq(knowledgeBases.id, documents.knowledgeBaseId))

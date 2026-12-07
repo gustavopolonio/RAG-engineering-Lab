@@ -4,6 +4,7 @@ import { ApiError } from "../../http/errors.ts";
 import { resourceId } from "../../http/validation.ts";
 import { readKnowledgeBaseId } from "../knowledge-bases/validation.ts";
 import { readProjectId } from "../projects/validation.ts";
+import { extractPdfText, pdfMediaType } from "./pdf.ts";
 import { decodeDocumentText } from "./text.ts";
 
 export const maxFileBytes = 1024 * 1024;
@@ -82,6 +83,7 @@ export function readIngestionOptions(body: unknown) {
 const mediaTypes = new Map([
   [".txt", "text/plain"],
   [".md", "text/markdown"],
+  [".pdf", pdfMediaType],
 ]);
 
 export function fileTooLarge() {
@@ -112,7 +114,7 @@ function validateDocumentContent(bytes: Buffer) {
   }
 }
 
-export function readDocumentUpload(file: DocumentUploadFile | undefined) {
+export async function readDocumentUpload(file: DocumentUploadFile | undefined) {
   if (!file || file.size === 0) {
     throw new ApiError(400, "DOCUMENT_FILE_REQUIRED", "Send a nonempty file named 'file'.");
   }
@@ -122,9 +124,13 @@ export function readDocumentUpload(file: DocumentUploadFile | undefined) {
 
   const mediaType = mediaTypes.get(extname(file.originalname).toLowerCase());
   if (!mediaType) {
-    throw new ApiError(415, "UNSUPPORTED_DOCUMENT_TYPE", "Upload a .txt or .md file.");
+    throw new ApiError(415, "UNSUPPORTED_DOCUMENT_TYPE", "Upload a .txt, .md, or .pdf file.");
   }
 
-  validateDocumentContent(file.buffer);
+  if (mediaType === pdfMediaType) {
+    await extractPdfText(file.buffer);
+  } else {
+    validateDocumentContent(file.buffer);
+  }
   return { filename: file.originalname, mediaType, bytes: file.buffer };
 }

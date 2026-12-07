@@ -76,6 +76,8 @@ export function DocumentInspector({
   const [runId, setRunId] = useState("");
   const versionPath = path + "/" + encodeURIComponent(document.documentVersionId);
   const content = useInspection<{ text: string }>(versionPath + "/content");
+  const contentLabel =
+    document.mediaType === "application/pdf" ? "Extracted text" : "Original text";
   const history = useInspection<{ runs: Run[] }>(
     versionPath + "/ingestion-runs",
     JSON.stringify(document.latestRun),
@@ -110,8 +112,8 @@ export function DocumentInspector({
       </header>
 
       <details className="inspector-section" open>
-        <summary>Original text</summary>
-        {content.loading && <p role="status">Loading original text…</p>}
+        <summary>{contentLabel}</summary>
+        {content.loading && <p role="status">Loading {contentLabel.toLowerCase()}…</p>}
         {content.error && <LoadError message={content.error} retry={content.refresh} />}
         {content.value && <pre className="source-text">{content.value.text}</pre>}
       </details>

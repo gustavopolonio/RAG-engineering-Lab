@@ -28,6 +28,30 @@ function documentForm(filename: string, contents: BlobPart = "Example policy", f
   return form;
 }
 
+function pdfFixture(pageStreams: string[]) {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Count ${pageStreams.length} /Kids [${pageStreams.map((_, index) => `${5 + 2 * index} 0 R`).join(" ")}] >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 3 >>\nstream\n00>\nendstream",
+    ...pageStreams.flatMap((stream, index) => [
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 3 0 R >> /XObject << /Im0 4 0 R >> >> /Contents ${6 + 2 * index} 0 R >>`,
+      `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
+    ]),
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objects.map((object, index) => {
+    const offset = Buffer.byteLength(pdf);
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const xref = Buffer.byteLength(pdf);
+  pdf += `xref\n0 ${offsets.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets) pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new TextEncoder().encode(pdf);
+}
+
 function embeddingVector(index: number) {
   return Array.from({ length: 1536 }, (_, dimension) => (dimension === index ? 1 : 0));
 }
@@ -166,6 +190,75 @@ describe("project-scoped document uploads", () => {
       );
     },
   );
+
+  it("stores original PDF bytes and indexes the same text shown in the inspector", async () => {
+    const original = pdfFixture([
+      "BT /F1 12 Tf 20 250 Td (Returns within 30 days.) Tj ET",
+      "BT /F1 12 Tf 20 250 Td (Keep your receipt.) Tj ET",
+    ]);
+    const response = await upload(documentForm("policy.PDF", original));
+    expect(response.status).toBe(201);
+    const { documentVersionId, mediaType } = await response.json();
+    expect(mediaType).toBe("application/pdf");
+    const [version] = await database.db
+      .select()
+      .from(documentVersions)
+      .where(eq(documentVersions.id, documentVersionId));
+    await expect(readFile(join(storageDirectory, version.storageKey))).resolves.toEqual(
+      Buffer.from(original),
+    );
+
+    const url = ingestionUrl(documentVersionId);
+    const contentUrl = url.replace(/ingestion-runs$/, "content");
+    const expectedText = "Returns within 30 days.\n\nKeep your receipt.";
+    const inspection = await fetch(contentUrl);
+    expect(inspection.status).toBe(200);
+    await expect(inspection.json()).resolves.toEqual({ text: expectedText });
+
+    const { client, fetch: embeddingsFetch } = mockChunkEmbeddings();
+    const result = await runDocumentIngestion(
+      database.db,
+      storageDirectory,
+      projectId,
+      knowledgeBaseId,
+      documentVersionId,
+      { client },
+    );
+    expect(result?.run).toMatchObject({
+      status: "ready",
+      chunkCount: 1,
+      processingVersion: "pdfjs-lf-cl100k-fixed-v1",
+    });
+    expect(JSON.parse(String(embeddingsFetch.mock.calls[0][1]?.body)).input).toEqual([
+      expectedText,
+    ]);
+    const chunks = await fetch(`${url}/${result?.run.id}/chunks`);
+    expect(chunks.status).toBe(200);
+    await expect(chunks.json()).resolves.toMatchObject({
+      total: 1,
+      chunks: [{ content: expectedText, startByte: 0, endByte: Buffer.byteLength(expectedText) }],
+    });
+  });
+
+  it("rejects malformed, image-only, and over-limit PDFs before creating records or files", async () => {
+    const files = await readdir(storageDirectory).catch(() => []);
+    const tooManyPages = Array.from({ length: 101 }, () => "");
+    await expectError(await upload(documentForm("broken.pdf", "%PDF-1.4\n")), 422, "INVALID_PDF");
+    await expectError(
+      await upload(documentForm("scan.pdf", pdfFixture(["q 100 0 0 100 20 20 cm /Im0 Do Q"]))),
+      422,
+      "PDF_TEXT_REQUIRED",
+    );
+    await expectError(
+      await upload(documentForm("long.pdf", pdfFixture(tooManyPages))),
+      422,
+      "PDF_EXTRACTION_LIMIT",
+    );
+    await expect(
+      database.db.$count(documents, eq(documents.knowledgeBaseId, knowledgeBaseId)),
+    ).resolves.toBe(0);
+    expect(await readdir(storageDirectory).catch(() => [])).toEqual(files);
+  });
 
   it("only extracts a version within its project and knowledge base", async () => {
     const response = await upload(documentForm("policy.md"));
@@ -357,6 +450,7 @@ describe("project-scoped document uploads", () => {
         documentId: secondDocument.documentId,
         documentVersionId: secondDocument.documentVersionId,
         filename: "second.txt",
+        mediaType: "text/plain",
         sizeBytes: 13,
         version: 1,
         createdAt: expect.any(String),
@@ -367,6 +461,7 @@ describe("project-scoped document uploads", () => {
         documentId: firstDocument.documentId,
         documentVersionId: firstDocument.documentVersionId,
         filename: "first.md",
+        mediaType: "text/markdown",
         sizeBytes: 12,
         version: 1,
         createdAt: expect.any(String),
@@ -870,7 +965,7 @@ describe("project-scoped document uploads", () => {
   });
 
   it("rejects unsupported extensions, non-multipart requests, and malformed multipart", async () => {
-    await expectError(await upload(documentForm("policy.pdf")), 415, "UNSUPPORTED_DOCUMENT_TYPE");
+    await expectError(await upload(documentForm("policy.docx")), 415, "UNSUPPORTED_DOCUMENT_TYPE");
     await expectError(await upload("raw policy"), 415, "INVALID_UPLOAD_CONTENT_TYPE");
     const malformed = await upload("broken multipart", projectId, knowledgeBaseId, {
       "Content-Type": "multipart/form-data; boundary=example",

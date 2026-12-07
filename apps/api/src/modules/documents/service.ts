@@ -2,6 +2,7 @@ import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { findKnowledgeBase } from "../knowledge-bases/queries.ts";
 import { chunkDocumentText, type ChunkingOptions } from "./chunking.ts";
+import { extractPdfText, pdfMediaType } from "./pdf.ts";
 import { findActiveDocumentVersion, selectKnowledgeBaseDocumentVersions } from "./queries.ts";
 import { readOriginalDocument } from "./storage.ts";
 import { decodeDocumentText, normalizeDocumentText } from "./text.ts";
@@ -20,9 +21,13 @@ export async function listKnowledgeBaseDocuments(db: Database, scope: DocumentSc
   return selectKnowledgeBaseDocumentVersions(db, projectId, knowledgeBaseId);
 }
 
-export async function readNormalizedDocument(storageDirectory: string, storageKey: string) {
+export async function readNormalizedDocument(
+  storageDirectory: string,
+  { storageKey, mediaType }: { storageKey: string; mediaType: string },
+) {
   const bytes = await readOriginalDocument(storageDirectory, storageKey);
-  return normalizeDocumentText(decodeDocumentText(bytes));
+  const text = mediaType === pdfMediaType ? await extractPdfText(bytes) : decodeDocumentText(bytes);
+  return normalizeDocumentText(text);
 }
 
 export async function extractDocumentVersionText(
@@ -42,7 +47,7 @@ export async function extractDocumentVersionText(
     return undefined;
   }
 
-  return readNormalizedDocument(storageDirectory, version.storageKey);
+  return readNormalizedDocument(storageDirectory, version);
 }
 
 export async function chunkDocumentVersion(

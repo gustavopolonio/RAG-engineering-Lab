@@ -10,6 +10,7 @@ export type SourceDocument = {
   documentId: string;
   documentVersionId: string;
   filename: string;
+  mediaType: string;
   version: number;
   sizeBytes: number;
   createdAt: string;

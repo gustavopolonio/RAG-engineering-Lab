@@ -27,7 +27,7 @@ export async function uploadDocument(
   if (!(await findKnowledgeBase(db, projectId, knowledgeBaseId))) {
     throw knowledgeBaseNotFound();
   }
-  const { filename, mediaType, bytes } = readDocumentUpload(await readFile());
+  const { filename, mediaType, bytes } = await readDocumentUpload(await readFile());
   const storageKey = randomUUID();
   const contentHash = createHash("sha256").update(bytes).digest("hex");
   let fileWritten = false;

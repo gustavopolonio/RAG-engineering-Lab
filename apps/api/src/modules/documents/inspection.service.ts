@@ -1,8 +1,10 @@
 import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { findIngestionRun, selectStoredChunks } from "./ingestion.queries.ts";
+import { extractPdfText, pdfMediaType } from "./pdf.ts";
 import { findActiveDocumentVersion } from "./queries.ts";
 import { readOriginalDocument } from "./storage.ts";
+import { normalizeDocumentText } from "./text.ts";
 import {
   readChunkOffset,
   readDocumentScope,
@@ -14,14 +16,14 @@ import {
 type VersionScope = DocumentScope & { documentVersionId: string };
 const pageSize = 25;
 
-export function inspectOriginalDocument(
+export async function inspectOriginalDocument(
   db: Database,
   storageDirectory: string,
   params: VersionScope,
 ) {
   const { projectId, knowledgeBaseId } = readDocumentScope(params);
   const versionId = readDocumentVersionId(params.documentVersionId);
-  return db.transaction(async (tx) => {
+  const { bytes, mediaType } = await db.transaction(async (tx) => {
     const version = await findActiveDocumentVersion(
       tx,
       projectId,
@@ -32,8 +34,13 @@ export function inspectOriginalDocument(
     if (!version)
       throw new ApiError(404, "DOCUMENT_VERSION_NOT_FOUND", "Document version not found.");
     const bytes = await readOriginalDocument(storageDirectory, version.storageKey);
-    return { text: bytes.toString("utf8") };
+    return { bytes, mediaType: version.mediaType };
   });
+  const text =
+    mediaType === pdfMediaType
+      ? normalizeDocumentText(await extractPdfText(bytes))
+      : bytes.toString("utf8");
+  return { text };
 }
 
 export function inspectIngestionRunChunks(

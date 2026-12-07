@@ -111,7 +111,7 @@ export function SourcePanel({ path }: { path: string }) {
         <span className="file-icon" aria-hidden="true" />
         <div className="upload-details">
           <h3>Add source files</h3>
-          <p>TXT or Markdown, up to 1 MiB per file.</p>
+          <p>TXT, Markdown, or PDF with selectable text, up to 1 MiB per file.</p>
           <label htmlFor="source-file" className="sr-only">
             Source file
           </label>
@@ -119,7 +119,7 @@ export function SourcePanel({ path }: { path: string }) {
             id="source-file"
             name="file"
             type="file"
-            accept=".txt,.md"
+            accept=".txt,.md,.pdf"
             required
             disabled={!!action.pending}
             onChange={(event) => setFileName(event.target.files?.[0]?.name ?? "")}

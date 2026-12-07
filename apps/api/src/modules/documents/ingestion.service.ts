@@ -20,6 +20,7 @@ import {
   selectRecentIngestionRuns,
   updateIngestionRunStage,
 } from "./ingestion.queries.ts";
+import { pdfMediaType } from "./pdf.ts";
 import { findActiveDocumentVersion } from "./queries.ts";
 import { chunkDocumentVersion, readNormalizedDocument } from "./service.ts";
 import {
@@ -54,7 +55,8 @@ export async function embedDocumentVersion(
 }
 
 // Bump this when extraction, normalization, tokenization, or windowing changes.
-const processingVersion = "utf8-lf-cl100k-fixed-v1";
+const textProcessingVersion = "utf8-lf-cl100k-fixed-v1";
+const pdfProcessingVersion = "pdfjs-lf-cl100k-fixed-v1";
 const maxActiveIngestionRequests = 2;
 
 async function updateIngestionStage(db: Database, runId: string, stage: "embedding" | "storing") {
@@ -126,14 +128,6 @@ export async function runDocumentIngestion(
 ) {
   validateChunkingOptions(chunking);
   const { sizeTokens, overlapTokens } = chunking;
-  const settings = {
-    documentVersionId,
-    processingVersion,
-    embeddingModel: embeddingSettings.model,
-    sizeTokens,
-    overlapTokens,
-  };
-
   const attempt = await db.transaction(async (tx) => {
     const version = await findActiveDocumentVersion(
       tx,
@@ -143,18 +137,26 @@ export async function runDocumentIngestion(
       "key share",
     );
     if (!version) return undefined;
+    const settings = {
+      documentVersionId,
+      processingVersion:
+        version.mediaType === pdfMediaType ? pdfProcessingVersion : textProcessingVersion,
+      embeddingModel: embeddingSettings.model,
+      sizeTokens,
+      overlapTokens,
+    };
     const run = await insertIngestionRun(tx, settings);
-    return { runId: run.id, storageKey: version.storageKey };
+    return { runId: run.id, version, settings };
   });
   if (!attempt) return undefined;
   publishDocumentChange(knowledgeBaseId);
 
-  const { runId, storageKey } = attempt;
+  const { runId, version, settings } = attempt;
   try {
     const existing = await countStoredChunks(db, settings);
     let prepared: Awaited<ReturnType<typeof embedDocumentChunks>> | undefined;
     if (existing === 0) {
-      const text = await readNormalizedDocument(storageDirectory, storageKey);
+      const text = await readNormalizedDocument(storageDirectory, version);
       const chunks = chunkDocumentText(text, settings, maxDocumentChunks);
       await updateIngestionStage(db, runId, "embedding");
       publishDocumentChange(knowledgeBaseId);
