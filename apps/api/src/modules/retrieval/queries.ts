@@ -2,6 +2,7 @@ import { and, cosineDistance, eq, gte, isNull, sql, type SQL } from "drizzle-orm
 import type { QueryDatabase } from "../../db/client.ts";
 import { documentChunks, documentVersions } from "../../db/schema.ts";
 import type { RetrievedChunk } from "./contracts.ts";
+import { validateRankingOptions } from "./validation.ts";
 
 export function rankStoredChunks(
   db: QueryDatabase,
@@ -10,15 +11,7 @@ export function rankStoredChunks(
   topK: number,
   minSimilarity?: number,
 ): Promise<RetrievedChunk[]> {
-  if (!Number.isSafeInteger(topK) || topK < 1) {
-    throw new RangeError("Top-K must be a positive safe integer.");
-  }
-  if (
-    minSimilarity !== undefined &&
-    (!Number.isFinite(minSimilarity) || minSimilarity < -1 || minSimilarity > 1)
-  ) {
-    throw new RangeError("Minimum similarity must be a finite number between -1 and 1.");
-  }
+  validateRankingOptions(topK, minSimilarity);
 
   const distance = cosineDistance(documentChunks.embedding, query.embedding);
   const similarity = sql<number>`1 - (${distance})`.mapWith(Number);

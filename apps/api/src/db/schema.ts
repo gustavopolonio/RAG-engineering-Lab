@@ -6,6 +6,7 @@ import {
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -148,4 +149,35 @@ export const documentIngestionRuns = pgTable(
     `,
     ),
   ],
+);
+
+export const indexVersions = pgTable(
+  "index_versions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    knowledgeBaseId: uuid("knowledge_base_id")
+      .notNull()
+      .references(() => knowledgeBases.id, { onDelete: "cascade" }),
+    embeddingModel: text("embedding_model").notNull(),
+    dimensions: integer("dimensions").notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique().on(table.knowledgeBaseId, table.fingerprint),
+    check("index_versions_positive_dimensions", sql`${table.dimensions} > 0`),
+  ],
+);
+
+export const indexVersionMembers = pgTable(
+  "index_version_members",
+  {
+    indexVersionId: uuid("index_version_id")
+      .notNull()
+      .references(() => indexVersions.id, { onDelete: "cascade" }),
+    ingestionRunId: uuid("ingestion_run_id")
+      .notNull()
+      .references(() => documentIngestionRuns.id, { onDelete: "restrict" }),
+  },
+  (table) => [primaryKey({ columns: [table.indexVersionId, table.ingestionRunId] })],
 );
