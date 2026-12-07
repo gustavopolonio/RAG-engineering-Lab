@@ -13,6 +13,7 @@ import {
   findProjectIndex,
   indexChunkScope,
   insertIndexVersion,
+  selectKnowledgeBaseIndexMembers,
   selectPublishableRuns,
 } from "./index.queries.ts";
 import { rankStoredChunks } from "./queries.ts";
@@ -24,17 +25,64 @@ type IndexPublication = {
   ingestionRunIds: readonly string[];
 };
 
+type KnowledgeBaseScope = Pick<IndexPublication, "projectId" | "knowledgeBaseId">;
+
+async function requireIndexKnowledgeBase(
+  db: QueryDatabase,
+  scope: KnowledgeBaseScope,
+  lock?: "update",
+) {
+  const projectId = readProjectId(scope.projectId);
+  const knowledgeBaseId = readKnowledgeBaseId(scope.knowledgeBaseId);
+  if (!(await findKnowledgeBase(db, projectId, knowledgeBaseId, lock))) {
+    throw new ApiError(404, "KNOWLEDGE_BASE_NOT_FOUND", "Knowledge base not found.");
+  }
+  return knowledgeBaseId;
+}
+
+export async function listIndexVersions(db: Database, scope: KnowledgeBaseScope) {
+  const knowledgeBaseId = await requireIndexKnowledgeBase(db, scope);
+  const rows = await selectKnowledgeBaseIndexMembers(db, knowledgeBaseId);
+  type Row = (typeof rows)[number];
+  const indexes = new Map<
+    string,
+    Row["index"] & { unavailable: boolean; members: Row["member"][] }
+  >();
+  for (const { index, member, deletedAt } of rows) {
+    let summary = indexes.get(index.indexVersionId);
+    if (!summary) {
+      summary = { ...index, unavailable: false, members: [] };
+      indexes.set(index.indexVersionId, summary);
+    }
+    summary.members.push(member);
+    summary.unavailable ||= deletedAt !== null;
+  }
+  return [...indexes.values()];
+}
+
+export async function listIndexCandidates(db: Database, scope: KnowledgeBaseScope) {
+  const knowledgeBaseId = await requireIndexKnowledgeBase(db, scope);
+  const runs = await selectPublishableRuns(db, knowledgeBaseId);
+  return runs
+    .filter(({ embeddingModel }) => embeddingModel === embeddingSettings.model)
+    .map(({ id, documentId, filename, version, sizeTokens, overlapTokens, startedAt }) => ({
+      ingestionRunId: id,
+      documentId,
+      filename,
+      version,
+      sizeTokens,
+      overlapTokens,
+      startedAt,
+    }));
+}
+
 export async function publishIndexVersion(db: Database, input: IndexPublication) {
-  const projectId = readProjectId(input.projectId);
-  const knowledgeBaseId = readKnowledgeBaseId(input.knowledgeBaseId);
   const runIds = readIndexRunIds(input.ingestionRunIds);
   const { model: embeddingModel, dimensions } = embeddingSettings;
 
   return db.transaction(async (tx) => {
     // Serialize repeat publication and document deletion within this knowledge base.
-    if (!(await findKnowledgeBase(tx, projectId, knowledgeBaseId, "update"))) {
-      throw new ApiError(404, "KNOWLEDGE_BASE_NOT_FOUND", "Knowledge base not found.");
-    }
+    const knowledgeBaseId = await requireIndexKnowledgeBase(tx, input, "update");
     const runs = await selectPublishableRuns(tx, knowledgeBaseId, runIds);
     if (
       runs.length !== runIds.length ||

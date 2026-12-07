@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The HTTP API publishes and searches project-scoped index versions. The retrieval inspection interface is next.
+**Completion status** In progress. The retrieval workspace can publish and search project-scoped indexes. Deterministic retrieval tests are next.
 
 ## Objective
 
@@ -26,7 +26,7 @@ Retriever contracts, query embeddings, cosine search, configurable limits, proje
 - [x] **E03-06** Return similarity scores and document metadata.
 - [x] **E03-07** Implement project and index filtering.
 - [x] **E03-08** Create an isolated retrieval testing endpoint.
-- [ ] **E03-09** Create a retrieval inspection interface.
+- [x] **E03-09** Create a retrieval inspection interface.
 - [ ] **E03-10** Add deterministic retrieval tests.
 
 E03-01 defines the typed search request, ranked result, and source provenance independently of OpenAI, PostgreSQL, and HTTP. [Retrieval contract](../../architecture/rag-pipeline.md#initial-query)
@@ -44,6 +44,8 @@ E03-06 returns the full `RetrievedChunk` contract for each match. The PostgreSQL
 E03-07 adds backend publication and retrieval for a version tied to one knowledge base. PostgreSQL tests verified equivalent index reuse, alternative chunk sets, project and knowledge base boundaries, and invalidation during a query. HTTP and UI access are tracked in E03-08 and E03-09. E05-03 covers index versioning in pipeline configuration and replay. [Index integration tests](../../apps/api/src/modules/retrieval/index.integration.ts)
 
 E03-08 exposes index publication and standalone search over HTTP. Integration tests verified publication and reuse, default and custom limits, scored chunk responses, and boundary errors with mocked query embeddings. [Retrieval testing API](../setup.md#retrieval-testing-api)
+
+E03-09 adds a retrieval tester to the knowledge base workspace. Desktop and mobile Chrome checks with mocked embeddings verified run selection, publishing and switching indexes, preserved search inputs, ranked results, empty results, and removal of displayed matches after source deletion. [Web app guide](../setup.md#web-app)
 
 ## Acceptance criteria
 

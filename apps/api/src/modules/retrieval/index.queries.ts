@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { QueryDatabase } from "../../db/client.ts";
 import {
   documentChunks,
@@ -13,30 +13,71 @@ import {
 export function selectPublishableRuns(
   db: QueryDatabase,
   knowledgeBaseId: string,
-  runIds: string[],
+  runIds?: string[],
 ) {
   return db
     .select({
       id: documentIngestionRuns.id,
       documentId: documentVersions.documentId,
       documentVersionId: documentIngestionRuns.documentVersionId,
+      filename: documentVersions.filename,
+      version: documentVersions.version,
       processingVersion: documentIngestionRuns.processingVersion,
       embeddingModel: documentIngestionRuns.embeddingModel,
       sizeTokens: documentIngestionRuns.sizeTokens,
       overlapTokens: documentIngestionRuns.overlapTokens,
+      startedAt: documentIngestionRuns.startedAt,
     })
     .from(documentIngestionRuns)
     .innerJoin(documentVersions, eq(documentVersions.id, documentIngestionRuns.documentVersionId))
     .innerJoin(documents, eq(documents.id, documentVersions.documentId))
     .where(
       and(
-        inArray(documentIngestionRuns.id, runIds),
+        runIds === undefined ? undefined : inArray(documentIngestionRuns.id, runIds),
         eq(documents.knowledgeBaseId, knowledgeBaseId),
         eq(documentIngestionRuns.status, "ready"),
         isNull(documentVersions.deletedAt),
       ),
     )
-    .orderBy(documentIngestionRuns.documentVersionId);
+    .orderBy(
+      documentIngestionRuns.documentVersionId,
+      desc(documentIngestionRuns.startedAt),
+      documentIngestionRuns.id,
+    );
+}
+
+export function selectKnowledgeBaseIndexMembers(db: QueryDatabase, knowledgeBaseId: string) {
+  return db
+    .select({
+      index: {
+        indexVersionId: indexVersions.id,
+        embeddingModel: indexVersions.embeddingModel,
+        dimensions: indexVersions.dimensions,
+        createdAt: indexVersions.createdAt,
+      },
+      member: {
+        ingestionRunId: documentIngestionRuns.id,
+        filename: documentVersions.filename,
+        version: documentVersions.version,
+        sizeTokens: documentIngestionRuns.sizeTokens,
+        overlapTokens: documentIngestionRuns.overlapTokens,
+      },
+      deletedAt: documentVersions.deletedAt,
+    })
+    .from(indexVersions)
+    .innerJoin(indexVersionMembers, eq(indexVersionMembers.indexVersionId, indexVersions.id))
+    .innerJoin(
+      documentIngestionRuns,
+      eq(documentIngestionRuns.id, indexVersionMembers.ingestionRunId),
+    )
+    .innerJoin(documentVersions, eq(documentVersions.id, documentIngestionRuns.documentVersionId))
+    .where(eq(indexVersions.knowledgeBaseId, knowledgeBaseId))
+    .orderBy(
+      desc(indexVersions.createdAt),
+      indexVersions.id,
+      documentVersions.filename,
+      documentIngestionRuns.id,
+    );
 }
 
 export async function findIndexByFingerprint(

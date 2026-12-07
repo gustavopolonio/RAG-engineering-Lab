@@ -260,6 +260,20 @@ describe("project-scoped index versions", () => {
     const run = await ingest(scope, source.documentVersionId, { sizeTokens: 3, overlapTokens: 1 });
     expect(run.chunkCount).toBeGreaterThan(5);
 
+    const candidates = await fetch(database.baseUrl + indexPath + "/candidates");
+    expect(candidates.status).toBe(200);
+    await expect(candidates.json()).resolves.toEqual([
+      {
+        ingestionRunId: run.id,
+        documentId: source.documentId,
+        filename: "returns.txt",
+        version: 1,
+        sizeTokens: 3,
+        overlapTokens: 1,
+        startedAt: expect.any(String),
+      },
+    ]);
+
     const response = await postJson(indexPath, { ingestionRunIds: [run.id] });
     expect(response.status).toBe(201);
     const index = await response.json();
@@ -275,6 +289,27 @@ describe("project-scoped index versions", () => {
     expect(repeated.status).toBe(200);
     await expect(repeated.json()).resolves.toEqual({ ...index, reused: true });
     expect(httpEmbeddingFetch).not.toHaveBeenCalled();
+
+    const indexes = await fetch(database.baseUrl + indexPath);
+    expect(indexes.status).toBe(200);
+    await expect(indexes.json()).resolves.toEqual([
+      {
+        indexVersionId: index.indexVersionId,
+        createdAt: index.createdAt,
+        embeddingModel: embeddingSettings.model,
+        dimensions: embeddingSettings.dimensions,
+        unavailable: false,
+        members: [
+          {
+            ingestionRunId: run.id,
+            filename: "returns.txt",
+            version: 1,
+            sizeTokens: 3,
+            overlapTokens: 1,
+          },
+        ],
+      },
+    ]);
 
     const request = { indexVersionId: index.indexVersionId, query: "What is the return window?" };
     const search = await postJson(searchPath, request);
@@ -340,5 +375,16 @@ describe("project-scoped index versions", () => {
       error: { code: "INDEX_VERSION_UNAVAILABLE" },
     });
     expect(httpEmbeddingFetch).not.toHaveBeenCalled();
+
+    const indexPath = `/projects/${scope.projectId}/knowledge-bases/${scope.knowledgeBaseId}/index-versions`;
+    const indexes = await fetch(database.baseUrl + indexPath);
+    await expect(indexes.json()).resolves.toMatchObject([
+      { indexVersionId: index.id, unavailable: true },
+    ]);
+    const candidates = await fetch(database.baseUrl + indexPath + "/candidates");
+    await expect(candidates.json()).resolves.toEqual([]);
+    const foreignIndexPath = indexPath.replace(scope.projectId, other.projectId);
+    expect((await fetch(database.baseUrl + foreignIndexPath)).status).toBe(404);
+    expect((await fetch(database.baseUrl + foreignIndexPath + "/candidates")).status).toBe(404);
   });
 });

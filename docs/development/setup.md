@@ -122,6 +122,8 @@ Create or select a project, then create, rename, or delete a knowledge base. In 
 
 Choose **Inspect** on an active source to read the original TXT or Markdown text or the extracted PDF text and review recent ingestion runs. For a ready run, select a chunk to see its text, token count, and byte range in the normalized document. The inspector shows overlap with the preceding chunk when both are on the current page.
 
+Open **Retrieval** in a knowledge base with processed sources. Choose **New index** to select one ready run per source, or skip sources you want to leave out. Publication selects the resulting index. Switch index versions to compare runs while keeping the question and search settings. **Index sources and settings** shows the source versions and chunking options used for each index. **Search chunks** shows ranked passages, cosine similarity, and source offsets.
+
 ### API
 
 Set `DATABASE_URL` using the ignored root `.env` or your process environment, then run `pnpm --filter @rag-lab/api dev`. The [environment validator](../../apps/api/src/env.ts) checks that `DATABASE_URL` is a PostgreSQL URL and `PORT` is an integer from 0 to 65535. The port defaults to 3001 when unset. Use port 0 to have the OS choose a port for a smoke test. Configuration errors identify the affected variables without exposing their values.
@@ -268,6 +270,8 @@ curl --json "{\"ingestionRunIds\":[\"$INGESTION_RUN_ID\"]}" \
 ```
 
 Publication returns `201` for a new index or `200` when an equivalent index already exists. The response includes `indexVersionId`, `knowledgeBaseId`, `embeddingModel`, `dimensions`, `createdAt`, and `reused`. Save `indexVersionId` as `INDEX_VERSION_ID` for the search request.
+
+`GET /projects/:projectId/knowledge-bases/:knowledgeBaseId/index-versions` lists published versions with their member settings and availability. Add `/candidates` to list ready ingestion runs for active sources eligible for publication.
 
 ```sh
 curl --json "{\"indexVersionId\":\"$INDEX_VERSION_ID\",\"query\":\"What is the return window?\",\"topK\":5}" \

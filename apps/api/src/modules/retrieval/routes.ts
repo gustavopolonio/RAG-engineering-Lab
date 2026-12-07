@@ -2,7 +2,12 @@ import { json, Router, type RequestHandler } from "express";
 import type OpenAI from "openai";
 import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
-import { createRetriever, publishIndexVersion } from "./service.ts";
+import {
+  createRetriever,
+  listIndexCandidates,
+  listIndexVersions,
+  publishIndexVersion,
+} from "./service.ts";
 import { readIndexPublication, readRetrievalSearch } from "./validation.ts";
 
 type ProjectParams = { projectId: string };
@@ -20,6 +25,14 @@ const parseJson = json();
 
 export function createIndexVersionsRouter(db: Database) {
   const router = Router({ mergeParams: true });
+
+  router.get<KnowledgeBaseParams>("/", async (request, response) => {
+    response.set("Cache-Control", "no-store").json(await listIndexVersions(db, request.params));
+  });
+
+  router.get<KnowledgeBaseParams>("/candidates", async (request, response) => {
+    response.set("Cache-Control", "no-store").json(await listIndexCandidates(db, request.params));
+  });
 
   router.post<KnowledgeBaseParams>("/", requireJson, parseJson, async (request, response) => {
     const { projectId, knowledgeBaseId } = request.params;

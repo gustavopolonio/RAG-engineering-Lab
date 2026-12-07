@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
+import { RetrievalPanel } from "../retrieval/panel";
 import { jsonRequest, projectsPath, request, type KnowledgeBase, type Project } from "./api";
 import { Feedback, LoadError } from "./feedback";
 import { SourcePanel } from "./sources";
@@ -135,13 +136,16 @@ function ProjectKnowledgeBases({
   project: Project;
   projectPicker: ReactNode;
 }) {
-  const basePath = projectsPath + "/" + encodeURIComponent(project.id) + "/knowledge-bases";
+  const projectPath = projectsPath + "/" + encodeURIComponent(project.id);
+  const basePath = projectPath + "/knowledge-bases";
   const { collection, refresh } = useCollection<KnowledgeBase>(basePath);
   const [selectedId, setSelectedId] = useState("");
   const [editor, setEditor] = useState<"create" | "rename" | "delete">();
+  const [view, setView] = useState<"sources" | "retrieval">("sources");
   const action = useAction();
   const knowledgeBases = collection?.items ?? [];
   const selected = knowledgeBases.find(({ id }) => id === selectedId) ?? knowledgeBases[0];
+  const selectedPath = selected ? basePath + "/" + encodeURIComponent(selected.id) : "";
 
   function changeKnowledgeBase(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -285,10 +289,31 @@ function ProjectKnowledgeBases({
             </div>
           )}
           <Feedback feedback={action.feedback} />
-          <SourcePanel
-            key={selected.id}
-            path={basePath + "/" + encodeURIComponent(selected.id) + "/documents"}
-          />
+          <nav className="workspace-views" aria-label="Knowledge base views">
+            <button
+              type="button"
+              aria-pressed={view === "sources"}
+              onClick={() => setView("sources")}
+            >
+              Sources
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === "retrieval"}
+              onClick={() => setView("retrieval")}
+            >
+              Retrieval
+            </button>
+          </nav>
+          {view === "sources" ? (
+            <SourcePanel key={selected.id} path={selectedPath + "/documents"} />
+          ) : (
+            <RetrievalPanel
+              key={selected.id}
+              projectPath={projectPath}
+              knowledgeBasePath={selectedPath}
+            />
+          )}
         </section>
       ) : (
         <section className="workspace-panel empty-workspace" aria-live="polite">

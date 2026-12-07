@@ -5,7 +5,7 @@
 1. In **Projects**, create a project or open an existing one. The screen also supports listing, updating, and deleting projects.
 2. In **Knowledge Base**, upload documents to a knowledge base. Inspect ingestion status, document content, chunks, and metadata as they become available.
 3. In **Pipeline Builder**, create a pipeline and select ingestion, chunking, embedding, retrieval, prompt, and generation settings. Process and index the source documents under the applicable settings. Duplicate or version pipelines to compare configurations.
-4. In **Playground**, submit a question and inspect retrieved chunks, similarity scores, retrieval decisions, constructed context, the generated response, source citations, input and output token usage, estimated execution cost, latency, and the execution trace. Use the retrieval inspection interface to inspect semantic search independently of generation.
+4. Open **Retrieval** in the knowledge base to publish or select an index and inspect ranked chunks and similarity scores for a question. In the planned **Playground**, inspect retrieval decisions, constructed context, the generated response, source citations, input and output token usage, estimated execution cost, latency, and the execution trace.
 
 ## Evaluate and compare
 
