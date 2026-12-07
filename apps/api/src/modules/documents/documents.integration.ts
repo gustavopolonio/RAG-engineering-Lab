@@ -250,6 +250,77 @@ describe("project-scoped document uploads", () => {
     await expect(response.json()).resolves.toMatchObject({ sizeBytes: 1024 * 1024 });
   });
 
+  it("inspects the original and paged chunks for the selected ready run only", async () => {
+    const original = "\uFEFFpolicy\r\n" + " text".repeat(35);
+    const uploadResponse = await upload(documentForm("inspection.md", original));
+    expect(uploadResponse.status).toBe(201);
+    const { documentId, documentVersionId } = await uploadResponse.json();
+    const path = ingestionUrl(documentVersionId);
+    const contentUrl = path.replace("/ingestion-runs", "/content");
+    await expect((await fetch(contentUrl)).json()).resolves.toEqual({ text: original });
+    await expectError(
+      await fetch(contentUrl.replace(projectId, otherProjectId)),
+      404,
+      "DOCUMENT_VERSION_NOT_FOUND",
+    );
+
+    const { client } = mockChunkEmbeddings();
+    const scope = [
+      database.db,
+      storageDirectory,
+      projectId,
+      knowledgeBaseId,
+      documentVersionId,
+    ] as const;
+    const small = await runDocumentIngestion(...scope, {
+      client,
+      chunking: { sizeTokens: 1, overlapTokens: 0 },
+    });
+    const large = await runDocumentIngestion(...scope, {
+      client,
+      chunking: { sizeTokens: 80, overlapTokens: 8 },
+    });
+    expect(small?.run).toMatchObject({ status: "ready", chunkCount: 37 });
+    expect(large?.run).toMatchObject({ status: "ready", chunkCount: 1 });
+    const smallChunks = path + "/" + small?.run.id + "/chunks";
+    const largeChunks = path + "/" + large?.run.id + "/chunks";
+
+    const response = await fetch(smallChunks);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const firstPage = await response.json();
+    expect(firstPage).toMatchObject({ offset: 0, nextOffset: 25, total: 37 });
+    expect(firstPage.chunks).toHaveLength(25);
+    expect(firstPage.chunks[0]).toEqual({
+      position: 0,
+      content: "policy",
+      tokenCount: 1,
+      startByte: 0,
+      endByte: 6,
+      startToken: 0,
+      endToken: 1,
+    });
+    const finalPage = await (await fetch(smallChunks + "?offset=25")).json();
+    expect(finalPage).toMatchObject({ offset: 25, nextOffset: null, total: 37 });
+    expect(finalPage.chunks).toHaveLength(12);
+    expect(finalPage.chunks[0].position).toBe(25);
+    const largePage = await (await fetch(largeChunks)).json();
+    expect(largePage.chunks).toMatchObject([{ content: original.slice(1).replace("\r\n", "\n") }]);
+
+    await expectError(await fetch(smallChunks + "?offset=-1"), 400, "INVALID_CHUNK_OFFSET");
+    const other = await upload(documentForm("other.md"));
+    const { documentVersionId: otherVersionId } = await other.json();
+    await expectError(
+      await fetch(smallChunks.replace(documentVersionId, otherVersionId)),
+      404,
+      "INGESTION_RUN_NOT_FOUND",
+    );
+
+    const documentPath = contentUrl.replace(documentVersionId + "/content", documentId);
+    expect((await fetch(documentPath, { method: "DELETE" })).status).toBe(204);
+    await expectError(await fetch(contentUrl), 404, "DOCUMENT_VERSION_NOT_FOUND");
+    await expectError(await fetch(smallChunks), 404, "DOCUMENT_VERSION_NOT_FOUND");
+  });
+
   it("lists document metadata and the latest ingestion status within the knowledge base", async () => {
     const first = await upload(documentForm("first.md", "First source"));
     const second = await upload(documentForm("second.txt", "Second source"));

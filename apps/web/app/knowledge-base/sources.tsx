@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { request, type IngestionRun, type SourceDocument } from "./api";
 import { Feedback, LoadError } from "./feedback";
+import { DocumentInspector } from "./inspector";
 import { useAction, useCollection } from "./use-api";
 
 const stageLabels = {
@@ -35,8 +36,13 @@ export function SourcePanel({ path }: { path: string }) {
   );
   const [fileName, setFileName] = useState("");
   const [confirming, setConfirming] = useState("");
+  const [inspectingId, setInspectingId] = useState("");
+  const inspectButton = useRef<HTMLButtonElement>(null);
   const action = useAction();
   const documents = collection?.items ?? [];
+  const inspected = documents.find(
+    (document) => document.documentVersionId === inspectingId && !document.deletedAt,
+  );
   const nextDeadline = documents.reduce((earliest, { latestRun }) => {
     if (latestRun?.status !== "processing") return earliest;
     return Math.min(earliest, Date.parse(latestRun.deadlineAt));
@@ -215,6 +221,18 @@ export function SourcePanel({ path }: { path: string }) {
                     </>
                   ) : (
                     <>
+                      <button
+                        className="button"
+                        type="button"
+                        aria-label={"Inspect " + document.filename}
+                        aria-expanded={inspectingId === id}
+                        onClick={(event) => {
+                          inspectButton.current = event.currentTarget;
+                          setInspectingId(id);
+                        }}
+                      >
+                        Inspect
+                      </button>
                       {!ready && (
                         <button
                           className="button"
@@ -245,6 +263,17 @@ export function SourcePanel({ path }: { path: string }) {
             );
           })}
         </ul>
+      )}
+      {inspected && (
+        <DocumentInspector
+          key={inspected.documentVersionId}
+          path={path}
+          document={inspected}
+          onClose={() => {
+            setInspectingId("");
+            inspectButton.current?.focus();
+          }}
+        />
       )}
     </div>
   );

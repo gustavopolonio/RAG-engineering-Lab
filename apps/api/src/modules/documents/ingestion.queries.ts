@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import type { QueryDatabase } from "../../db/client.ts";
 import { documentChunks, documentIngestionRuns } from "../../db/schema.ts";
 import type { DocumentChunk } from "./chunking.ts";
@@ -33,17 +33,40 @@ export async function insertIngestionRun(db: QueryDatabase, settings: ChunkSetSe
   return run;
 }
 
-export function countStoredChunks(db: QueryDatabase, settings: ChunkSetSettings) {
-  return db.$count(
-    documentChunks,
-    and(
-      eq(documentChunks.documentVersionId, settings.documentVersionId),
-      eq(documentChunks.processingVersion, settings.processingVersion),
-      eq(documentChunks.embeddingModel, settings.embeddingModel),
-      eq(documentChunks.sizeTokens, settings.sizeTokens),
-      eq(documentChunks.overlapTokens, settings.overlapTokens),
-    ),
+function storedChunkScope(settings: ChunkSetSettings) {
+  return and(
+    eq(documentChunks.documentVersionId, settings.documentVersionId),
+    eq(documentChunks.processingVersion, settings.processingVersion),
+    eq(documentChunks.embeddingModel, settings.embeddingModel),
+    eq(documentChunks.sizeTokens, settings.sizeTokens),
+    eq(documentChunks.overlapTokens, settings.overlapTokens),
   );
+}
+
+export function countStoredChunks(db: QueryDatabase, settings: ChunkSetSettings) {
+  return db.$count(documentChunks, storedChunkScope(settings));
+}
+
+export function selectStoredChunks(
+  db: QueryDatabase,
+  settings: ChunkSetSettings,
+  offset: number,
+  pageSize: number,
+) {
+  return db
+    .select({
+      position: documentChunks.position,
+      content: documentChunks.content,
+      tokenCount: documentChunks.tokenCount,
+      startByte: documentChunks.startByte,
+      endByte: documentChunks.endByte,
+      startToken: documentChunks.startToken,
+      endToken: documentChunks.endToken,
+    })
+    .from(documentChunks)
+    .where(and(storedChunkScope(settings), gte(documentChunks.position, offset)))
+    .orderBy(documentChunks.position)
+    .limit(pageSize);
 }
 
 export async function insertEmbeddedChunks(

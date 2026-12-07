@@ -120,6 +120,8 @@ Start PostgreSQL, apply the app migrations, and start the Express API to use the
 
 Create or select a project, then create, rename, or delete a knowledge base. In a knowledge base, choose a TXT or Markdown source and upload it. Select **Process** to generate and store embeddings. Server-Sent Events refresh the source list when it changes, and the screen provides a retry on failure. Use **Remove** on a source version to delete its file and chunks. Pending file cleanups remain visible so they can be retried. The API needs an OpenAI key to process new source files.
 
+Choose **Inspect** on an active source to read its original text and review recent ingestion runs. For a ready run, select a chunk to see its text, token count, and byte range in the normalized document. The inspector shows overlap with the preceding chunk when both are on the current page.
+
 ### API
 
 Set `DATABASE_URL` using the ignored root `.env` or your process environment, then run `pnpm --filter @rag-lab/api dev`. The [environment validator](../../apps/api/src/env.ts) checks that `DATABASE_URL` is a PostgreSQL URL and `PORT` is an integer from 0 to 65535. The port defaults to 3001 when unset. Use port 0 to have the OS choose a port for a smoke test. Configuration errors identify the affected variables without exposing their values.
@@ -242,6 +244,17 @@ After applying the [ingestion run migration](../../apps/api/drizzle/0004_create_
 | `GET /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents/:documentVersionId/ingestion-runs` | Returns `200` with `uploadStatus: "uploaded"` and the 20 most recent runs, newest first. Call it while a POST is running or after reconnecting to check progress. The read marks expired runs as interrupted. |
 
 Both routes return `404` for a missing or out-of-project version. The API runs up to two ingestion requests at a time per process and returns `429 INGESTION_BUSY` when both slots are occupied. [Ingestion lifecycle](../architecture/rag-pipeline.md#ingestion)
+
+### Document inspection API
+
+These read routes are under `/projects/:projectId/knowledge-bases/:knowledgeBaseId/documents/:documentVersionId`.
+
+| Route | Response |
+| --- | --- |
+| `GET /content` | The original UTF-8 text in a `text` field, with its original line endings. |
+| `GET /ingestion-runs/:runId/chunks?offset=0` | Up to 25 saved chunks for the ready run, ordered by position. Each contains text, token count, and normalized byte and token offsets. The response includes the total and next offset. |
+
+Deleted and out-of-scope versions return `404`. Requesting chunks from an unfinished or failed run returns `409`. The existing [ingestion history route](#document-ingestion-api) supplies the run IDs and settings for inspection.
 
 ### Document deletion API
 

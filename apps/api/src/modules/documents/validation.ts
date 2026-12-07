@@ -43,6 +43,31 @@ export function readDocumentVersionId(value: string) {
   return result.data;
 }
 
+export function readIngestionRunId(value: string) {
+  const result = resourceId.safeParse(value);
+  if (!result.success)
+    throw new ApiError(400, "INVALID_INGESTION_RUN_ID", "Ingestion run ID must be a valid UUID.");
+  return result.data;
+}
+
+const chunkOffset = z
+  .string()
+  .regex(/^\d+$/)
+  .transform(Number)
+  .pipe(z.int().nonnegative().max(2147483647))
+  .default(0);
+
+export function readChunkOffset(value: unknown) {
+  const result = chunkOffset.safeParse(value);
+  if (!result.success)
+    throw new ApiError(
+      400,
+      "INVALID_CHUNK_OFFSET",
+      "Chunk offset must be a nonnegative integer in the PostgreSQL integer range.",
+    );
+  return result.data;
+}
+
 export function readIngestionOptions(body: unknown) {
   const result = ingestionOptions.safeParse(body === undefined ? {} : body);
   if (!result.success) {

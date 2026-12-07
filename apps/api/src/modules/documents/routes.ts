@@ -2,6 +2,7 @@ import { json, Router } from "express";
 import type { Database } from "../../db/client.ts";
 import { deleteDocument, deleteDocumentVersion } from "./deletion.service.ts";
 import { createDocumentIngestionService, listDocumentIngestionRuns } from "./ingestion.service.ts";
+import { inspectIngestionRunChunks, inspectOriginalDocument } from "./inspection.service.ts";
 import { parseDocumentUpload } from "./multipart.ts";
 import { listKnowledgeBaseDocuments, requireDocumentScope } from "./service.ts";
 import { streamDocumentChanges } from "./stream.ts";
@@ -49,6 +50,19 @@ export function createDocumentsRouter(db: Database, storageDirectory: string) {
     const status = await listDocumentIngestionRuns(db, request.params);
     response.set("Cache-Control", "no-store").json(status);
   });
+
+  router.get<IngestionParams>("/:documentVersionId/content", async (request, response) => {
+    const content = await inspectOriginalDocument(db, storageDirectory, request.params);
+    response.set("Cache-Control", "no-store").json(content);
+  });
+
+  router.get<IngestionParams & { runId: string }>(
+    "/:documentVersionId/ingestion-runs/:runId/chunks",
+    async (request, response) => {
+      const chunks = await inspectIngestionRunChunks(db, request.params, request.query.offset);
+      response.set("Cache-Control", "no-store").json(chunks);
+    },
+  );
 
   router.delete<DocumentParams>("/:documentId", async (request, response) => {
     await deleteDocument(db, storageDirectory, request.params);
