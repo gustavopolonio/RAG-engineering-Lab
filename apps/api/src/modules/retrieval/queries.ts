@@ -1,6 +1,7 @@
 import { and, cosineDistance, eq, gte, isNull, sql, type SQL } from "drizzle-orm";
 import type { QueryDatabase } from "../../db/client.ts";
 import { documentChunks, documentVersions } from "../../db/schema.ts";
+import type { RetrievedChunk } from "./contracts.ts";
 
 export function rankStoredChunks(
   db: QueryDatabase,
@@ -8,7 +9,7 @@ export function rankStoredChunks(
   candidateScope: SQL,
   topK: number,
   minSimilarity?: number,
-) {
+): Promise<RetrievedChunk[]> {
   if (!Number.isSafeInteger(topK) || topK < 1) {
     throw new RangeError("Top-K must be a positive safe integer.");
   }
@@ -24,6 +25,15 @@ export function rankStoredChunks(
   return db
     .select({
       chunkId: documentChunks.id,
+      documentVersionId: documentChunks.documentVersionId,
+      filename: documentVersions.filename,
+      content: documentChunks.content,
+      position: documentChunks.position,
+      tokenCount: documentChunks.tokenCount,
+      startByte: documentChunks.startByte,
+      endByte: documentChunks.endByte,
+      startToken: documentChunks.startToken,
+      endToken: documentChunks.endToken,
       similarity,
     })
     .from(documentChunks)

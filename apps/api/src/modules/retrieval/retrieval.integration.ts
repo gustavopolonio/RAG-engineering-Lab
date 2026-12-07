@@ -30,7 +30,11 @@ describe("pgvector cosine ranking", () => {
     await database?.close();
   });
 
-  async function createDocumentVersion(knowledgeBaseId: string, deletedAt?: Date) {
+  async function createDocumentVersion(
+    knowledgeBaseId: string,
+    filename: string,
+    deletedAt?: Date,
+  ) {
     const { db } = database;
     const [document] = await db.insert(documents).values({ knowledgeBaseId }).returning();
     const [version] = await db
@@ -38,7 +42,7 @@ describe("pgvector cosine ranking", () => {
       .values({
         documentId: document.id,
         version: 1,
-        filename: "policy.txt",
+        filename,
         mediaType: "text/plain",
         sizeBytes: 10,
         storageKey: randomUUID(),
@@ -49,21 +53,31 @@ describe("pgvector cosine ranking", () => {
     return version.id;
   }
 
-  it("ranks eligible chunks by cosine similarity and breaks ties by chunk ID", async () => {
+  it("ranks eligible chunks and returns metadata from the matching source versions", async () => {
     const { db } = database;
     const [project] = await db.insert(projects).values({ name: "Retrieval" }).returning();
     const [knowledgeBase] = await db
       .insert(knowledgeBases)
       .values({ projectId: project.id, name: "Policies" })
       .returning();
-    const versionId = await createDocumentVersion(knowledgeBase.id);
-    const deletedId = await createDocumentVersion(knowledgeBase.id, new Date());
-    const excludedId = await createDocumentVersion(knowledgeBase.id);
+    const versionId = await createDocumentVersion(knowledgeBase.id, "policy.txt");
+    const secondVersionId = await createDocumentVersion(knowledgeBase.id, "returns.txt");
+    const deletedId = await createDocumentVersion(knowledgeBase.id, "deleted.txt", new Date());
+    const excludedId = await createDocumentVersion(knowledgeBase.id, "excluded.txt");
     const testChunks = [
       { id: randomUUID(), embedding: vector(-1, 0) },
       { id: randomUUID(), embedding: vector(0, 1) },
       { id: randomUUID(), embedding: vector(2, 0) },
-      { id: randomUUID(), embedding: vector(3, 4) },
+      {
+        id: randomUUID(),
+        embedding: vector(3, 4),
+        documentVersionId: secondVersionId,
+        content: "é",
+        startByte: 8,
+        endByte: 10,
+        startToken: 7,
+        endToken: 8,
+      },
       { id: randomUUID(), embedding: vector(1, 0) },
       { id: randomUUID(), embedding: vector(1, 0), documentVersionId: deletedId },
       { id: randomUUID(), embedding: vector(1, 0), documentVersionId: excludedId },
@@ -88,19 +102,37 @@ describe("pgvector cosine ranking", () => {
     );
 
     const query = { model: embeddingSettings.model, embedding: vector(1, 0) };
-    const candidateScope = inArray(documentChunks.documentVersionId, [versionId, deletedId]);
+    const candidateScope = inArray(documentChunks.documentVersionId, [
+      versionId,
+      secondVersionId,
+      deletedId,
+    ]);
     const matches = await rankStoredChunks(db, query, candidateScope, 10);
     const tiedIds = [testChunks[2].id, testChunks[4].id].sort();
-    expect(matches).toEqual([
+    expect(matches.map(({ chunkId, similarity }) => ({ chunkId, similarity }))).toEqual([
       { chunkId: tiedIds[0], similarity: 1 },
       { chunkId: tiedIds[1], similarity: 1 },
       { chunkId: testChunks[3].id, similarity: expect.closeTo(0.6, 8) },
       { chunkId: testChunks[1].id, similarity: 0 },
       { chunkId: testChunks[0].id, similarity: -1 },
     ]);
-    await expect(rankStoredChunks(db, query, candidateScope, 1)).resolves.toEqual([
-      { chunkId: tiedIds[0], similarity: 1 },
-    ]);
+    expect(matches[0]).toMatchObject({ documentVersionId: versionId, filename: "policy.txt" });
+    expect(matches[2]).toEqual({
+      chunkId: testChunks[3].id,
+      documentVersionId: secondVersionId,
+      filename: "returns.txt",
+      content: "é",
+      position: 3,
+      tokenCount: 1,
+      startByte: 8,
+      endByte: 10,
+      startToken: 7,
+      endToken: 8,
+      similarity: expect.closeTo(0.6, 8),
+    });
+    await expect(rankStoredChunks(db, query, candidateScope, 1)).resolves.toEqual(
+      matches.slice(0, 1),
+    );
     await expect(rankStoredChunks(db, query, candidateScope, 10, 0)).resolves.toEqual(
       matches.slice(0, 4),
     );
