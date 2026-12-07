@@ -38,6 +38,8 @@ Pipeline and index versioning, configurable orchestration, persisted stage detai
 - [ ] **E05-18** Support pipeline duplication in the builder.
 - [ ] **E05-19** Expose retrieval decisions in the playground trace.
 
+E05-08 will let users keep the default generation template or supply their own instructions in the pipeline builder. Store the selected instructions with the pipeline version so experiments can reproduce the prompt. Pass the question and retrieved passages separately as input data.
+
 ## Acceptance criteria
 
 - Users can create, configure, duplicate, and version pipelines through a form with supported chunking, embedding, retrieval, model, and prompt settings.
