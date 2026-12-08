@@ -1,0 +1,16 @@
+import { ApiError } from "../../http/errors.ts";
+import { resourceId, resourceNameInput } from "../../http/validation.ts";
+
+export function readPipelineId(value: string) {
+  const result = resourceId.safeParse(value);
+  if (!result.success)
+    throw new ApiError(400, "INVALID_PIPELINE_ID", "Pipeline ID must be a valid UUID.");
+  return result.data;
+}
+
+export function readPipelineName(body: unknown) {
+  const result = resourceNameInput.safeParse(body);
+  if (!result.success)
+    throw new ApiError(400, "INVALID_PIPELINE", "Send a JSON object with a valid, nonblank name.");
+  return result.data.name;
+}

@@ -198,6 +198,20 @@ Start the API after applying the migrations. The routes follow the [local MVP ac
 
 Send write bodies as `application/json`. The API trims project names and returns a JSON error with status `400` for invalid names, UUIDs, or JSON. Renaming or deleting an unknown UUID returns `404`.
 
+### Pipeline API
+
+Apply the [pipeline migration](../../apps/api/drizzle/0008_create_pipelines.sql) to use the project-scoped `/projects/:projectId/pipelines` collection.
+
+| Method and path | Result |
+| --- | --- |
+| `GET /pipelines` | `200` with the project's pipelines, newest first. |
+| `POST /pipelines` | `201` with the pipeline created from `{ "name": "Support Baseline" }`. |
+| `GET /pipelines/:pipelineId` | `200` with the requested pipeline. |
+| `PATCH /pipelines/:pipelineId` | `200` with the pipeline renamed using a JSON `name` field. |
+| `DELETE /pipelines/:pipelineId` | `204` after deleting the pipeline. |
+
+Paths in the table are relative to `/projects/:projectId`. Pipeline records contain `id`, `projectId`, `name`, `createdAt`, and `updatedAt`. Names are trimmed and must contain text. Missing projects on collection routes and missing or out-of-project pipelines on item routes return `404`.
+
 ### Knowledge base API
 
 After applying the [knowledge base migration](../../apps/api/drizzle/0001_create_knowledge_bases.sql), use the following project-scoped routes.

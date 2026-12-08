@@ -57,6 +57,13 @@
       "when": 1796669322103,
       "tag": "0007_create_index_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796752849941,
+      "tag": "0008_create_pipelines",
+      "breakpoints": true
     }
   ]
 }

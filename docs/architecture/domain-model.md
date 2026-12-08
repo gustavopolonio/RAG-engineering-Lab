@@ -49,3 +49,7 @@ Deleting a version sets `deleted_at`, removes all its chunk sets, and interrupts
 An `index_versions` row belongs to one knowledge base and records the embedding model and dimensions. `index_version_members` links it to successful ingestion runs, each identifying an exact stored chunk set. The publication service accepts one ready run per document within the knowledge base. Multiple indexes can reference the same run or chunk set. [Index migration](../../apps/api/drizzle/0007_create_index_versions.sql)
 
 Publishing is transactional. A fingerprint of the member document versions and ingestion settings, model, and dimensions gives identical publications the same index version within a knowledge base, including when a retry reused a stored chunk set. A different selection or ingestion configuration creates a new version. When any member source is deleted, its version's tombstone makes the entire index unavailable while preserving the historical member references. A new index can use the remaining sources. [Versioning and data lifecycle decision](decisions/0002-versioning-and-data-lifecycle.md)
+
+## Implemented pipeline persistence
+
+`pipelines` stores a stable UUID, project ID, name, and creation and update timestamps. Renaming updates the timestamp and keeps the ID. Deleting a project cascades to its pipeline records. E05-02 will add immutable pipeline versions for configuration. [Pipeline migration](../../apps/api/drizzle/0008_create_pipelines.sql) · [Pipeline API](../development/setup.md#pipeline-api)

@@ -7,6 +7,7 @@ import { logRequest } from "./http/request-logging.ts";
 import { createDocumentsRouter } from "./modules/documents/routes.ts";
 import { createGenerationRouter } from "./modules/generation/routes.ts";
 import { createKnowledgeBasesRouter } from "./modules/knowledge-bases/routes.ts";
+import { createPipelinesRouter } from "./modules/pipelines/routes.ts";
 import { createProjectsRouter } from "./modules/projects/routes.ts";
 import { createIndexVersionsRouter, createRetrievalRouter } from "./modules/retrieval/routes.ts";
 
@@ -32,6 +33,7 @@ export function createApp(
   );
   app.use("/projects/:projectId/retrieval", createRetrievalRouter(db, openaiClient));
   app.use("/projects/:projectId/generation", createGenerationRouter(db, openaiClient));
+  app.use("/projects/:projectId/pipelines", createPipelinesRouter(db));
   app.use(
     "/projects/:projectId/knowledge-bases/:knowledgeBaseId/documents",
     createDocumentsRouter(db, documentStorageDirectory),
