@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The HTTP API generates grounded answers with verified citations, token usage, estimated generation cost, and generation latency. Error handling and retry policies are next.
+**Completion status** Complete. The grounded answer API handles cited answers, insufficient evidence, generation telemetry, and bounded retries.
 
 ## Objective
 
@@ -29,7 +29,7 @@ Provider contracts, prompt templates, context construction and budgeting, genera
 - [x] **E04-09** Capture input and output token usage.
 - [x] **E04-10** Calculate estimated execution costs.
 - [x] **E04-11** Capture generation latency.
-- [ ] **E04-12** Implement error handling and retry policies.
+- [x] **E04-12** Implement error handling and retry policies.
 
 E04-01 defines the provider request, citeable context, structured answer, and telemetry types independently of the OpenAI SDK. [Generation contract](../../architecture/rag-pipeline.md#initial-query)
 
@@ -52,6 +52,8 @@ E04-09 captures the Responses API's input and output token counts. Unit and HTTP
 E04-10 estimates the generation call's USD cost with dated Standard text rates for the reported model. Tests verified uncached input, cache reads and writes, output, unknown rates, and pricing version in the HTTP response. [Generation pricing](../../apps/api/src/modules/generation/pricing.ts)
 
 E04-11 measures elapsed time around the Responses API call using a monotonic clock. Tests verified elapsed milliseconds, the HTTP telemetry field, and its absence when generation is skipped. [Grounded answer API](../setup.md#grounded-answer-api)
+
+E04-12 classifies provider errors and retries recognized temporary throttling and overload once under the shared deadline. Tests verified retry limits, `Retry-After`, the shared timeout signal, nonretryable failures, and reuse of the same prepared context over HTTP. [Generation retry policy](../../architecture/rag-pipeline.md#initial-query)
 
 ## Acceptance criteria
 

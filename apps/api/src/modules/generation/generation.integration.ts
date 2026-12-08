@@ -321,14 +321,34 @@ describe("project-scoped grounded generation", () => {
       });
     });
     const response = await answer(scope.projectId, indexVersionId);
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(502);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred." },
+      error: {
+        code: "GENERATION_INVALID_RESPONSE",
+        message: "OpenAI cited a source outside the supplied context.",
+      },
     });
     expect(openaiFetch).toHaveBeenCalledTimes(2);
     const providerRequest = JSON.parse(String(openaiFetch.mock.calls[1][1]?.body));
     expect(JSON.parse(providerRequest.input).sources).toEqual([
       { sourceId: "S1", content: returnsText },
+    ]);
+  });
+
+  it("retries generation without embedding the question again", async () => {
+    const { scope, indexVersionId } = await createFixture();
+    openaiFetch
+      .mockImplementationOnce(async (_url, options) => embeddingResponse(options))
+      .mockResolvedValueOnce(new Response(null, { status: 503, headers: { "Retry-After": "0" } }))
+      .mockImplementationOnce(async () => generationResponse());
+
+    const response = await answer(scope.projectId, indexVersionId);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ generation: { status: "answered" } });
+    expect(openaiFetch.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+      "/v1/embeddings",
+      "/v1/responses",
+      "/v1/responses",
     ]);
   });
 

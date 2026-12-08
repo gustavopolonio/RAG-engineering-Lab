@@ -6,8 +6,8 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
 
-  constructor(status: number, code: string, message: string) {
-    super(message);
+  constructor(status: number, code: string, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
@@ -78,8 +78,7 @@ export const handleApiError: ErrorRequestHandler = (error: unknown, _request, re
   if (
     error instanceof ApiError &&
     Number.isInteger(error.status) &&
-    error.status >= 400 &&
-    error.status < 500
+    ((error.status >= 400 && error.status < 500) || [502, 503, 504].includes(error.status))
   ) {
     response.status(error.status).json({ error: { code: error.code, message: error.message } });
     return;

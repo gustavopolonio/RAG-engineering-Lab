@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
+import { ApiError } from "../../http/errors.ts";
 import type {
   GenerationProvider,
   GenerationRequest,
@@ -8,9 +9,9 @@ import type {
   GenerationTelemetry,
 } from "./contracts.ts";
 import { generationSourceInput } from "./input.ts";
+import { requestGenerationResponse } from "./openai-request.ts";
 import { estimateGenerationCost } from "./pricing.ts";
 
-const generationDeadlineMs = 30_000;
 const answerSchema = z.strictObject({
   status: z.enum(["answered", "insufficient_evidence"]),
   answer: z.string(),
@@ -28,16 +29,20 @@ const cacheUsageSchema = z.object({
   cache_write_tokens: z.int().nonnegative().default(0),
 });
 
+function invalidResponse(message: string, cause?: unknown) {
+  return new ApiError(502, "GENERATION_INVALID_RESPONSE", message, { cause });
+}
+
 function readGeneratedAnswer(text: string) {
   let output: unknown;
   try {
     output = JSON.parse(text);
   } catch (error) {
-    throw new Error("OpenAI returned an invalid answer format.", { cause: error });
+    throw invalidResponse("OpenAI returned an invalid answer format.", error);
   }
   const parsed = answerSchema.safeParse(output);
   if (!parsed.success || !parsed.data.answer.trim()) {
-    throw new Error("OpenAI returned an invalid answer format.");
+    throw invalidResponse("OpenAI returned an invalid answer format.");
   }
   return { ...parsed.data, answer: parsed.data.answer.trim() };
 }
@@ -68,42 +73,40 @@ export function createOpenAiGenerationProvider(client?: OpenAI): GenerationProvi
       const { question, instructions, sources, model, maxOutputTokens } = request;
       const openai = client ?? new OpenAI({ logLevel: "off" });
       const input = JSON.stringify({ question, sources: generationSourceInput(sources) });
-      const options = { signal: AbortSignal.timeout(generationDeadlineMs), maxRetries: 0 };
       const startedAt = performance.now();
-      const response = await openai.responses
-        .create(
-          {
-            model,
-            instructions,
-            input,
-            max_output_tokens: maxOutputTokens,
-            store: false,
-            text: { format: answerFormat },
-          },
-          options,
-        )
-        .catch((error: unknown) => {
-          throw new Error("OpenAI generation request failed.", { cause: error });
-        });
+      const response = await requestGenerationResponse(openai, {
+        model,
+        instructions,
+        input,
+        max_output_tokens: maxOutputTokens,
+        store: false,
+        text: { format: answerFormat },
+      });
       const latencyMs = Math.round(performance.now() - startedAt);
 
       if (response.status !== "completed") {
-        throw new Error("OpenAI did not complete the generation request.");
+        throw invalidResponse("OpenAI did not complete the generation request.");
       }
       const refused = response.output.some(
         (item) =>
           item.type === "message" && item.content.some((content) => content.type === "refusal"),
       );
-      if (refused) throw new Error("OpenAI refused the generation request.");
-      if (!response.output_text || typeof response.model !== "string" || !response.model.trim()) {
-        throw new Error("OpenAI returned an incomplete answer payload.");
+      if (refused)
+        throw new ApiError(422, "GENERATION_REFUSED", "OpenAI refused the generation request.");
+      if (
+        typeof response.output_text !== "string" ||
+        !response.output_text ||
+        typeof response.model !== "string" ||
+        !response.model.trim()
+      ) {
+        throw invalidResponse("OpenAI returned an incomplete answer payload.");
       }
 
       const output = readGeneratedAnswer(response.output_text);
       const sourcesById = new Map(sources.map((source) => [source.sourceId, source]));
       const citations = [...new Set(output.citedSourceIds)].map((id) => {
         const source = sourcesById.get(id);
-        if (!source) throw new Error("OpenAI cited a source outside the supplied context.");
+        if (!source) throw invalidResponse("OpenAI cited a source outside the supplied context.");
         const { sourceId, chunkId, documentVersionId, filename, startByte, endByte } = source;
         return { sourceId, chunkId, documentVersionId, filename, startByte, endByte };
       });
@@ -133,7 +136,7 @@ export function createOpenAiGenerationProvider(client?: OpenAI): GenerationProvi
       }
 
       const [firstCitation, ...remainingCitations] = citations;
-      if (!firstCitation) throw new Error("OpenAI returned an answer without a citation.");
+      if (!firstCitation) throw invalidResponse("OpenAI returned an answer without a citation.");
       return {
         status: output.status,
         answer: output.answer,

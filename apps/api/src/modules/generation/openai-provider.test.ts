@@ -42,7 +42,17 @@ function mockProvider(response?: Response) {
   const fetch = vi.fn<typeof globalThis.fetch>();
   if (response) fetch.mockResolvedValue(response);
   const client = new OpenAI({ apiKey: "test-key", baseURL: "https://example.test/v1", fetch });
-  return { fetch, provider: createOpenAiGenerationProvider(client) };
+  return { client, fetch, provider: createOpenAiGenerationProvider(client) };
+}
+
+function upstreamError(status: number, code: string, retryAfter = "0") {
+  return Response.json(
+    { error: { code, message: "Private provider details" } },
+    {
+      status,
+      headers: { "Retry-After": retryAfter },
+    },
+  );
 }
 
 describe("OpenAI generation provider", () => {
@@ -179,9 +189,81 @@ describe("OpenAI generation provider", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("reports a provider failure without retrying the request", async () => {
-    const { fetch, provider } = mockProvider(new Response(null, { status: 503 }));
-    await expect(provider.generate(request)).rejects.toThrow("OpenAI generation request failed.");
+  it.each([
+    { status: 429, code: "rate_limit_exceeded", retryAfter: "0" },
+    { status: 503, code: "server_is_overloaded", retryAfter: "0.01" },
+  ])(
+    "retries a temporary $status response with the same request",
+    async ({ status, code, retryAfter }) => {
+      const { client, fetch, provider } = mockProvider();
+      const create = vi.spyOn(client.responses, "create");
+      fetch.mockResolvedValueOnce(upstreamError(status, code, retryAfter)).mockResolvedValueOnce(
+        textResponse(
+          JSON.stringify({
+            status: "answered",
+            answer: "30 days",
+            citedSourceIds: ["S1"],
+          }),
+        ),
+      );
+
+      await expect(provider.generate(request)).resolves.toMatchObject({ status: "answered" });
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(fetch.mock.calls[1][1]?.body).toBe(fetch.mock.calls[0][1]?.body);
+      expect(create.mock.calls[0][1]?.signal).toBeDefined();
+      expect(create.mock.calls[1][1]?.signal).toBe(create.mock.calls[0][1]?.signal);
+    },
+  );
+
+  it("ends after one retry if the provider is still overloaded", async () => {
+    const { fetch, provider } = mockProvider();
+    fetch.mockImplementation(async () => upstreamError(503, "server_is_overloaded"));
+    await expect(provider.generate(request)).rejects.toMatchObject({
+      status: 503,
+      code: "GENERATION_UNAVAILABLE",
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["seconds", "HTTP date"])(
+    "skips retries that cannot fit the deadline (Retry-After in %s)",
+    async (format) => {
+      const retryAfter = format === "seconds" ? "30" : new Date(Date.now() + 60_000).toUTCString();
+      const { fetch, provider } = mockProvider(
+        upstreamError(503, "server_is_overloaded", retryAfter),
+      );
+      await expect(provider.generate(request)).rejects.toMatchObject({
+        code: "GENERATION_UNAVAILABLE",
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    {
+      upstreamStatus: 429,
+      upstreamCode: "project_spend_limit_exceeded",
+      code: "GENERATION_QUOTA_EXCEEDED",
+    },
+    { upstreamStatus: 429, upstreamCode: "unclassified", code: "GENERATION_RATE_LIMITED" },
+    { upstreamStatus: 403, upstreamCode: "permission_denied", code: "GENERATION_ACCESS_DENIED" },
+    { upstreamStatus: 500, upstreamCode: "server_error", code: "GENERATION_PROVIDER_ERROR" },
+  ])("returns $code without retrying", async ({ upstreamStatus, upstreamCode, code }) => {
+    const { fetch, provider } = mockProvider(upstreamError(upstreamStatus, upstreamCode));
+    await expect(provider.generate(request)).rejects.toMatchObject({ code });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends the request on a connection timeout", async () => {
+    const { client, provider } = mockProvider();
+    const create = vi
+      .spyOn(client.responses, "create")
+      .mockRejectedValue(new OpenAI.APIConnectionTimeoutError());
+    await expect(provider.generate(request)).rejects.toMatchObject({
+      status: 504,
+      code: "GENERATION_TIMEOUT",
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+    create.mockRestore();
   });
 });

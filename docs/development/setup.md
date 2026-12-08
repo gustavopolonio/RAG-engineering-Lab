@@ -297,11 +297,18 @@ The response includes `indexVersionId`, the `prompt` ID and version, the budgete
 
 `generation.telemetry.inputTokens` and `outputTokens` come from the Responses API and measure the generation call. The adapter omits both counts when provider usage is missing or malformed. The context builder's token budget uses a separate local estimate. [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
-`generation.telemetry.latencyMs` measures the elapsed time from the start of the Responses SDK call until it returns the model response, rounded to the nearest millisecond. For end-to-end HTTP duration, use `durationMs` in the request log.
+`generation.telemetry.latencyMs` measures elapsed time from the first Responses attempt until the successful SDK response, including any retry wait. The API rounds it to the nearest millisecond. For end-to-end HTTP duration, use `durationMs` in the request log.
 
 When usage matches a catalog rate, `generation.telemetry.estimatedCost` includes `amount`, `currency`, and `pricingVersion` for the generation call. When a rate is unavailable for the reported model, date, or service tier, the estimate is omitted. [Generation pricing](../architecture/rag-pipeline.md#initial-query)
 
 `200` with `generation.status: "insufficient_evidence"` indicates that the selected sources could not support a full answer. When no passage reaches generation, `sources` and `citations` are empty and generation telemetry is absent. Cited partial guidance can accompany the insufficient-evidence status. A deleted source still invalidates the index with `409 INDEX_VERSION_UNAVAILABLE`.
+
+| HTTP status | Generation error codes |
+| --- | --- |
+| `422` | `GENERATION_REFUSED` |
+| `502` | `GENERATION_INVALID_RESPONSE`, `GENERATION_PROVIDER_ERROR` |
+| `503` | `GENERATION_ACCESS_DENIED`, `GENERATION_QUOTA_EXCEEDED`, `GENERATION_RATE_LIMITED`, `GENERATION_UNAVAILABLE` |
+| `504` | `GENERATION_TIMEOUT` |
 
 ### Document deletion API
 
