@@ -21,7 +21,22 @@ const question = "What is the return window?";
 const unrelatedQuestion = "Does the store repair bicycles?";
 const fallbackAnswer =
   "The retrieved sources do not provide enough evidence to answer this question.";
-const generationUsage = { input_tokens: 145, output_tokens: 36, total_tokens: 181 };
+const generationUsage = {
+  input_tokens: 145,
+  input_tokens_details: { cached_tokens: 50, cache_write_tokens: 25 },
+  output_tokens: 36,
+  total_tokens: 181,
+};
+const generationTelemetry = {
+  model: "gpt-6-luna",
+  inputTokens: 145,
+  outputTokens: 36,
+  estimatedCost: {
+    amount: expect.closeTo(0.000028625, 12),
+    currency: "USD",
+    pricingVersion: "openai-standard-gpt-6-luna-2026-12-08",
+  },
+};
 const embeddingDirections = new Map([
   [receiptText, [4, 3]],
   [warrantyText, [3, 4]],
@@ -56,6 +71,8 @@ function generationResponse(
     object: "response",
     model: "gpt-6-luna",
     status: "completed",
+    created_at: Date.parse("2026-12-08T12:00:00Z") / 1_000,
+    service_tier: "default",
     usage: generationUsage,
     output: [
       {
@@ -189,7 +206,7 @@ describe("project-scoped grounded generation", () => {
         status: "answered",
         answer: "You have 30 days.",
         citations: [citation],
-        telemetry: { model: "gpt-6-luna", inputTokens: 145, outputTokens: 36 },
+        telemetry: generationTelemetry,
       },
     });
     expect(result.generation.citations[0].chunkId).toBe(result.sources[0].chunkId);
@@ -376,7 +393,7 @@ describe("project-scoped grounded generation", () => {
         status: "insufficient_evidence",
         answer: fallbackAnswer,
         citations: [],
-        telemetry: { model: "gpt-6-luna", inputTokens: 145, outputTokens: 36 },
+        telemetry: generationTelemetry,
       },
     });
   });

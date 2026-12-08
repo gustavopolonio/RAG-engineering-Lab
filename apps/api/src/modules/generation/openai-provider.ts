@@ -8,6 +8,7 @@ import type {
   GenerationTelemetry,
 } from "./contracts.ts";
 import { generationSourceInput } from "./input.ts";
+import { estimateGenerationCost } from "./pricing.ts";
 
 const generationDeadlineMs = 30_000;
 const answerSchema = z.strictObject({
@@ -21,6 +22,10 @@ const answerFormat = zodTextFormat(answerSchema, "grounded_answer");
 const usageSchema = z.object({
   input_tokens: z.int().nonnegative(),
   output_tokens: z.int().nonnegative(),
+});
+const cacheUsageSchema = z.object({
+  cached_tokens: z.int().nonnegative().default(0),
+  cache_write_tokens: z.int().nonnegative().default(0),
 });
 
 function readGeneratedAnswer(text: string) {
@@ -106,6 +111,21 @@ export function createOpenAiGenerationProvider(client?: OpenAI): GenerationProvi
       if (usage.success) {
         telemetry.inputTokens = usage.data.input_tokens;
         telemetry.outputTokens = usage.data.output_tokens;
+
+        const cacheUsage = cacheUsageSchema.safeParse(response.usage?.input_tokens_details ?? {});
+        if (
+          cacheUsage.success &&
+          Number.isSafeInteger(response.created_at) &&
+          (response.service_tier == null || response.service_tier === "default")
+        ) {
+          const estimate = estimateGenerationCost(response.model, response.created_at * 1_000, {
+            inputTokens: telemetry.inputTokens,
+            outputTokens: telemetry.outputTokens,
+            cachedInputTokens: cacheUsage.data.cached_tokens,
+            cacheWriteTokens: cacheUsage.data.cache_write_tokens,
+          });
+          if (estimate) telemetry.estimatedCost = estimate;
+        }
       }
       if (output.status === "insufficient_evidence") {
         return { status: output.status, answer: output.answer, citations, telemetry };

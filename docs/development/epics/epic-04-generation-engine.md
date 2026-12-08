@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The HTTP API generates grounded answers with verified citations and provider-reported token usage. Estimated execution cost is next.
+**Completion status** In progress. The HTTP API generates grounded answers with verified citations, token usage, and estimated generation cost. Generation latency is next.
 
 ## Objective
 
@@ -27,7 +27,7 @@ Provider contracts, prompt templates, context construction and budgeting, genera
 - [x] **E04-07** Handle insufficient retrieved context.
 - [x] **E04-08** Implement source citations.
 - [x] **E04-09** Capture input and output token usage.
-- [ ] **E04-10** Calculate estimated execution costs.
+- [x] **E04-10** Calculate estimated execution costs.
 - [ ] **E04-11** Capture generation latency.
 - [ ] **E04-12** Implement error handling and retry policies.
 
@@ -48,6 +48,8 @@ E04-07 returns insufficient evidence for empty context and skips the generation 
 E04-08 verifies the existing citation resolver through the answer endpoint. Tests confirm that it returns provenance only for cited passages and rejects cited IDs outside the model's budgeted input, including chunks that retrieval found and the budget excluded. [Generation integration tests](../../apps/api/src/modules/generation/generation.integration.ts)
 
 E04-09 captures the Responses API's input and output token counts. Unit and HTTP integration tests verified valid usage, unavailable or malformed usage, and the absence of generation telemetry on the empty-context fallback. [Grounded answer API](../setup.md#grounded-answer-api)
+
+E04-10 estimates the generation call's USD cost with dated Standard text rates for the reported model. Tests verified uncached input, cache reads and writes, output, unknown rates, and pricing version in the HTTP response. [Generation pricing](../../apps/api/src/modules/generation/pricing.ts)
 
 ## Acceptance criteria
 

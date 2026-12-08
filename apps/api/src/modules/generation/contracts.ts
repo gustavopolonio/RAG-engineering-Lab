@@ -30,7 +30,7 @@ export type GenerationTelemetry = {
   inputTokens?: number;
   outputTokens?: number;
   latencyMs?: number;
-  estimatedCost?: { amount: number; currency: string };
+  estimatedCost?: { amount: number; currency: string; pricingVersion: string };
 };
 
 export type GenerationResult = {

@@ -297,6 +297,8 @@ The response includes `indexVersionId`, the `prompt` ID and version, the budgete
 
 `generation.telemetry.inputTokens` and `outputTokens` come from the Responses API and measure the generation call. The adapter omits both counts when provider usage is missing or malformed. The context builder's token budget uses a separate local estimate. [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
+When usage matches a catalog rate, `generation.telemetry.estimatedCost` includes `amount`, `currency`, and `pricingVersion` for the generation call. When a rate is unavailable for the reported model, date, or service tier, the estimate is omitted. [Generation pricing](../architecture/rag-pipeline.md#initial-query)
+
 `200` with `generation.status: "insufficient_evidence"` indicates that the selected sources could not support a full answer. When no passage reaches generation, `sources` and `citations` are empty and generation telemetry is absent. Cited partial guidance can accompany the insufficient-evidence status. A deleted source still invalidates the index with `409 INDEX_VERSION_UNAVAILABLE`.
 
 ### Document deletion API
