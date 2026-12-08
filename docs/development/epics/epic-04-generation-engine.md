@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The HTTP API generates grounded answers and handles insufficient evidence. Source citations are next.
+**Completion status** In progress. The HTTP API generates grounded answers with verified source citations and handles insufficient evidence. Token usage is next.
 
 ## Objective
 
@@ -25,7 +25,7 @@ Provider contracts, prompt templates, context construction and budgeting, genera
 - [x] **E04-05** Implement context token budgeting.
 - [x] **E04-06** Generate grounded responses.
 - [x] **E04-07** Handle insufficient retrieved context.
-- [ ] **E04-08** Implement source citations.
+- [x] **E04-08** Implement source citations.
 - [ ] **E04-09** Capture input and output token usage.
 - [ ] **E04-10** Calculate estimated execution costs.
 - [ ] **E04-11** Capture generation latency.
@@ -44,6 +44,8 @@ E04-05 adds a configurable context budget with an initial default of 2,500 local
 E04-06 connects retrieval, budgeted context, and the default prompt to the OpenAI provider. HTTP and PostgreSQL integration tests with mocked OpenAI calls verified source selection, answer provenance, project isolation, and deletion during generation. [Grounded answer API](../setup.md#grounded-answer-api)
 
 E04-07 returns insufficient evidence for empty context and skips the generation model call. Integration tests verify that both threshold filtering and the token budget can produce this fallback, and that the service preserves cited partial guidance while replacing uncited model text. [Generation integration tests](../../apps/api/src/modules/generation/generation.integration.ts)
+
+E04-08 verifies the existing citation resolver through the answer endpoint. Tests confirm that it returns provenance only for cited passages and rejects cited IDs outside the model's budgeted input, including chunks that retrieval found and the budget excluded. [Generation integration tests](../../apps/api/src/modules/generation/generation.integration.ts)
 
 ## Acceptance criteria
 

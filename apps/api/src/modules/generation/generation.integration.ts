@@ -1,11 +1,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { eq } from "drizzle-orm";
 import OpenAI from "openai";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
 import { embeddingSettings } from "../../ai/embeddings.ts";
-import { knowledgeBases, projects } from "../../db/schema.ts";
+import { documentChunks, knowledgeBases, projects } from "../../db/schema.ts";
 import { deleteDocumentVersion } from "../documents/deletion.service.ts";
 import { runDocumentIngestion } from "../documents/ingestion.service.ts";
 import { uploadDocument } from "../documents/upload.service.ts";
@@ -13,11 +14,19 @@ import { publishIndexVersion } from "../retrieval/service.ts";
 import { groundedAnswerPrompt } from "./prompts.ts";
 
 const returnsText = "Customers can return items within 30 days.";
+const receiptText = "Bring your original receipt for all returns.";
+const warrantyText = "Warranty claims require a serial number.";
 const oversizedText = "Shipping" + " token".repeat(2_600);
 const question = "What is the return window?";
 const unrelatedQuestion = "Does the store repair bicycles?";
 const fallbackAnswer =
   "The retrieved sources do not provide enough evidence to answer this question.";
+const embeddingDirections = new Map([
+  [receiptText, [4, 3]],
+  [warrantyText, [3, 4]],
+  [oversizedText, [0, 1]],
+  [unrelatedQuestion, [0, 0, 1]],
+]);
 
 function embeddingResponse(options?: RequestInit) {
   const { input } = JSON.parse(String(options?.body)) as { input: string[] };
@@ -25,9 +34,11 @@ function embeddingResponse(options?: RequestInit) {
     model: embeddingSettings.model,
     usage: { prompt_tokens: input.length },
     data: input.map((text, index) => {
-      const embedding = Array<number>(embeddingSettings.dimensions).fill(0);
-      const dimension = text === oversizedText ? 1 : text === unrelatedQuestion ? 2 : 0;
-      embedding[dimension] = 1;
+      const direction = embeddingDirections.get(text) ?? [1];
+      const embedding = [
+        ...direction,
+        ...Array<number>(embeddingSettings.dimensions - direction.length).fill(0),
+      ];
       return { index, embedding };
     }),
   });
@@ -90,7 +101,7 @@ describe("project-scoped grounded generation", () => {
     }
   });
 
-  async function createFixture() {
+  async function createFixture(extraSources: readonly { filename: string; text: string }[] = []) {
     const { db } = database;
     const [project] = await db.insert(projects).values({ name: "DemoShop" }).returning();
     const [knowledgeBase] = await db
@@ -124,9 +135,13 @@ describe("project-scoped grounded generation", () => {
 
     const returns = await uploadAndProcess("returns.txt", returnsText);
     const shipping = await uploadAndProcess("shipping.txt", oversizedText);
+    const extras = [];
+    for (const { filename, text } of extraSources) {
+      extras.push(await uploadAndProcess(filename, text));
+    }
     const index = await publishIndexVersion(db, {
       ...scope,
-      ingestionRunIds: [shipping.runId, returns.runId],
+      ingestionRunIds: [shipping.runId, returns.runId, ...extras.map(({ runId }) => runId)],
     });
     openaiFetch.mockClear();
     return {
@@ -134,13 +149,14 @@ describe("project-scoped grounded generation", () => {
       source: returns.source,
       indexVersionId: index.id,
       oversizedRunId: shipping.runId,
+      extraSources: extras.map(({ source }) => source),
     };
   }
 
   function answer(
     projectId: string,
     indexVersionId: string,
-    options: { query?: string; minSimilarity?: number } = {},
+    options: { query?: string; minSimilarity?: number; topK?: number } = {},
   ) {
     return fetch(`${database.baseUrl}/projects/${projectId}/generation/answer`, {
       method: "POST",
@@ -214,6 +230,86 @@ describe("project-scoped grounded generation", () => {
       error: { code: "INDEX_VERSION_UNAVAILABLE" },
     });
     expect(openaiFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns provenance only for the supplied passages the model cites", async () => {
+    const {
+      scope,
+      indexVersionId,
+      extraSources: [receipt],
+    } = await createFixture([
+      { filename: "receipts.txt", text: receiptText },
+      { filename: "warranties.txt", text: warrantyText },
+    ]);
+    const [receiptChunk] = await database.db
+      .select({ id: documentChunks.id })
+      .from(documentChunks)
+      .where(eq(documentChunks.documentVersionId, receipt.documentVersionId));
+    openaiFetch.mockImplementation(async (url, options) => {
+      if (String(url).endsWith("/embeddings")) return embeddingResponse(options);
+      return generationResponse({
+        status: "answered",
+        answer: receiptText,
+        citedSourceIds: ["S2"],
+      });
+    });
+
+    const response = await answer(scope.projectId, indexVersionId, {
+      query: "What should I bring when I return an item?",
+      topK: 3,
+    });
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.sources).toEqual([
+      expect.objectContaining({ sourceId: "S1", content: returnsText }),
+      expect.objectContaining({ sourceId: "S2", content: receiptText }),
+      expect.objectContaining({ sourceId: "S3", content: warrantyText }),
+    ]);
+    expect(result.generation.citations).toEqual([
+      {
+        sourceId: "S2",
+        chunkId: receiptChunk.id,
+        documentVersionId: receipt.documentVersionId,
+        filename: "receipts.txt",
+        startByte: 0,
+        endByte: Buffer.byteLength(receiptText),
+      },
+    ]);
+  });
+
+  it("rejects a citation to a retrieved chunk that the token budget leaves out", async () => {
+    const { scope, indexVersionId } = await createFixture();
+    const retrieval = await fetch(
+      `${database.baseUrl}/projects/${scope.projectId}/retrieval/search`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ indexVersionId, query: question, topK: 2 }),
+      },
+    );
+    expect(retrieval.status).toBe(200);
+    await expect(retrieval.json()).resolves.toMatchObject({
+      matches: [{ filename: "returns.txt" }, { filename: "shipping.txt" }],
+    });
+
+    openaiFetch.mockClear().mockImplementation(async (url, options) => {
+      if (String(url).endsWith("/embeddings")) return embeddingResponse(options);
+      return generationResponse({
+        status: "answered",
+        answer: "You have 30 days.",
+        citedSourceIds: ["S1", "S2"],
+      });
+    });
+    const response = await answer(scope.projectId, indexVersionId);
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({
+      error: { code: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred." },
+    });
+    expect(openaiFetch).toHaveBeenCalledTimes(2);
+    const providerRequest = JSON.parse(String(openaiFetch.mock.calls[1][1]?.body));
+    expect(JSON.parse(providerRequest.input).sources).toEqual([
+      { sourceId: "S1", content: returnsText },
+    ]);
   });
 
   it("returns insufficient evidence without generation when retrieval or context selection is empty", async () => {

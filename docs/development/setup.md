@@ -293,6 +293,8 @@ curl --json "{\"indexVersionId\":\"$INDEX_VERSION_ID\",\"query\":\"What is the r
 
 The response includes `indexVersionId`, the `prompt` ID and version, the budgeted `sources`, and `generation` with the answer, status, citations, and provider telemetry when generation runs. The service defaults to `gpt-6-luna` and permits up to 400 output tokens. [GPT-6 Luna model](https://developers.openai.com/api/docs/models/gpt-6-luna)
 
+`sources` lists all passages sent to the model. `generation.citations` lists the passages it cited, with their chunk ID, document version ID, filename, and byte offsets. Source IDs such as `S2` identify passages within one request. An ID outside the supplied context invalidates the model response.
+
 `200` with `generation.status: "insufficient_evidence"` indicates that the selected sources could not support a full answer. When no passage reaches generation, `sources` and `citations` are empty and generation telemetry is absent. Cited partial guidance can accompany the insufficient-evidence status. A deleted source still invalidates the index with `409 INDEX_VERSION_UNAVAILABLE`.
 
 ### Document deletion API
