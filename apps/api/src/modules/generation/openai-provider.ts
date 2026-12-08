@@ -67,24 +67,25 @@ export function createOpenAiGenerationProvider(client?: OpenAI): GenerationProvi
       validateRequest(request);
       const { question, instructions, sources, model, maxOutputTokens } = request;
       const openai = client ?? new OpenAI({ logLevel: "off" });
+      const input = JSON.stringify({ question, sources: generationSourceInput(sources) });
+      const options = { signal: AbortSignal.timeout(generationDeadlineMs), maxRetries: 0 };
+      const startedAt = performance.now();
       const response = await openai.responses
         .create(
           {
             model,
             instructions,
-            input: JSON.stringify({
-              question,
-              sources: generationSourceInput(sources),
-            }),
+            input,
             max_output_tokens: maxOutputTokens,
             store: false,
             text: { format: answerFormat },
           },
-          { signal: AbortSignal.timeout(generationDeadlineMs), maxRetries: 0 },
+          options,
         )
         .catch((error: unknown) => {
           throw new Error("OpenAI generation request failed.", { cause: error });
         });
+      const latencyMs = Math.round(performance.now() - startedAt);
 
       if (response.status !== "completed") {
         throw new Error("OpenAI did not complete the generation request.");
@@ -106,7 +107,7 @@ export function createOpenAiGenerationProvider(client?: OpenAI): GenerationProvi
         const { sourceId, chunkId, documentVersionId, filename, startByte, endByte } = source;
         return { sourceId, chunkId, documentVersionId, filename, startByte, endByte };
       });
-      const telemetry: GenerationTelemetry = { model: response.model };
+      const telemetry: GenerationTelemetry = { model: response.model, latencyMs };
       const usage = usageSchema.safeParse(response.usage);
       if (usage.success) {
         telemetry.inputTokens = usage.data.input_tokens;

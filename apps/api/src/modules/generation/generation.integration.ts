@@ -29,6 +29,7 @@ const generationUsage = {
 };
 const generationTelemetry = {
   model: "gpt-6-luna",
+  latencyMs: expect.any(Number),
   inputTokens: 145,
   outputTokens: 36,
   estimatedCost: {

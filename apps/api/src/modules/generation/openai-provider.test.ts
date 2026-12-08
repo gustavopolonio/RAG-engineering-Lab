@@ -63,7 +63,12 @@ describe("OpenAI generation provider", () => {
       status: "answered",
       answer: "Items may be returned within 30 days.",
       citations: [citation],
-      telemetry: { model: actualModel, inputTokens: 125, outputTokens: 27 },
+      telemetry: {
+        model: actualModel,
+        latencyMs: expect.any(Number),
+        inputTokens: 125,
+        outputTokens: 27,
+      },
     });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(String(fetch.mock.calls[0][0])).toBe("https://example.test/v1/responses");
@@ -103,7 +108,7 @@ describe("OpenAI generation provider", () => {
       status: result.status,
       answer: result.answer,
       citations: [],
-      telemetry: { model: actualModel },
+      telemetry: { model: actualModel, latencyMs: expect.any(Number) },
     });
   });
 
@@ -117,7 +122,26 @@ describe("OpenAI generation provider", () => {
 
     const result = await provider.generate(request);
     expect(result).toMatchObject({ status: "answered", answer: "30 days" });
-    expect(result.telemetry).toEqual({ model: actualModel });
+    expect(result.telemetry).toEqual({ model: actualModel, latencyMs: expect.any(Number) });
+  });
+
+  it("measures elapsed time across the Responses call", async () => {
+    let clockMs = 100;
+    const now = vi.spyOn(performance, "now").mockImplementation(() => clockMs);
+    const { fetch, provider } = mockProvider();
+    fetch.mockImplementation(async () => {
+      clockMs = 142.25;
+      return textResponse(
+        JSON.stringify({ status: "answered", answer: "30 days", citedSourceIds: ["S1"] }),
+      );
+    });
+
+    try {
+      const result = await provider.generate(request);
+      expect(result.telemetry?.latencyMs).toBe(42);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it.each([
