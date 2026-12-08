@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { ApiError } from "../../http/errors.ts";
 import { resourceId, resourceNameInput } from "../../http/validation.ts";
 
@@ -13,4 +14,27 @@ export function readPipelineName(body: unknown) {
   if (!result.success)
     throw new ApiError(400, "INVALID_PIPELINE", "Send a JSON object with a valid, nonblank name.");
   return result.data.name;
+}
+
+export function readPipelineVersionId(value: string) {
+  const result = resourceId.safeParse(value);
+  if (!result.success)
+    throw new ApiError(
+      400,
+      "INVALID_PIPELINE_VERSION_ID",
+      "Pipeline version ID must be a valid UUID.",
+    );
+  return result.data;
+}
+
+const versionPublication = z.strictObject({});
+
+export function validateVersionPublication(body: unknown) {
+  if (!versionPublication.safeParse(body).success) {
+    throw new ApiError(
+      400,
+      "INVALID_PIPELINE_VERSION",
+      "Send an empty JSON object to publish the default settings.",
+    );
+  }
 }

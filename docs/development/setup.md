@@ -212,6 +212,18 @@ Apply the [pipeline migration](../../apps/api/drizzle/0008_create_pipelines.sql)
 
 Paths in the table are relative to `/projects/:projectId`. Pipeline records contain `id`, `projectId`, `name`, `createdAt`, and `updatedAt`. Names are trimmed and must contain text. Missing projects on collection routes and missing or out-of-project pipelines on item routes return `404`.
 
+### Pipeline version API
+
+Apply the [pipeline version migration](../../apps/api/drizzle/0009_create_pipeline_versions.sql). Paths are relative to `/projects/:projectId/pipelines/:pipelineId`.
+
+| Method and route | Behavior |
+| --- | --- |
+| `GET /versions` | `200` with the pipeline's versions, highest number first. |
+| `POST /versions` | `201` with a new snapshot of the current server defaults. Send an empty JSON object (`{}`). |
+| `GET /versions/:versionId` | `200` with the version identified by its UUID within the pipeline. |
+
+Each version returns `id`, `pipelineId`, `version`, `configuration`, and `createdAt`. Version numbers start at 1 for each pipeline. The snapshot records embedding model and dimensions, chunk size and overlap, retrieval top K, generation model and token budgets, and the prompt ID, version, and instructions. A missing or out-of-scope pipeline or version returns `404`.
+
 ### Knowledge base API
 
 After applying the [knowledge base migration](../../apps/api/drizzle/0001_create_knowledge_bases.sql), use the following project-scoped routes.

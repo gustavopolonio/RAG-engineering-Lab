@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Project-scoped pipeline management is available over HTTP. Pipeline versioning is next.
+**Completion status** In progress. Pipeline management and version publishing are available over HTTP. Index version binding is next.
 
 ## Objective
 
@@ -19,7 +19,7 @@ Pipeline and index versioning, configurable orchestration, persisted stage detai
 ## Tasks
 
 - [x] **E05-01** Implement pipeline management.
-- [ ] **E05-02** Implement pipeline versioning.
+- [x] **E05-02** Implement pipeline versioning.
 - [ ] **E05-03** Implement index versioning.
 - [ ] **E05-04** Support embedding model configuration.
 - [ ] **E05-05** Support generation model configuration.
@@ -39,6 +39,8 @@ Pipeline and index versioning, configurable orchestration, persisted stage detai
 - [ ] **E05-19** Expose retrieval decisions in the playground trace.
 
 E05-01 adds the pipeline record and project-scoped create, list, view, rename, and delete routes. PostgreSQL integration tests verified CRUD, request validation, project isolation, and deletion with the owning project. [Pipeline API](../setup.md#pipeline-api)
+
+E05-02 records immutable snapshots of the server defaults and adds project-scoped routes to publish, list, and view versions. PostgreSQL integration tests cover concurrent numbering, snapshot preservation after renames, parent scoping, input validation, and cascading deletion. [Pipeline version API](../setup.md#pipeline-version-api)
 
 E05-08 will let users keep the default generation template or supply their own instructions in the pipeline builder. Store the selected instructions with the pipeline version so experiments can reproduce the prompt. Pass the question and retrieved passages separately as input data.
 

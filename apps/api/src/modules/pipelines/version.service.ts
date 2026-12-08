@@ -1,0 +1,62 @@
+import { embeddingSettings } from "../../ai/embeddings.ts";
+import type { Database } from "../../db/client.ts";
+import { ApiError } from "../../http/errors.ts";
+import { defaultChunkingOptions } from "../documents/chunking.ts";
+import { defaultContextTokenBudget } from "../generation/context.ts";
+import { groundedAnswerPrompt } from "../generation/prompts.ts";
+import { generationSettings } from "../generation/service.ts";
+import { readProjectId } from "../projects/validation.ts";
+import { defaultRetrievalTopK } from "../retrieval/validation.ts";
+import { requirePipeline } from "./service.ts";
+import { readPipelineId, readPipelineVersionId, validateVersionPublication } from "./validation.ts";
+import {
+  findPipelineVersion,
+  insertNextPipelineVersion,
+  selectPipelineVersions,
+} from "./version.queries.ts";
+
+const defaultPipelineConfiguration = {
+  embedding: embeddingSettings,
+  chunking: defaultChunkingOptions,
+  retrieval: { topK: defaultRetrievalTopK },
+  generation: { ...generationSettings, maxContextTokens: defaultContextTokenBudget },
+  prompt: groundedAnswerPrompt,
+} as const;
+
+export async function listPipelineVersions(db: Database, project: string, pipeline: string) {
+  const projectId = readProjectId(project);
+  const pipelineId = readPipelineId(pipeline);
+  await requirePipeline(db, projectId, pipelineId);
+  return selectPipelineVersions(db, pipelineId);
+}
+
+export async function getPipelineVersion(
+  db: Database,
+  project: string,
+  pipeline: string,
+  version: string,
+) {
+  const projectId = readProjectId(project);
+  const pipelineId = readPipelineId(pipeline);
+  const versionId = readPipelineVersionId(version);
+  await requirePipeline(db, projectId, pipelineId);
+  const found = await findPipelineVersion(db, pipelineId, versionId);
+  if (!found) throw new ApiError(404, "PIPELINE_VERSION_NOT_FOUND", "Pipeline version not found.");
+  return found;
+}
+
+export function publishPipelineVersion(
+  db: Database,
+  project: string,
+  pipeline: string,
+  body: unknown,
+) {
+  const projectId = readProjectId(project);
+  const pipelineId = readPipelineId(pipeline);
+  validateVersionPublication(body);
+  return db.transaction(async (tx) => {
+    // Serialize numbering and parent deletion for each pipeline.
+    await requirePipeline(tx, projectId, pipelineId, "update");
+    return insertNextPipelineVersion(tx, pipelineId, defaultPipelineConfiguration);
+  });
+}

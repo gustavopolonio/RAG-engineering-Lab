@@ -7,9 +7,15 @@ import {
   listPipelines,
   renamePipeline,
 } from "./service.ts";
+import {
+  getPipelineVersion,
+  listPipelineVersions,
+  publishPipelineVersion,
+} from "./version.service.ts";
 
 type ProjectParams = { projectId: string };
 type PipelineParams = ProjectParams & { pipelineId: string };
+type PipelineVersionParams = PipelineParams & { versionId: string };
 const parseJson = json();
 
 export function createPipelinesRouter(db: Database) {
@@ -38,6 +44,25 @@ export function createPipelinesRouter(db: Database) {
     const { projectId, pipelineId } = request.params;
     await deletePipeline(db, projectId, pipelineId);
     response.status(204).end();
+  });
+
+  router.get<PipelineParams>("/:pipelineId/versions", async (request, response) => {
+    const { projectId, pipelineId } = request.params;
+    response.json(await listPipelineVersions(db, projectId, pipelineId));
+  });
+
+  router.get<PipelineVersionParams>(
+    "/:pipelineId/versions/:versionId",
+    async (request, response) => {
+      const { projectId, pipelineId, versionId } = request.params;
+      response.json(await getPipelineVersion(db, projectId, pipelineId, versionId));
+    },
+  );
+
+  router.post<PipelineParams>("/:pipelineId/versions", parseJson, async (request, response) => {
+    const { projectId, pipelineId } = request.params;
+    const version = await publishPipelineVersion(db, projectId, pipelineId, request.body);
+    response.status(201).json(version);
   });
 
   return router;

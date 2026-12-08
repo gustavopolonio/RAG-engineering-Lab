@@ -5,6 +5,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -33,6 +34,23 @@ export const pipelines = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index("pipelines_project_id_idx").on(table.projectId)],
+);
+
+export const pipelineVersions = pgTable(
+  "pipeline_versions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    pipelineId: uuid("pipeline_id")
+      .notNull()
+      .references(() => pipelines.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    configuration: jsonb("configuration").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique().on(table.pipelineId, table.version),
+    check("pipeline_versions_positive_version", sql`${table.version} > 0`),
+  ],
 );
 
 export const knowledgeBases = pgTable(

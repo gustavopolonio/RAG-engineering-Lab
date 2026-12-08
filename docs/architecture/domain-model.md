@@ -52,4 +52,6 @@ Publishing is transactional. A fingerprint of the member document versions and i
 
 ## Implemented pipeline persistence
 
-`pipelines` stores a stable UUID, project ID, name, and creation and update timestamps. Renaming updates the timestamp and keeps the ID. Deleting a project cascades to its pipeline records. E05-02 will add immutable pipeline versions for configuration. [Pipeline migration](../../apps/api/drizzle/0008_create_pipelines.sql) · [Pipeline API](../development/setup.md#pipeline-api)
+`pipelines` stores a stable UUID, project ID, name, and creation and update timestamps. Renaming updates the timestamp and keeps the ID. Deleting a project cascades to its pipeline records. [Pipeline migration](../../apps/api/drizzle/0008_create_pipelines.sql) · [Pipeline API](../development/setup.md#pipeline-api)
+
+`pipeline_versions` stores a UUID, its parent pipeline ID, a sequential version number unique within that pipeline, an immutable JSON configuration snapshot, and a creation timestamp. Publishing captures the current server defaults. Pipeline renames leave these snapshots intact. Deleting a pipeline cascades to its versions. E05-03 adds index version binding. [Pipeline version migration](../../apps/api/drizzle/0009_create_pipeline_versions.sql) · [Pipeline version API](../development/setup.md#pipeline-version-api)

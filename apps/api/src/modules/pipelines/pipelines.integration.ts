@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
-import { pipelines, projects } from "../../db/schema.ts";
+import { pipelines, pipelineVersions, projects } from "../../db/schema.ts";
+import { groundedAnswerPrompt } from "../generation/prompts.ts";
 
 describe("project-scoped pipelines", () => {
   let database: Awaited<ReturnType<typeof startDatabaseTestServer>>;
@@ -119,7 +120,107 @@ describe("project-scoped pipelines", () => {
     await expect((await request(collection)).json()).resolves.toEqual([]);
   });
 
-  it("removes pipeline records when their project is deleted", async () => {
+  it("publishes immutable, sequential snapshots when requests arrive concurrently", async () => {
+    const [project] = await database.db
+      .insert(projects)
+      .values({ name: "Experiments" })
+      .returning();
+    const collection = `${project.id}/pipelines`;
+    const created = await request(collection, "POST", { name: "Baseline" });
+    expect(created.status).toBe(201);
+    const { id } = await created.json();
+    const pipeline = `${collection}/${id}`;
+    const versions = `${pipeline}/versions`;
+    await expect((await request(versions)).json()).resolves.toEqual([]);
+
+    const publications = await Promise.all([
+      request(versions, "POST", {}),
+      request(versions, "POST", {}),
+      request(versions, "POST", {}),
+    ]);
+    expect(publications.map((response) => response.status)).toEqual([201, 201, 201]);
+    const published = await Promise.all(publications.map((response) => response.json()));
+    expect(new Set(published.map((version) => version.id)).size).toBe(3);
+    const listedResponse = await request(versions);
+    expect(listedResponse.status).toBe(200);
+    const listed: typeof published = await listedResponse.json();
+    expect(listed.map((version) => version.version)).toEqual([3, 2, 1]);
+    expect(listed).toEqual(expect.arrayContaining(published));
+    const oldest = listed[2];
+    expect(oldest).toEqual({
+      id: expect.any(String),
+      pipelineId: id,
+      version: 1,
+      createdAt: expect.any(String),
+      configuration: {
+        embedding: { model: "text-embedding-3-small", dimensions: 1536 },
+        chunking: { sizeTokens: 400, overlapTokens: 80 },
+        retrieval: { topK: 5 },
+        generation: { model: "gpt-6-luna", maxOutputTokens: 400, maxContextTokens: 2500 },
+        prompt: groundedAnswerPrompt,
+      },
+    });
+
+    const versionPath = `${versions}/${oldest.id}`;
+    expect((await request(pipeline, "PATCH", { name: "Renamed" })).status).toBe(200);
+    expect((await request(versionPath, "PATCH", { configuration: {} })).status).toBe(404);
+    const viewed = await request(versionPath);
+    expect(viewed.status).toBe(200);
+    await expect(viewed.json()).resolves.toEqual(oldest);
+
+    expect((await request(pipeline, "DELETE")).status).toBe(204);
+    await expect(
+      database.db.$count(pipelineVersions, eq(pipelineVersions.pipelineId, id)),
+    ).resolves.toBe(0);
+  });
+
+  it("scopes versions to their project and pipeline and validates publication inputs", async () => {
+    const [owner, other] = await database.db
+      .insert(projects)
+      .values([{ name: "Owner" }, { name: "Other" }])
+      .returning();
+    const collection = `${owner.id}/pipelines`;
+    const baseline = await request(collection, "POST", { name: "Baseline" });
+    const experiment = await request(collection, "POST", { name: "Experiment" });
+    const { id: baselineId } = await baseline.json();
+    const { id: experimentId } = await experiment.json();
+    const versions = `${collection}/${baselineId}/versions`;
+    const experimentVersions = `${collection}/${experimentId}/versions`;
+    const foreignVersions = `${other.id}/pipelines/${baselineId}/versions`;
+    const published = await request(versions, "POST", {});
+    const { id: versionId } = await published.json();
+
+    for (const response of [
+      await request(foreignVersions),
+      await request(foreignVersions, "POST", {}),
+      await request(`${foreignVersions}/${versionId}`),
+    ]) {
+      expect(response.status).toBe(404);
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: "PIPELINE_NOT_FOUND" },
+      });
+    }
+    const foreignVersion = await request(`${experimentVersions}/${versionId}`);
+    expect(foreignVersion.status).toBe(404);
+    await expect(foreignVersion.json()).resolves.toMatchObject({
+      error: { code: "PIPELINE_VERSION_NOT_FOUND" },
+    });
+    const invalidId = await request(`${versions}/invalid`);
+    expect(invalidId.status).toBe(400);
+    await expect(invalidId.json()).resolves.toMatchObject({
+      error: { code: "INVALID_PIPELINE_VERSION_ID" },
+    });
+    const unsupported = await request(experimentVersions, "POST", { topK: 10 });
+    expect(unsupported.status).toBe(400);
+    await expect(unsupported.json()).resolves.toMatchObject({
+      error: { code: "INVALID_PIPELINE_VERSION" },
+    });
+    const experimentVersion = await request(experimentVersions, "POST", {});
+    expect(experimentVersion.status).toBe(201);
+    await expect(experimentVersion.json()).resolves.toMatchObject({ version: 1 });
+  });
+
+  it("removes pipelines and their versions when the project is deleted", async () => {
     const [project] = await database.db
       .insert(projects)
       .values({ name: "Temporary project" })
@@ -127,8 +228,14 @@ describe("project-scoped pipelines", () => {
     const created = await request(`${project.id}/pipelines`, "POST", { name: "Baseline" });
     expect(created.status).toBe(201);
     const { id } = await created.json();
+    const published = await request(`${project.id}/pipelines/${id}/versions`, "POST", {});
+    expect(published.status).toBe(201);
+    const { id: versionId } = await published.json();
 
     expect((await request(project.id, "DELETE")).status).toBe(204);
     await expect(database.db.$count(pipelines, eq(pipelines.id, id))).resolves.toBe(0);
+    await expect(
+      database.db.$count(pipelineVersions, eq(pipelineVersions.id, versionId)),
+    ).resolves.toBe(0);
   });
 });

@@ -1,4 +1,4 @@
-import type { Database } from "../../db/client.ts";
+import type { Database, QueryDatabase } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { findProject } from "../projects/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
@@ -23,12 +23,19 @@ export async function listPipelines(db: Database, id: string) {
   return selectPipelines(db, projectId);
 }
 
-export async function getPipeline(db: Database, id: string, itemId: string) {
-  const projectId = readProjectId(id);
-  const pipelineId = readPipelineId(itemId);
-  const pipeline = await findPipeline(db, projectId, pipelineId);
+export async function requirePipeline(
+  db: QueryDatabase,
+  projectId: string,
+  pipelineId: string,
+  lock?: "update",
+) {
+  const pipeline = await findPipeline(db, projectId, pipelineId, lock);
   if (!pipeline) throw pipelineNotFound();
   return pipeline;
+}
+
+export function getPipeline(db: Database, id: string, itemId: string) {
+  return requirePipeline(db, readProjectId(id), readPipelineId(itemId));
 }
 
 export function createPipeline(db: Database, id: string, body: unknown) {

@@ -14,8 +14,14 @@ function pipelineScope(projectId: string, pipelineId: string) {
   return and(eq(pipelines.projectId, projectId), eq(pipelines.id, pipelineId));
 }
 
-export async function findPipeline(db: QueryDatabase, projectId: string, pipelineId: string) {
-  const [pipeline] = await db.select().from(pipelines).where(pipelineScope(projectId, pipelineId));
+export async function findPipeline(
+  db: QueryDatabase,
+  projectId: string,
+  pipelineId: string,
+  lock?: "update",
+) {
+  const query = db.select().from(pipelines).where(pipelineScope(projectId, pipelineId));
+  const [pipeline] = await (lock ? query.for(lock) : query);
   return pipeline;
 }
 
