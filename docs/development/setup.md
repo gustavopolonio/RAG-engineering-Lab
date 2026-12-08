@@ -295,6 +295,8 @@ The response includes `indexVersionId`, the `prompt` ID and version, the budgete
 
 `sources` lists all passages sent to the model. `generation.citations` lists the passages it cited, with their chunk ID, document version ID, filename, and byte offsets. Source IDs such as `S2` identify passages within one request. An ID outside the supplied context invalidates the model response.
 
+`generation.telemetry.inputTokens` and `outputTokens` come from the Responses API and measure the generation call. The adapter omits both counts when provider usage is missing or malformed. The context builder's token budget uses a separate local estimate. [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
 `200` with `generation.status: "insufficient_evidence"` indicates that the selected sources could not support a full answer. When no passage reaches generation, `sources` and `citations` are empty and generation telemetry is absent. Cited partial guidance can accompany the insufficient-evidence status. A deleted source still invalidates the index with `409 INDEX_VERSION_UNAVAILABLE`.
 
 ### Document deletion API

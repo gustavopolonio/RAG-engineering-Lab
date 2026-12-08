@@ -1,7 +1,12 @@
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
-import type { GenerationProvider, GenerationRequest, GenerationResult } from "./contracts.ts";
+import type {
+  GenerationProvider,
+  GenerationRequest,
+  GenerationResult,
+  GenerationTelemetry,
+} from "./contracts.ts";
 import { generationSourceInput } from "./input.ts";
 
 const generationDeadlineMs = 30_000;
@@ -13,6 +18,10 @@ const answerSchema = z.strictObject({
     .describe("IDs of supplied passages used to support the answer."),
 });
 const answerFormat = zodTextFormat(answerSchema, "grounded_answer");
+const usageSchema = z.object({
+  input_tokens: z.int().nonnegative(),
+  output_tokens: z.int().nonnegative(),
+});
 
 function readGeneratedAnswer(text: string) {
   let output: unknown;
@@ -92,7 +101,12 @@ export function createOpenAiGenerationProvider(client?: OpenAI): GenerationProvi
         const { sourceId, chunkId, documentVersionId, filename, startByte, endByte } = source;
         return { sourceId, chunkId, documentVersionId, filename, startByte, endByte };
       });
-      const telemetry = { model: response.model };
+      const telemetry: GenerationTelemetry = { model: response.model };
+      const usage = usageSchema.safeParse(response.usage);
+      if (usage.success) {
+        telemetry.inputTokens = usage.data.input_tokens;
+        telemetry.outputTokens = usage.data.output_tokens;
+      }
       if (output.status === "insufficient_evidence") {
         return { status: output.status, answer: output.answer, citations, telemetry };
       }

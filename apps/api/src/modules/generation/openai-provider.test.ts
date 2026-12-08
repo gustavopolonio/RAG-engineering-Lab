@@ -24,17 +24,18 @@ const request: GenerationRequest = {
 };
 const actualModel = "test-model-snapshot";
 
-function modelResponse(content: object[], status = "completed") {
+function modelResponse(content: object[], status = "completed", usage?: unknown) {
   return Response.json({
     object: "response",
     model: actualModel,
     status,
+    usage,
     output: [{ type: "message", role: "assistant", content }],
   });
 }
 
-function textResponse(text: string, status?: string) {
-  return modelResponse([{ type: "output_text", text, annotations: [] }], status);
+function textResponse(text: string, status?: string, usage?: unknown) {
+  return modelResponse([{ type: "output_text", text, annotations: [] }], status, usage);
 }
 
 function mockProvider(response?: Response) {
@@ -53,6 +54,8 @@ describe("OpenAI generation provider", () => {
           answer: " Items may be returned within 30 days. ",
           citedSourceIds: ["S1", "S1"],
         }),
+        "completed",
+        { input_tokens: 125, output_tokens: 27, total_tokens: 152 },
       ),
     );
 
@@ -60,7 +63,7 @@ describe("OpenAI generation provider", () => {
       status: "answered",
       answer: "Items may be returned within 30 days.",
       citations: [citation],
-      telemetry: { model: actualModel },
+      telemetry: { model: actualModel, inputTokens: 125, outputTokens: 27 },
     });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(String(fetch.mock.calls[0][0])).toBe("https://example.test/v1/responses");
@@ -102,6 +105,19 @@ describe("OpenAI generation provider", () => {
       citations: [],
       telemetry: { model: actualModel },
     });
+  });
+
+  it.each([
+    { description: "null usage", usage: null },
+    { description: "a missing count", usage: { input_tokens: 125 } },
+    { description: "a negative count", usage: { input_tokens: 125, output_tokens: -1 } },
+  ])("preserves a valid answer and omits token counts for $description", async ({ usage }) => {
+    const output = { status: "answered", answer: "30 days", citedSourceIds: ["S1"] };
+    const { provider } = mockProvider(textResponse(JSON.stringify(output), "completed", usage));
+
+    const result = await provider.generate(request);
+    expect(result).toMatchObject({ status: "answered", answer: "30 days" });
+    expect(result.telemetry).toEqual({ model: actualModel });
   });
 
   it.each([

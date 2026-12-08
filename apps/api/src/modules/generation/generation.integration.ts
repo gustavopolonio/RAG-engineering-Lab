@@ -21,6 +21,7 @@ const question = "What is the return window?";
 const unrelatedQuestion = "Does the store repair bicycles?";
 const fallbackAnswer =
   "The retrieved sources do not provide enough evidence to answer this question.";
+const generationUsage = { input_tokens: 145, output_tokens: 36, total_tokens: 181 };
 const embeddingDirections = new Map([
   [receiptText, [4, 3]],
   [warrantyText, [3, 4]],
@@ -55,6 +56,7 @@ function generationResponse(
     object: "response",
     model: "gpt-6-luna",
     status: "completed",
+    usage: generationUsage,
     output: [
       {
         type: "message",
@@ -187,7 +189,7 @@ describe("project-scoped grounded generation", () => {
         status: "answered",
         answer: "You have 30 days.",
         citations: [citation],
-        telemetry: { model: "gpt-6-luna" },
+        telemetry: { model: "gpt-6-luna", inputTokens: 145, outputTokens: 36 },
       },
     });
     expect(result.generation.citations[0].chunkId).toBe(result.sources[0].chunkId);
@@ -374,7 +376,7 @@ describe("project-scoped grounded generation", () => {
         status: "insufficient_evidence",
         answer: fallbackAnswer,
         citations: [],
-        telemetry: { model: "gpt-6-luna" },
+        telemetry: { model: "gpt-6-luna", inputTokens: 145, outputTokens: 36 },
       },
     });
   });
