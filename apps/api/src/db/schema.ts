@@ -43,12 +43,14 @@ export const pipelineVersions = pgTable(
     pipelineId: uuid("pipeline_id")
       .notNull()
       .references(() => pipelines.id, { onDelete: "cascade" }),
+    indexVersionId: uuid("index_version_id").references(() => indexVersions.id),
     version: integer("version").notNull(),
     configuration: jsonb("configuration").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     unique().on(table.pipelineId, table.version),
+    index("pipeline_versions_index_version_id_idx").on(table.indexVersionId),
     check("pipeline_versions_positive_version", sql`${table.version} > 0`),
   ],
 );

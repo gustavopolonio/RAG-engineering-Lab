@@ -2,7 +2,14 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
-import { pipelines, pipelineVersions, projects } from "../../db/schema.ts";
+import { embeddingSettings } from "../../ai/embeddings.ts";
+import {
+  indexVersions,
+  knowledgeBases,
+  pipelines,
+  pipelineVersions,
+  projects,
+} from "../../db/schema.ts";
 import { groundedAnswerPrompt } from "../generation/prompts.ts";
 
 describe("project-scoped pipelines", () => {
@@ -22,6 +29,23 @@ describe("project-scoped pipelines", () => {
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });
+  }
+
+  async function seedIndex(projectId: string, dimensions: number = embeddingSettings.dimensions) {
+    const [base] = await database.db
+      .insert(knowledgeBases)
+      .values({ projectId, name: "Policies" })
+      .returning();
+    const [index] = await database.db
+      .insert(indexVersions)
+      .values({
+        knowledgeBaseId: base.id,
+        embeddingModel: embeddingSettings.model,
+        dimensions,
+        fingerprint: "fixture",
+      })
+      .returning();
+    return index.id;
   }
 
   it("creates, lists, views, renames, and deletes pipelines within their owning project", async () => {
@@ -133,11 +157,10 @@ describe("project-scoped pipelines", () => {
     const versions = `${pipeline}/versions`;
     await expect((await request(versions)).json()).resolves.toEqual([]);
 
-    const publications = await Promise.all([
-      request(versions, "POST", {}),
-      request(versions, "POST", {}),
-      request(versions, "POST", {}),
-    ]);
+    const indexVersionId = await seedIndex(project.id);
+    const publications = await Promise.all(
+      [1, 2, 3].map(() => request(versions, "POST", { indexVersionId })),
+    );
     expect(publications.map((response) => response.status)).toEqual([201, 201, 201]);
     const published = await Promise.all(publications.map((response) => response.json()));
     expect(new Set(published.map((version) => version.id)).size).toBe(3);
@@ -150,6 +173,7 @@ describe("project-scoped pipelines", () => {
     expect(oldest).toEqual({
       id: expect.any(String),
       pipelineId: id,
+      indexVersionId,
       version: 1,
       createdAt: expect.any(String),
       configuration: {
@@ -161,6 +185,13 @@ describe("project-scoped pipelines", () => {
       },
     });
 
+    const replacementId = await seedIndex(project.id);
+    const replacement = await request(versions, "POST", { indexVersionId: replacementId });
+    expect(replacement.status).toBe(201);
+    await expect(replacement.json()).resolves.toMatchObject({
+      version: 4,
+      indexVersionId: replacementId,
+    });
     const versionPath = `${versions}/${oldest.id}`;
     expect((await request(pipeline, "PATCH", { name: "Renamed" })).status).toBe(200);
     expect((await request(versionPath, "PATCH", { configuration: {} })).status).toBe(404);
@@ -179,6 +210,7 @@ describe("project-scoped pipelines", () => {
       .insert(projects)
       .values([{ name: "Owner" }, { name: "Other" }])
       .returning();
+    const indexVersionId = await seedIndex(owner.id);
     const collection = `${owner.id}/pipelines`;
     const baseline = await request(collection, "POST", { name: "Baseline" });
     const experiment = await request(collection, "POST", { name: "Experiment" });
@@ -187,12 +219,13 @@ describe("project-scoped pipelines", () => {
     const versions = `${collection}/${baselineId}/versions`;
     const experimentVersions = `${collection}/${experimentId}/versions`;
     const foreignVersions = `${other.id}/pipelines/${baselineId}/versions`;
-    const published = await request(versions, "POST", {});
+    const published = await request(versions, "POST", { indexVersionId });
+    expect(published.status).toBe(201);
     const { id: versionId } = await published.json();
 
     for (const response of [
       await request(foreignVersions),
-      await request(foreignVersions, "POST", {}),
+      await request(foreignVersions, "POST", { indexVersionId }),
       await request(`${foreignVersions}/${versionId}`),
     ]) {
       expect(response.status).toBe(404);
@@ -210,14 +243,34 @@ describe("project-scoped pipelines", () => {
     await expect(invalidId.json()).resolves.toMatchObject({
       error: { code: "INVALID_PIPELINE_VERSION_ID" },
     });
-    const unsupported = await request(experimentVersions, "POST", { topK: 10 });
-    expect(unsupported.status).toBe(400);
-    await expect(unsupported.json()).resolves.toMatchObject({
-      error: { code: "INVALID_PIPELINE_VERSION" },
+    for (const body of [{}, { indexVersionId: "invalid" }, { indexVersionId, topK: 10 }]) {
+      const invalid = await request(experimentVersions, "POST", body);
+      expect(invalid.status).toBe(400);
+      await expect(invalid.json()).resolves.toMatchObject({
+        error: { code: "INVALID_PIPELINE_VERSION" },
+      });
+    }
+    const foreignIndexId = await seedIndex(other.id);
+    for (const unavailableId of [randomUUID(), foreignIndexId]) {
+      const unavailable = await request(experimentVersions, "POST", {
+        indexVersionId: unavailableId,
+      });
+      expect(unavailable.status).toBe(404);
+      await expect(unavailable.json()).resolves.toMatchObject({
+        error: { code: "INDEX_VERSION_NOT_FOUND" },
+      });
+    }
+    const incompatibleId = await seedIndex(owner.id, 1024);
+    const incompatible = await request(experimentVersions, "POST", {
+      indexVersionId: incompatibleId,
     });
-    const experimentVersion = await request(experimentVersions, "POST", {});
+    expect(incompatible.status).toBe(409);
+    await expect(incompatible.json()).resolves.toMatchObject({
+      error: { code: "INDEX_EMBEDDING_UNSUPPORTED" },
+    });
+    const experimentVersion = await request(experimentVersions, "POST", { indexVersionId });
     expect(experimentVersion.status).toBe(201);
-    await expect(experimentVersion.json()).resolves.toMatchObject({ version: 1 });
+    await expect(experimentVersion.json()).resolves.toMatchObject({ version: 1, indexVersionId });
   });
 
   it("removes pipelines and their versions when the project is deleted", async () => {
@@ -228,14 +281,27 @@ describe("project-scoped pipelines", () => {
     const created = await request(`${project.id}/pipelines`, "POST", { name: "Baseline" });
     expect(created.status).toBe(201);
     const { id } = await created.json();
-    const published = await request(`${project.id}/pipelines/${id}/versions`, "POST", {});
+    const versions = `${project.id}/pipelines/${id}/versions`;
+    const [legacy] = await database.db
+      .insert(pipelineVersions)
+      .values({ pipelineId: id, version: 1, configuration: {} })
+      .returning();
+    await expect((await request(`${versions}/${legacy.id}`)).json()).resolves.toMatchObject({
+      version: 1,
+      indexVersionId: null,
+    });
+    const indexVersionId = await seedIndex(project.id);
+    const published = await request(versions, "POST", { indexVersionId });
     expect(published.status).toBe(201);
-    const { id: versionId } = await published.json();
+    await expect(published.json()).resolves.toMatchObject({ version: 2, indexVersionId });
 
     expect((await request(project.id, "DELETE")).status).toBe(204);
     await expect(database.db.$count(pipelines, eq(pipelines.id, id))).resolves.toBe(0);
     await expect(
-      database.db.$count(pipelineVersions, eq(pipelineVersions.id, versionId)),
+      database.db.$count(pipelineVersions, eq(pipelineVersions.pipelineId, id)),
+    ).resolves.toBe(0);
+    await expect(
+      database.db.$count(indexVersions, eq(indexVersions.id, indexVersionId)),
     ).resolves.toBe(0);
   });
 });

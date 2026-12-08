@@ -252,6 +252,34 @@ describe("project-scoped index versions", () => {
     expect(result.matches.map(({ filename }) => filename)).toEqual(["shipping.txt"]);
   });
 
+  it("keeps pipeline version references after a source deletion and rejects new bindings", async () => {
+    const scope = await createScope();
+    const source = await upload(scope, "returns.txt", "Returns are accepted.");
+    const run = await ingest(scope, source.documentVersionId);
+    const index = await publishIndexVersion(database.db, { ...scope, ingestionRunIds: [run.id] });
+    const pipelinesPath = `/projects/${scope.projectId}/pipelines`;
+    const created = await postJson(pipelinesPath, { name: "Support" });
+    expect(created.status).toBe(201);
+    const { id: pipelineId } = await created.json();
+    const versionsPath = `${pipelinesPath}/${pipelineId}/versions`;
+    const body = { indexVersionId: index.id };
+    const published = await postJson(versionsPath, body);
+    expect(published.status).toBe(201);
+    const version = await published.json();
+    expect(version).toMatchObject(body);
+
+    await deleteDocumentVersion(database.db, storageDirectory!, { ...scope, ...source });
+
+    const rejected = await postJson(versionsPath, body);
+    expect(rejected.status).toBe(409);
+    await expect(rejected.json()).resolves.toMatchObject({
+      error: { code: "INDEX_VERSION_UNAVAILABLE" },
+    });
+    const history = await fetch(`${database.baseUrl}${versionsPath}`);
+    expect(history.status).toBe(200);
+    await expect(history.json()).resolves.toEqual([version]);
+  });
+
   it("publishes an index and returns ranked chunks through the standalone HTTP endpoint", async () => {
     httpEmbeddingFetch.mockReset().mockImplementation(async () => embeddingResponse(1));
     const scope = await createScope();

@@ -27,14 +27,16 @@ export function readPipelineVersionId(value: string) {
   return result.data;
 }
 
-const versionPublication = z.strictObject({});
+const versionPublication = z.strictObject({ indexVersionId: resourceId });
 
-export function validateVersionPublication(body: unknown) {
-  if (!versionPublication.safeParse(body).success) {
+export function readVersionPublication(body: unknown) {
+  const result = versionPublication.safeParse(body);
+  if (!result.success) {
     throw new ApiError(
       400,
       "INVALID_PIPELINE_VERSION",
-      "Send an empty JSON object to publish the default settings.",
+      "Provide an indexVersionId as a UUID to publish a pipeline version.",
     );
   }
+  return result.data;
 }

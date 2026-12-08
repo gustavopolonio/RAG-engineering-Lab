@@ -25,6 +25,7 @@ export async function findPipelineVersion(
 export async function insertNextPipelineVersion(
   db: QueryDatabase,
   pipelineId: string,
+  indexVersionId: string,
   configuration: unknown,
 ) {
   const [latest] = await db
@@ -37,6 +38,7 @@ export async function insertNextPipelineVersion(
     .insert(pipelineVersions)
     .values({
       pipelineId,
+      indexVersionId,
       version: (latest?.version ?? 0) + 1,
       configuration,
     })

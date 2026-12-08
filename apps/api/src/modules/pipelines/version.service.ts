@@ -5,10 +5,12 @@ import { defaultChunkingOptions } from "../documents/chunking.ts";
 import { defaultContextTokenBudget } from "../generation/context.ts";
 import { groundedAnswerPrompt } from "../generation/prompts.ts";
 import { generationSettings } from "../generation/service.ts";
+import { findProject } from "../projects/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
+import { requireSearchableIndex } from "../retrieval/service.ts";
 import { defaultRetrievalTopK } from "../retrieval/validation.ts";
 import { requirePipeline } from "./service.ts";
-import { readPipelineId, readPipelineVersionId, validateVersionPublication } from "./validation.ts";
+import { readPipelineId, readPipelineVersionId, readVersionPublication } from "./validation.ts";
 import {
   findPipelineVersion,
   insertNextPipelineVersion,
@@ -53,10 +55,12 @@ export function publishPipelineVersion(
 ) {
   const projectId = readProjectId(project);
   const pipelineId = readPipelineId(pipeline);
-  validateVersionPublication(body);
+  const { indexVersionId } = readVersionPublication(body);
   return db.transaction(async (tx) => {
-    // Serialize numbering and parent deletion for each pipeline.
+    // Lock the project before the pipeline so project deletion follows the same order.
+    await findProject(tx, projectId, "key share");
     await requirePipeline(tx, projectId, pipelineId, "update");
-    return insertNextPipelineVersion(tx, pipelineId, defaultPipelineConfiguration);
+    const index = await requireSearchableIndex(tx, projectId, indexVersionId);
+    return insertNextPipelineVersion(tx, pipelineId, index.id, defaultPipelineConfiguration);
   });
 }

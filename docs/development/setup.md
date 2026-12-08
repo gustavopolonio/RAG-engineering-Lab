@@ -214,15 +214,17 @@ Paths in the table are relative to `/projects/:projectId`. Pipeline records cont
 
 ### Pipeline version API
 
-Apply the [pipeline version migration](../../apps/api/drizzle/0009_create_pipeline_versions.sql). Paths are relative to `/projects/:projectId/pipelines/:pipelineId`.
+Apply the migrations through [index binding](../../apps/api/drizzle/0010_bind_pipeline_versions_to_indexes.sql). Paths are relative to `/projects/:projectId/pipelines/:pipelineId`.
 
 | Method and route | Behavior |
 | --- | --- |
 | `GET /versions` | `200` with the pipeline's versions, highest number first. |
-| `POST /versions` | `201` with a new snapshot of the current server defaults. Send an empty JSON object (`{}`). |
+| `POST /versions` | `201` with a new snapshot of the current server defaults. Send `{ "indexVersionId": "<uuid>" }` using a [published index version](#retrieval-testing-api). |
 | `GET /versions/:versionId` | `200` with the version identified by its UUID within the pipeline. |
 
-Each version returns `id`, `pipelineId`, `version`, `configuration`, and `createdAt`. Version numbers start at 1 for each pipeline. The snapshot records embedding model and dimensions, chunk size and overlap, retrieval top K, generation model and token budgets, and the prompt ID, version, and instructions. A missing or out-of-scope pipeline or version returns `404`.
+Each version returns `id`, `pipelineId`, `indexVersionId`, `version`, `configuration`, and `createdAt`. Version numbers start at 1 for each pipeline. The snapshot records embedding model and dimensions, chunk size and overlap, retrieval top K, generation model and token budgets, and the prompt ID, version, and instructions. Earlier versions with no selected index return `indexVersionId: null`. Publish a new version to bind an index.
+
+Publication returns `404 INDEX_VERSION_NOT_FOUND` for a missing index or one in another project. An index with a deleted source returns `409 INDEX_VERSION_UNAVAILABLE`. An index with an incompatible embedding model or dimensions returns `409 INDEX_EMBEDDING_UNSUPPORTED`.
 
 ### Knowledge base API
 
