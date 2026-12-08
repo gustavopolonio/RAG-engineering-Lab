@@ -36,7 +36,7 @@ export function createApp(
   app.use("/projects/:projectId/pipelines", createPipelinesRouter(db));
   app.use(
     "/projects/:projectId/knowledge-bases/:knowledgeBaseId/documents",
-    createDocumentsRouter(db, documentStorageDirectory),
+    createDocumentsRouter(db, documentStorageDirectory, openaiClient),
   );
   app.use("/projects/:projectId/knowledge-bases", createKnowledgeBasesRouter(db));
   app.use("/projects", createProjectsRouter(db));

@@ -79,7 +79,7 @@ export function RetrievalPanel({
             {indexes.map((index) => (
               <option key={index.indexVersionId} value={index.indexVersionId}>
                 {new Date(index.createdAt).toLocaleString()} · {index.members.length}{" "}
-                {index.members.length === 1 ? "source" : "sources"} ·{" "}
+                {index.members.length === 1 ? "source" : "sources"} · {index.embeddingModel} ·{" "}
                 {index.indexVersionId.slice(0, 8)}
                 {index.unavailable ? " · Unavailable" : ""}
               </option>

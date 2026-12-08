@@ -1,5 +1,5 @@
 import type OpenAI from "openai";
-import { embeddingSettings } from "../../ai/embeddings.ts";
+import { embeddingSettings, type EmbeddingModel } from "../../ai/embeddings.ts";
 import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import {
@@ -31,7 +31,11 @@ import {
   type DocumentScope,
 } from "./validation.ts";
 
-type DocumentEmbeddingOptions = { chunking?: ChunkingOptions; client?: OpenAI };
+type DocumentEmbeddingOptions = {
+  chunking?: ChunkingOptions;
+  embeddingModel?: EmbeddingModel;
+  client?: OpenAI;
+};
 
 export async function embedDocumentVersion(
   db: Database,
@@ -39,7 +43,7 @@ export async function embedDocumentVersion(
   projectId: string,
   knowledgeBaseId: string,
   documentVersionId: string,
-  { chunking, client }: DocumentEmbeddingOptions = {},
+  { chunking, client, embeddingModel }: DocumentEmbeddingOptions = {},
 ) {
   const document = await chunkDocumentVersion(
     db,
@@ -52,7 +56,7 @@ export async function embedDocumentVersion(
   if (!document) {
     return undefined;
   }
-  return embedDocumentChunks(document.documentVersionId, document.chunks, client);
+  return embedDocumentChunks(document.documentVersionId, document.chunks, client, embeddingModel);
 }
 
 // Bump this when extraction, normalization, tokenization, or windowing changes.
@@ -83,7 +87,11 @@ export async function listDocumentIngestionRuns(
   return { uploadStatus: "uploaded", runs: await selectRecentIngestionRuns(db, documentVersionId) };
 }
 
-export function createDocumentIngestionService(db: Database, storageDirectory: string) {
+export function createDocumentIngestionService(
+  db: Database,
+  storageDirectory: string,
+  client?: OpenAI,
+) {
   let activeRequests = 0;
 
   return async function startDocumentIngestion(
@@ -96,7 +104,7 @@ export function createDocumentIngestionService(db: Database, storageDirectory: s
     if (!isJson) {
       throw new ApiError(415, "INVALID_INGESTION_CONTENT_TYPE", "Send application/json.");
     }
-    const chunking = readIngestionOptions(body);
+    const options = readIngestionOptions(body);
     if (activeRequests >= maxActiveIngestionRequests) {
       throw new ApiError(429, "INGESTION_BUSY", "Ingestion capacity is full. Try again shortly.");
     }
@@ -109,7 +117,7 @@ export function createDocumentIngestionService(db: Database, storageDirectory: s
         projectId,
         knowledgeBaseId,
         documentVersionId,
-        { chunking },
+        { ...options, client },
       );
       if (!result) throw documentVersionNotFound();
       return result.run;
@@ -125,7 +133,11 @@ export async function runDocumentIngestion(
   projectId: string,
   knowledgeBaseId: string,
   documentVersionId: string,
-  { chunking = defaultChunkingOptions, client }: DocumentEmbeddingOptions = {},
+  {
+    chunking = defaultChunkingOptions,
+    embeddingModel = embeddingSettings.model,
+    client,
+  }: DocumentEmbeddingOptions = {},
 ) {
   validateChunkingOptions(chunking);
   const { sizeTokens, overlapTokens } = chunking;
@@ -142,7 +154,7 @@ export async function runDocumentIngestion(
       documentVersionId,
       processingVersion:
         version.mediaType === pdfMediaType ? pdfProcessingVersion : textProcessingVersion,
-      embeddingModel: embeddingSettings.model,
+      embeddingModel,
       sizeTokens,
       overlapTokens,
     };
@@ -161,7 +173,7 @@ export async function runDocumentIngestion(
       const chunks = chunkDocumentText(text, settings, maxDocumentChunks);
       await updateIngestionStage(db, runId, "embedding");
       publishDocumentChange(knowledgeBaseId);
-      prepared = await embedDocumentChunks(documentVersionId, chunks, client);
+      prepared = await embedDocumentChunks(documentVersionId, chunks, client, embeddingModel);
     }
     await updateIngestionStage(db, runId, "storing");
     publishDocumentChange(knowledgeBaseId);

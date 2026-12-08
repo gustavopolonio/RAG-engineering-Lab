@@ -6,8 +6,8 @@ import { eq } from "drizzle-orm";
 import OpenAI from "openai";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
-import { embeddingSettings } from "../../ai/embeddings.ts";
-import { indexVersionMembers, knowledgeBases, projects } from "../../db/schema.ts";
+import { embeddingSettings, type EmbeddingModel } from "../../ai/embeddings.ts";
+import { documentChunks, indexVersionMembers, knowledgeBases, projects } from "../../db/schema.ts";
 import type { ChunkingOptions } from "../documents/chunking.ts";
 import { deleteDocumentVersion } from "../documents/deletion.service.ts";
 import { runDocumentIngestion } from "../documents/ingestion.service.ts";
@@ -21,9 +21,13 @@ function embeddingVector(first: number, second = 0) {
   return vector;
 }
 
-function embeddingResponse(count: number, embedding = embeddingVector(1)) {
+function embeddingResponse(
+  count: number,
+  embedding = embeddingVector(1),
+  model: EmbeddingModel = embeddingSettings.model,
+) {
   return Response.json({
-    model: embeddingSettings.model,
+    model,
     usage: { prompt_tokens: count },
     data: Array.from({ length: count }, (_, index) => ({ index, embedding })),
   });
@@ -280,6 +284,126 @@ describe("project-scoped index versions", () => {
     await expect(history.json()).resolves.toEqual([version]);
   });
 
+  it("persists model-specific runs and searches with the model selected by the index", async () => {
+    const largeModel = "text-embedding-3-large";
+    httpEmbeddingFetch.mockReset().mockImplementation(async (_request, init) => {
+      const { input, model } = JSON.parse(String(init?.body)) as {
+        input: string[];
+        model: EmbeddingModel;
+      };
+      return embeddingResponse(
+        input.length,
+        model === largeModel ? embeddingVector(0, 1) : embeddingVector(1),
+        model,
+      );
+    });
+    const scope = await createScope();
+    const returns = await upload(scope, "returns.txt", "Returns are accepted.");
+    const shipping = await upload(scope, "shipping.txt", "Orders ship for free.");
+    const projectPath = `/projects/${scope.projectId}`;
+    const basePath = `${projectPath}/knowledge-bases/${scope.knowledgeBaseId}`;
+    const returnsRuns = `${basePath}/documents/${returns.documentVersionId}/ingestion-runs`;
+    const shippingRuns = `${basePath}/documents/${shipping.documentVersionId}/ingestion-runs`;
+
+    const invalid = await postJson(returnsRuns, { embeddingModel: "unsupported" });
+    expect(invalid.status).toBe(400);
+    await expect(invalid.json()).resolves.toMatchObject({
+      error: { code: "INVALID_INGESTION_OPTIONS" },
+    });
+    expect(httpEmbeddingFetch).not.toHaveBeenCalled();
+
+    const baseline = await postJson(returnsRuns, {});
+    const alternate = await postJson(returnsRuns, { embeddingModel: largeModel });
+    const other = await postJson(shippingRuns, {});
+    expect([baseline.status, alternate.status, other.status]).toEqual([201, 201, 201]);
+    const baselineRun = await baseline.json();
+    const largeRun = await alternate.json();
+    const shippingRun = await other.json();
+    expect(baselineRun).toMatchObject({
+      status: "ready",
+      embeddingModel: embeddingSettings.model,
+      reused: false,
+    });
+    expect(largeRun).toMatchObject({ status: "ready", embeddingModel: largeModel, reused: false });
+    expect(shippingRun.status).toBe("ready");
+    await expect((await fetch(database.baseUrl + returnsRuns)).json()).resolves.toMatchObject({
+      runs: expect.arrayContaining([
+        expect.objectContaining({ id: baselineRun.id, embeddingModel: embeddingSettings.model }),
+        expect.objectContaining({ id: largeRun.id, embeddingModel: largeModel }),
+      ]),
+    });
+    const chunks = await database.db
+      .select({
+        embeddingModel: documentChunks.embeddingModel,
+        embedding: documentChunks.embedding,
+      })
+      .from(documentChunks)
+      .where(eq(documentChunks.documentVersionId, returns.documentVersionId));
+    expect(chunks).toHaveLength(2);
+    expect(chunks).toEqual(
+      expect.arrayContaining([
+        { embeddingModel: embeddingSettings.model, embedding: embeddingVector(1) },
+        { embeddingModel: largeModel, embedding: embeddingVector(0, 1) },
+      ]),
+    );
+    const retry = await postJson(returnsRuns, {
+      embeddingModel: largeModel,
+      sizeTokens: 400,
+      overlapTokens: 80,
+    });
+    expect(retry.status).toBe(201);
+    await expect(retry.json()).resolves.toMatchObject({ status: "ready", reused: true });
+    expect(httpEmbeddingFetch).toHaveBeenCalledTimes(3);
+
+    const indexPath = basePath + "/index-versions";
+    const mixed = await postJson(indexPath, { ingestionRunIds: [largeRun.id, shippingRun.id] });
+    expect(mixed.status).toBe(409);
+    await expect(mixed.json()).resolves.toMatchObject({
+      error: { code: "INDEX_EMBEDDING_MISMATCH" },
+    });
+    const largeIndexResponse = await postJson(indexPath, { ingestionRunIds: [largeRun.id] });
+    const smallIndexResponse = await postJson(indexPath, {
+      ingestionRunIds: [baselineRun.id, shippingRun.id],
+    });
+    expect([largeIndexResponse.status, smallIndexResponse.status]).toEqual([201, 201]);
+    const largeIndex = await largeIndexResponse.json();
+    const smallIndex = await smallIndexResponse.json();
+    expect(largeIndex).toMatchObject({ embeddingModel: largeModel, dimensions: 1536 });
+    expect(smallIndex).toMatchObject({ embeddingModel: embeddingSettings.model, dimensions: 1536 });
+
+    const pipelinesPath = projectPath + "/pipelines";
+    const pipelineResponse = await postJson(pipelinesPath, { name: "Support" });
+    expect(pipelineResponse.status).toBe(201);
+    const pipeline = await pipelineResponse.json();
+    const version = await postJson(`${pipelinesPath}/${pipeline.id}/versions`, {
+      indexVersionId: largeIndex.indexVersionId,
+    });
+    expect(version.status).toBe(201);
+    await expect(version.json()).resolves.toMatchObject({
+      configuration: { embedding: { model: largeModel, dimensions: 1536 } },
+    });
+
+    const query = "Can I return this?";
+    const search = await postJson(projectPath + "/retrieval/search", {
+      indexVersionId: largeIndex.indexVersionId,
+      query,
+    });
+    expect(search.status).toBe(200);
+    await expect(search.json()).resolves.toMatchObject({
+      matches: [{ filename: "returns.txt", similarity: 1 }],
+    });
+    const requests = httpEmbeddingFetch.mock.calls.map(([, init]) =>
+      JSON.parse(String(init?.body)),
+    );
+    expect(requests.map(({ model, dimensions }) => [model, dimensions])).toEqual([
+      [embeddingSettings.model, 1536],
+      [largeModel, 1536],
+      [embeddingSettings.model, 1536],
+      [largeModel, 1536],
+    ]);
+    expect(requests.at(-1).input).toEqual([query]);
+  });
+
   it("publishes an index and returns ranked chunks through the standalone HTTP endpoint", async () => {
     httpEmbeddingFetch.mockReset().mockImplementation(async () => embeddingResponse(1));
     const scope = await createScope();
@@ -304,6 +428,7 @@ describe("project-scoped index versions", () => {
         documentId: source.documentId,
         filename: "returns.txt",
         version: 1,
+        embeddingModel: embeddingSettings.model,
         sizeTokens: 3,
         overlapTokens: 1,
         startedAt: expect.any(String),

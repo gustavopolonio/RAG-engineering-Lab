@@ -135,7 +135,7 @@ export function DocumentInspector({
             >
               {runs.map((run) => (
                 <option key={run.id} value={run.id}>
-                  {statusLabels[run.status]} · {run.sizeTokens} tokens ·{" "}
+                  {statusLabels[run.status]} · {run.sizeTokens} tokens · {run.embeddingModel} ·{" "}
                   {new Date(run.startedAt).toLocaleString()}
                 </option>
               ))}

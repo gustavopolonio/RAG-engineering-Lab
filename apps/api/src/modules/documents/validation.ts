@@ -1,5 +1,6 @@
 import { extname } from "node:path";
 import { z } from "zod";
+import { supportedEmbeddingModel } from "../../ai/embeddings.ts";
 import { ApiError } from "../../http/errors.ts";
 import { resourceId } from "../../http/validation.ts";
 import { readKnowledgeBaseId } from "../knowledge-bases/validation.ts";
@@ -17,11 +18,20 @@ export function readDocumentScope(scope: DocumentScope): DocumentScope {
     knowledgeBaseId: readKnowledgeBaseId(scope.knowledgeBaseId),
   };
 }
+const embeddingModel = supportedEmbeddingModel.optional();
 const ingestionOptions = z.union([
   z
-    .strictObject({ sizeTokens: z.int().positive(), overlapTokens: z.int().nonnegative() })
-    .refine(({ sizeTokens, overlapTokens }) => overlapTokens < sizeTokens),
-  z.strictObject({}).transform(() => undefined),
+    .strictObject({
+      sizeTokens: z.int().positive(),
+      overlapTokens: z.int().nonnegative(),
+      embeddingModel,
+    })
+    .refine(({ sizeTokens, overlapTokens }) => overlapTokens < sizeTokens)
+    .transform(({ sizeTokens, overlapTokens, embeddingModel }) => ({
+      chunking: { sizeTokens, overlapTokens },
+      embeddingModel,
+    })),
+  z.strictObject({ embeddingModel }),
 ]);
 
 export function readDocumentId(value: string) {
@@ -75,7 +85,7 @@ export function readIngestionOptions(body: unknown) {
     throw new ApiError(
       400,
       "INVALID_INGESTION_OPTIONS",
-      "Provide a positive integer sizeTokens and a nonnegative integer overlapTokens smaller than sizeTokens, or use the defaults.",
+      "Choose a supported embeddingModel. If setting sizeTokens, also provide a nonnegative overlapTokens smaller than sizeTokens.",
     );
   }
   return result.data;

@@ -48,7 +48,7 @@ export function IndexPublisher({
       {!!documents.size && !collection?.error && (
         <form onSubmit={publish}>
           <fieldset className="retrieval-form" disabled={!!action.pending}>
-            <legend>Choose one ready run per source</legend>
+            <legend>Choose one ready run per source, using the same embedding model</legend>
             {[...documents.values()]
               .sort((left, right) => left[0].filename.localeCompare(right[0].filename))
               .map((runs) => {
@@ -69,7 +69,7 @@ export function IndexPublisher({
                       {ordered.map((run) => (
                         <option key={run.ingestionRunId} value={run.ingestionRunId}>
                           v{run.version} · {run.sizeTokens} tokens · overlap {run.overlapTokens} ·{" "}
-                          {new Date(run.startedAt).toLocaleString()}
+                          {run.embeddingModel} · {new Date(run.startedAt).toLocaleString()}
                         </option>
                       ))}
                     </select>

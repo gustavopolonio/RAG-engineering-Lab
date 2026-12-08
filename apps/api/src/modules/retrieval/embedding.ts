@@ -5,10 +5,15 @@ import {
   embeddingDeadlineMs,
   embeddingSettings,
   maxEmbeddingInputTokens,
+  type EmbeddingSettings,
 } from "../../ai/embeddings.ts";
 import { ApiError } from "../../http/errors.ts";
 
-export async function embedQuery(query: string, client?: OpenAI) {
+export async function embedQuery(
+  query: string,
+  client?: OpenAI,
+  settings: EmbeddingSettings = embeddingSettings,
+) {
   if (!query.trim()) {
     throw new ApiError(400, "INVALID_RETRIEVAL_QUERY", "Enter a nonblank search query.");
   }
@@ -25,6 +30,7 @@ export async function embedQuery(query: string, client?: OpenAI) {
     openai,
     [query],
     AbortSignal.timeout(embeddingDeadlineMs),
+    settings,
   );
-  return { ...embeddingSettings, inputTokens, embedding: vectors[0] };
+  return { ...settings, inputTokens, embedding: vectors[0] };
 }

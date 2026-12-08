@@ -4,6 +4,7 @@ import {
   embeddingDeadlineMs,
   embeddingSettings,
   maxEmbeddingInputTokens,
+  type EmbeddingModel,
 } from "../../ai/embeddings.ts";
 import type { DocumentChunk } from "./chunking.ts";
 
@@ -14,6 +15,7 @@ export async function embedDocumentChunks(
   documentVersionId: string,
   chunks: readonly DocumentChunk[],
   client?: OpenAI,
+  model: EmbeddingModel = embeddingSettings.model,
 ) {
   if (chunks.length === 0 || chunks.length > maxDocumentChunks) {
     throw new RangeError(`Provide between 1 and ${maxDocumentChunks} chunks for embedding.`);
@@ -33,6 +35,7 @@ export async function embedDocumentChunks(
 
   const openai = client ?? new OpenAI({ logLevel: "off" });
   const signal = AbortSignal.timeout(embeddingDeadlineMs);
+  const settings = { ...embeddingSettings, model };
   const embeddedChunks: (DocumentChunk & { embedding: number[] })[] = [];
   let inputTokens = 0;
 
@@ -42,6 +45,7 @@ export async function embedDocumentChunks(
       openai,
       batch.map(({ content }) => content),
       signal,
+      settings,
     );
     inputTokens += embedded.inputTokens;
     embeddedChunks.push(
@@ -49,5 +53,5 @@ export async function embedDocumentChunks(
     );
   }
 
-  return { documentVersionId, ...embeddingSettings, inputTokens, chunks: embeddedChunks };
+  return { documentVersionId, ...settings, inputTokens, chunks: embeddedChunks };
 }

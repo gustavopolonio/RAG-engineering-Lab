@@ -219,7 +219,7 @@ Apply the migrations through [index binding](../../apps/api/drizzle/0010_bind_pi
 | Method and route | Behavior |
 | --- | --- |
 | `GET /versions` | `200` with the pipeline's versions, highest number first. |
-| `POST /versions` | `201` with a new snapshot of the current server defaults. Send `{ "indexVersionId": "<uuid>" }` using a [published index version](#retrieval-testing-api). |
+| `POST /versions` | `201` with the selected index's embedding settings and the current defaults for the remaining settings. Send `{ "indexVersionId": "<uuid>" }` using a [published index version](#retrieval-testing-api). |
 | `GET /versions/:versionId` | `200` with the version identified by its UUID within the pipeline. |
 
 Each version returns `id`, `pipelineId`, `indexVersionId`, `version`, `configuration`, and `createdAt`. Version numbers start at 1 for each pipeline. The snapshot records embedding model and dimensions, chunk size and overlap, retrieval top K, generation model and token budgets, and the prompt ID, version, and instructions. Earlier versions with no selected index return `indexVersionId: null`. Publish a new version to bind an index.
@@ -266,14 +266,18 @@ The original bytes are stored in `.rag-lab/documents` at the repository root by 
 
 To run [document embedding](../architecture/rag-pipeline.md#ingestion) with OpenAI, set `OPENAI_API_KEY` in the ignored root `.env` or the process environment. Use a key with access to the Embeddings endpoint. The API's upload and CRUD routes work without this key. The automated embedding tests use a mocked OpenAI transport and require no OpenAI credentials.
 
+Ingestion supports `text-embedding-3-small` by default and `text-embedding-3-large` on request. The API asks OpenAI for 1,536 dimensions with either model to fit the existing vector column. [OpenAI embeddings guide](https://developers.openai.com/api/docs/guides/embeddings)
+
 ### Document ingestion API
 
 After applying the [ingestion run migration](../../apps/api/drizzle/0004_create_document_ingestion_runs.sql), use the `documentVersionId` returned by the upload API.
 
 | Method and route | Behavior |
 | --- | --- |
-| `POST /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents/:documentVersionId/ingestion-runs` | Creates an attempt and runs ingestion within the request. Returns `201` with the final `ready` or `failed` run. Send optional JSON with both `sizeTokens` and `overlapTokens`. Omit the body or send `{}` to use defaults. Repeat the request to retry. |
+| `POST /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents/:documentVersionId/ingestion-runs` | Creates an attempt and runs ingestion within the request. Returns `201` with the final `ready` or `failed` run. Send optional JSON with an `embeddingModel` and, if overriding chunking, both `sizeTokens` and `overlapTokens`. Omit the body or send `{}` to use defaults. Repeat the request to retry. |
 | `GET /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents/:documentVersionId/ingestion-runs` | Returns `200` with `uploadStatus: "uploaded"` and the 20 most recent runs, newest first. Call it while a POST is running or after reconnecting to check progress. The read marks expired runs as interrupted. |
+
+To generate another set of vectors for the same document version, send `{ "embeddingModel": "text-embedding-3-large" }`. The API returns `400 INVALID_INGESTION_OPTIONS` for an unsupported model.
 
 Both routes return `404` for a missing or out-of-project version. The API runs up to two ingestion requests at a time per process and returns `429 INGESTION_BUSY` when both slots are occupied. [Ingestion lifecycle](../architecture/rag-pipeline.md#ingestion)
 
@@ -297,9 +301,9 @@ curl --json "{\"ingestionRunIds\":[\"$INGESTION_RUN_ID\"]}" \
   "http://127.0.0.1:3001/projects/$PROJECT_ID/knowledge-bases/$KNOWLEDGE_BASE_ID/index-versions"
 ```
 
-Publication returns `201` for a new index or `200` when an equivalent index already exists. The response includes `indexVersionId`, `knowledgeBaseId`, `embeddingModel`, `dimensions`, `createdAt`, and `reused`. Save `indexVersionId` as `INDEX_VERSION_ID` for the search request.
+Publication derives the embedding model from the selected runs. It returns `409 INDEX_EMBEDDING_MISMATCH` when their models differ. It returns `201` for a new index or `200` when an equivalent index already exists. The response includes `indexVersionId`, `knowledgeBaseId`, `embeddingModel`, `dimensions`, `createdAt`, and `reused`. Save `indexVersionId` as `INDEX_VERSION_ID` for the search request.
 
-`GET /projects/:projectId/knowledge-bases/:knowledgeBaseId/index-versions` lists published versions with their member settings and availability. Add `/candidates` to list ready ingestion runs for active sources eligible for publication.
+`GET /projects/:projectId/knowledge-bases/:knowledgeBaseId/index-versions` lists published versions with their member settings and availability. Add `/candidates` to list eligible ready ingestion runs and their embedding models.
 
 ```sh
 curl --json "{\"indexVersionId\":\"$INDEX_VERSION_ID\",\"query\":\"What is the return window?\",\"topK\":5}" \

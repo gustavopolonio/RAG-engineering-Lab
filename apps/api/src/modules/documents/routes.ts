@@ -1,4 +1,5 @@
 import { json, Router } from "express";
+import type OpenAI from "openai";
 import type { Database } from "../../db/client.ts";
 import { deleteDocument, deleteDocumentVersion } from "./deletion.service.ts";
 import { createDocumentIngestionService, listDocumentIngestionRuns } from "./ingestion.service.ts";
@@ -14,9 +15,9 @@ type DocumentParams = DocumentScope & { documentId: string };
 type DocumentVersionParams = DocumentParams & { documentVersionId: string };
 const parseJson = json();
 
-export function createDocumentsRouter(db: Database, storageDirectory: string) {
+export function createDocumentsRouter(db: Database, storageDirectory: string, client?: OpenAI) {
   const router = Router({ mergeParams: true });
-  const startDocumentIngestion = createDocumentIngestionService(db, storageDirectory);
+  const startDocumentIngestion = createDocumentIngestionService(db, storageDirectory, client);
 
   router.get<DocumentScope>("/events", async (request, response) => {
     const { knowledgeBaseId } = await requireDocumentScope(db, request.params);

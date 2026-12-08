@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type OpenAI from "openai";
-import { embeddingSettings } from "../../ai/embeddings.ts";
+import { embeddingSettings, supportedEmbeddingModel } from "../../ai/embeddings.ts";
 import type { Database, QueryDatabase } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { findKnowledgeBase } from "../knowledge-bases/queries.ts";
@@ -64,30 +64,40 @@ export async function listIndexCandidates(db: Database, scope: KnowledgeBaseScop
   const knowledgeBaseId = await requireIndexKnowledgeBase(db, scope);
   const runs = await selectPublishableRuns(db, knowledgeBaseId);
   return runs
-    .filter(({ embeddingModel }) => embeddingModel === embeddingSettings.model)
-    .map(({ id, documentId, filename, version, sizeTokens, overlapTokens, startedAt }) => ({
-      ingestionRunId: id,
-      documentId,
-      filename,
-      version,
-      sizeTokens,
-      overlapTokens,
-      startedAt,
-    }));
+    .filter(({ embeddingModel }) => supportedEmbeddingModel.safeParse(embeddingModel).success)
+    .map(
+      ({
+        id,
+        documentId,
+        filename,
+        version,
+        embeddingModel,
+        sizeTokens,
+        overlapTokens,
+        startedAt,
+      }) => ({
+        ingestionRunId: id,
+        documentId,
+        filename,
+        version,
+        embeddingModel,
+        sizeTokens,
+        overlapTokens,
+        startedAt,
+      }),
+    );
 }
 
 export async function publishIndexVersion(db: Database, input: IndexPublication) {
   const runIds = readIndexRunIds(input.ingestionRunIds);
-  const { model: embeddingModel, dimensions } = embeddingSettings;
+  const { dimensions } = embeddingSettings;
 
   return db.transaction(async (tx) => {
     // Serialize repeat publication and document deletion within this knowledge base.
     const knowledgeBaseId = await requireIndexKnowledgeBase(tx, input, "update");
     const runs = await selectPublishableRuns(tx, knowledgeBaseId, runIds);
-    if (
-      runs.length !== runIds.length ||
-      runs.some((run) => run.embeddingModel !== embeddingModel)
-    ) {
+    const model = supportedEmbeddingModel.safeParse(runs[0]?.embeddingModel);
+    if (runs.length !== runIds.length || !model.success) {
       throw new ApiError(
         409,
         "INDEX_MEMBERS_UNAVAILABLE",
@@ -96,6 +106,14 @@ export async function publishIndexVersion(db: Database, input: IndexPublication)
     }
     if (new Set(runs.map(({ documentId }) => documentId)).size !== runs.length) {
       throw new ApiError(400, "INVALID_INDEX_MEMBERS", "Select one ingestion run per document.");
+    }
+    const embeddingModel = model.data;
+    if (runs.some((run) => run.embeddingModel !== embeddingModel)) {
+      throw new ApiError(
+        409,
+        "INDEX_EMBEDDING_MISMATCH",
+        "Select ingestion runs that all use the same embedding model.",
+      );
     }
 
     // A retry can have a new run ID while referencing the same stored chunk set.
@@ -139,17 +157,15 @@ export async function requireSearchableIndex(
       "A source in this index was deleted. Publish a new index version.",
     );
   }
-  if (
-    index.embeddingModel !== embeddingSettings.model ||
-    index.dimensions !== embeddingSettings.dimensions
-  ) {
+  const model = supportedEmbeddingModel.safeParse(index.embeddingModel);
+  if (!model.success || index.dimensions !== embeddingSettings.dimensions) {
     throw new ApiError(
       409,
       "INDEX_EMBEDDING_UNSUPPORTED",
       "This index uses unsupported embedding settings.",
     );
   }
-  return index;
+  return { ...index, embedding: { model: model.data, dimensions: index.dimensions } };
 }
 
 export function createRetriever(db: Database, client?: OpenAI): Retriever {
@@ -159,7 +175,7 @@ export function createRetriever(db: Database, client?: OpenAI): Retriever {
       const indexVersionId = readIndexVersionId(version);
       validateRankingOptions(topK, minSimilarity);
       const index = await requireSearchableIndex(db, projectId, indexVersionId);
-      const embedding = await embedQuery(query, client);
+      const embedding = await embedQuery(query, client, index.embedding);
 
       return db.transaction(async (tx) => {
         // Recheck after the provider call and keep deletion from changing membership during ranking.

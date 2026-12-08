@@ -6,7 +6,11 @@ export type IndexMember = {
   overlapTokens: number;
 };
 
-export type IndexCandidate = IndexMember & { documentId: string; startedAt: string };
+export type IndexCandidate = IndexMember & {
+  documentId: string;
+  embeddingModel: string;
+  startedAt: string;
+};
 
 export type IndexVersion = {
   indexVersionId: string;

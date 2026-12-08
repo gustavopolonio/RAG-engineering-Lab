@@ -1,4 +1,3 @@
-import { embeddingSettings } from "../../ai/embeddings.ts";
 import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { defaultChunkingOptions } from "../documents/chunking.ts";
@@ -18,7 +17,6 @@ import {
 } from "./version.queries.ts";
 
 const defaultPipelineConfiguration = {
-  embedding: embeddingSettings,
   chunking: defaultChunkingOptions,
   retrieval: { topK: defaultRetrievalTopK },
   generation: { ...generationSettings, maxContextTokens: defaultContextTokenBudget },
@@ -61,6 +59,9 @@ export function publishPipelineVersion(
     await findProject(tx, projectId, "key share");
     await requirePipeline(tx, projectId, pipelineId, "update");
     const index = await requireSearchableIndex(tx, projectId, indexVersionId);
-    return insertNextPipelineVersion(tx, pipelineId, index.id, defaultPipelineConfiguration);
+    return insertNextPipelineVersion(tx, pipelineId, index.id, {
+      ...defaultPipelineConfiguration,
+      embedding: index.embedding,
+    });
   });
 }

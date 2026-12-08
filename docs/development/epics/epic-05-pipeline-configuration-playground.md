@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. New pipeline versions bind to a published index version. Embedding model configuration is next.
+**Completion status** In progress. Ingestion and retrieval support configurable embedding models. Generation model configuration is next.
 
 ## Objective
 
@@ -21,7 +21,7 @@ Pipeline and index versioning, configurable orchestration, persisted stage detai
 - [x] **E05-01** Implement pipeline management.
 - [x] **E05-02** Implement pipeline versioning.
 - [x] **E05-03** Implement index versioning.
-- [ ] **E05-04** Support embedding model configuration.
+- [x] **E05-04** Support embedding model configuration.
 - [ ] **E05-05** Support generation model configuration.
 - [ ] **E05-06** Support chunking configuration.
 - [ ] **E05-07** Support retrieval configuration.
@@ -43,6 +43,8 @@ E05-01 adds the pipeline record and project-scoped create, list, view, rename, a
 E05-02 records immutable snapshots of the server defaults and adds project-scoped routes to publish, list, and view versions. PostgreSQL integration tests cover concurrent numbering, snapshot preservation after renames, parent scoping, input validation, and cascading deletion. [Pipeline version API](../setup.md#pipeline-version-api)
 
 E05-03 reuses the index versioning from [E03](epic-03-retrieval-engine.md). Publishing a pipeline version selects one searchable, embedding-compatible index version in the same project. PostgreSQL integration tests cover sharing an index across pipelines, switching indexes in new versions, legacy versions, and rejection of missing, out-of-project, incompatible, or unavailable indexes. E05-09 will use the stored reference during execution. [Pipeline version API](../setup.md#pipeline-version-api)
+
+E05-04 adds model selection to the ingestion API. Index publication derives one model from its member runs. Pipeline snapshots carry the selected index's embedding settings, and retrieval uses those settings for the question. PostgreSQL integration coverage with a mocked OpenAI transport verifies separate chunk sets for the same source, same-model reuse, rejection of mixed-model publication, snapshot configuration, and search with the selected model. [Document embedding configuration](../setup.md#document-embedding-configuration)
 
 E05-08 will let users keep the default generation template or supply their own instructions in the pipeline builder. Store the selected instructions with the pipeline version so experiments can reproduce the prompt. Pass the question and retrieved passages separately as input data.
 
