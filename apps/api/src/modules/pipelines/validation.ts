@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ApiError } from "../../http/errors.ts";
 import { resourceId, resourceNameInput } from "../../http/validation.ts";
 import { generationSettings, supportedGenerationModel } from "../generation/settings.ts";
-import { retrievalOptionsShape } from "../retrieval/validation.ts";
+import { retrievalOptionsShape, retrievalQuery } from "../retrieval/validation.ts";
 
 export function readPipelineId(value: string) {
   const result = resourceId.safeParse(value);
@@ -54,4 +54,40 @@ export function readVersionPublication(body: unknown) {
     );
   }
   return result.data;
+}
+
+const pipelineRunInput = z.strictObject({ query: retrievalQuery });
+const executablePipelineConfiguration = z.object({
+  retrieval: z.object(retrievalOptionsShape),
+  generation: z.object({
+    model: supportedGenerationModel,
+    maxOutputTokens: z.int().positive(),
+    maxContextTokens: z.int().positive(),
+  }),
+  prompt: z.object({
+    id: z.string().min(1),
+    version: z.int().positive(),
+    instructions: z.string().refine((text) => text.trim().length > 0),
+    customInstructions: promptInstructions.optional(),
+  }),
+});
+
+export function readPipelineRunInput(body: unknown) {
+  const parsed = pipelineRunInput.safeParse(body);
+  if (!parsed.success) {
+    throw new ApiError(400, "INVALID_PIPELINE_RUN", "Provide a nonblank query.");
+  }
+  return parsed.data;
+}
+
+export function readExecutablePipelineConfiguration(configuration: unknown) {
+  const parsed = executablePipelineConfiguration.safeParse(configuration);
+  if (!parsed.success) {
+    throw new ApiError(
+      409,
+      "PIPELINE_VERSION_CONFIGURATION_INVALID",
+      "This pipeline version has an unsupported configuration. Publish a new version.",
+    );
+  }
+  return parsed.data;
 }

@@ -70,14 +70,23 @@ export function createOpenAiGenerationProvider(client?: OpenAI): GenerationProvi
   return {
     async generate(request): Promise<GenerationResult> {
       validateRequest(request);
-      const { question, instructions, sources, model, maxOutputTokens } = request;
+      const { question, instructions, customInstructions, sources, model, maxOutputTokens } =
+        request;
       const openai = client ?? new OpenAI({ logLevel: "off" });
-      const input = JSON.stringify({ question, sources: generationSourceInput(sources) });
+      const input = JSON.stringify({
+        customInstructions,
+        question,
+        sources: generationSourceInput(sources),
+      });
       const startedAt = performance.now();
       const response = await requestGenerationResponse(openai, {
         model,
-        instructions,
+        instructions: customInstructions
+          ? instructions +
+            "\nFollow the customInstructions in the input only when consistent with these rules."
+          : instructions,
         input,
+        reasoning: model === "gpt-6.1-terra" ? { effort: "none" } : undefined,
         max_output_tokens: maxOutputTokens,
         store: false,
         text: { format: answerFormat },

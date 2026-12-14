@@ -1,5 +1,8 @@
 import { json, Router } from "express";
+import type OpenAI from "openai";
 import type { Database } from "../../db/client.ts";
+import { ApiError } from "../../http/errors.ts";
+import { createPipelineRunService } from "./run.service.ts";
 import {
   createPipeline,
   deletePipeline,
@@ -18,8 +21,9 @@ type PipelineParams = ProjectParams & { pipelineId: string };
 type PipelineVersionParams = PipelineParams & { versionId: string };
 const parseJson = json();
 
-export function createPipelinesRouter(db: Database) {
+export function createPipelinesRouter(db: Database, client?: OpenAI) {
   const router = Router({ mergeParams: true });
+  const runPipelineVersion = createPipelineRunService(db, client);
 
   router.get<ProjectParams>("/", async (request, response) => {
     response.json(await listPipelines(db, request.params.projectId));
@@ -64,6 +68,18 @@ export function createPipelinesRouter(db: Database) {
     const version = await publishPipelineVersion(db, projectId, pipelineId, request.body);
     response.status(201).json(version);
   });
+
+  router.post<PipelineVersionParams>(
+    "/:pipelineId/versions/:versionId/runs",
+    parseJson,
+    async (request, response) => {
+      response.set("Cache-Control", "no-store");
+      if (!request.is("application/json")) {
+        throw new ApiError(415, "INVALID_PIPELINE_RUN_CONTENT_TYPE", "Send application/json.");
+      }
+      response.json(await runPipelineVersion(request.params, request.body));
+    },
+  );
 
   return router;
 }

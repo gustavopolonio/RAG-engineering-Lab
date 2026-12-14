@@ -226,15 +226,28 @@ Each version returns `id`, `pipelineId`, `indexVersionId`, `version`, `configura
 
 The selected index supplies `configuration.chunking`. When the member runs all use the same settings, it contains `sizeTokens` and `overlapTokens`. When they differ, it contains a `variants` array of the distinct setting pairs. To change chunking, [re-ingest the document versions](#document-ingestion-api), publish an index from the new runs, and publish a pipeline version using that index.
 
-Set `generationModel` to `gpt-6-luna` (the default when omitted) or `gpt-6.1-terra`. The selection is saved in `configuration.generation.model`. Publish a new version with the same `indexVersionId` to change only the answer model. E05-09 will use the saved choice when executing a pipeline version. [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) · [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
+Set `generationModel` to `gpt-6-luna` (the default when omitted) or `gpt-6.1-terra`. The selection is saved in `configuration.generation.model`. Publish a new version with the same `indexVersionId` to change only the answer model. [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) · [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
 
-For example, send `{ "indexVersionId": "<uuid>", "topK": 10, "minSimilarity": 0.6 }` to store those values in `configuration.retrieval`. The values follow the same ranges as the [search API](#retrieval-testing-api). If omitted, `topK` defaults to 5 and the similarity filter is disabled. E05-09 will use the saved settings during pipeline execution.
+For example, send `{ "indexVersionId": "<uuid>", "topK": 10, "minSimilarity": 0.6 }` to store those values in `configuration.retrieval`. The values follow the same ranges as the [search API](#retrieval-testing-api). If omitted, `topK` defaults to 5 and the similarity filter is disabled.
 
-Send `promptInstructions` as nonblank text of up to 4,000 UTF-16 code units. For example, use `{ "indexVersionId": "<uuid>", "promptInstructions": "Answer in Brazilian Portuguese." }`. The API preserves the text in `configuration.prompt.customInstructions`, alongside the app's prompt ID, version, and grounding instructions. Omitting the field saves the default prompt on its own. [Pipeline prompt execution plan](../architecture/rag-pipeline.md#initial-query)
+Send `promptInstructions` as nonblank text of up to 4,000 UTF-16 code units. For example, use `{ "indexVersionId": "<uuid>", "promptInstructions": "Answer in Brazilian Portuguese." }`. The API preserves the text in `configuration.prompt.customInstructions`, alongside the app's prompt ID, version, and grounding instructions. Omitting the field saves the default prompt on its own. [Execution behavior](#pipeline-run-api)
 
 Publication returns `400 INVALID_PIPELINE_VERSION` for an invalid body, including an unsupported generation model, invalid retrieval settings, or prompt text containing null characters or invalid Unicode.
 
 Publication returns `404 INDEX_VERSION_NOT_FOUND` for a missing index or one in another project. An index with a deleted source returns `409 INDEX_VERSION_UNAVAILABLE`. An index with an incompatible embedding model or dimensions returns `409 INDEX_EMBEDDING_UNSUPPORTED`.
+
+### Pipeline run API
+
+Run an existing version by its UUID with an API key that can call Embeddings and Responses:
+
+```sh
+curl --json '{"query":"What is the return window?"}' \
+  "http://127.0.0.1:3001/projects/$PROJECT_ID/pipelines/$PIPELINE_ID/versions/$PIPELINE_VERSION_ID/runs"
+```
+
+The route reads the index, retrieval settings, generation model, token budgets, and prompt from the version. The request body accepts only a nonblank `query` of up to 8,191 tokens. A completed execution returns `200`, with `pipelineId`, `pipelineVersionId`, `indexVersionId`, prompt metadata, ranked `matches`, the budgeted `sources` sent to the model, and `generation` with the answer, citations, and available telemetry. If the budgeted context is empty, the API returns `insufficient_evidence` and skips generation. E05-10 will persist runs.
+
+A version outside the specified project or pipeline returns `404`. A legacy version with no index returns `409 PIPELINE_VERSION_UNBOUND`. A snapshot with unsupported execution settings returns `409 PIPELINE_VERSION_CONFIGURATION_INVALID`. Index availability and provider errors follow the existing [grounded answer API](#grounded-answer-api).
 
 ### Knowledge base API
 

@@ -33,7 +33,7 @@ export function createApp(
   );
   app.use("/projects/:projectId/retrieval", createRetrievalRouter(db, openaiClient));
   app.use("/projects/:projectId/generation", createGenerationRouter(db, openaiClient));
-  app.use("/projects/:projectId/pipelines", createPipelinesRouter(db));
+  app.use("/projects/:projectId/pipelines", createPipelinesRouter(db, openaiClient));
   app.use(
     "/projects/:projectId/knowledge-bases/:knowledgeBaseId/documents",
     createDocumentsRouter(db, documentStorageDirectory, openaiClient),

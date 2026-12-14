@@ -18,6 +18,8 @@ export type GenerationRequest = {
   question: string;
   /** Trusted instructions supplied by the application. */
   instructions: string;
+  /** User-supplied guidance subject to the application's instructions. */
+  customInstructions?: string;
   /** Ordered passages selected within the context budget, with unique source IDs. */
   sources: readonly GenerationSource[];
   model: string;

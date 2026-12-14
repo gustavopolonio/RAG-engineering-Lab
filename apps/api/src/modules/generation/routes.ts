@@ -17,7 +17,11 @@ export function createGenerationRouter(db: Database, client?: OpenAI) {
       throw new ApiError(415, "INVALID_GENERATION_CONTENT_TYPE", "Send application/json.");
     }
     const search = readRetrievalSearch(request.body);
-    response.json(await generate({ ...search, projectId: request.params.projectId }));
+    const { indexVersionId, prompt, sources, generation } = await generate({
+      ...search,
+      projectId: request.params.projectId,
+    });
+    response.json({ indexVersionId, prompt, sources, generation });
   });
 
   return router;

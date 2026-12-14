@@ -3,6 +3,7 @@ import { ApiError } from "../../http/errors.ts";
 import { resourceId } from "../../http/validation.ts";
 
 const defaultRetrievalTopK = 5;
+export const retrievalQuery = z.string().refine((query) => query.trim().length > 0);
 export const retrievalOptionsShape = {
   topK: z.int().min(1).max(50).default(defaultRetrievalTopK),
   minSimilarity: z.number().min(-1).max(1).optional(),
@@ -12,7 +13,7 @@ const indexRunIds = z.array(resourceId.transform((id) => id.toLowerCase())).min(
 const indexPublicationBody = z.strictObject({ ingestionRunIds: indexRunIds });
 const retrievalSearchBody = z.strictObject({
   indexVersionId: resourceId,
-  query: z.string().refine((query) => query.trim().length > 0),
+  query: retrievalQuery,
   ...retrievalOptionsShape,
 });
 
