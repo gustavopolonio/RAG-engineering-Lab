@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { jsonRequest, request } from "../knowledge-base/api";
-import { Feedback, LoadError } from "../knowledge-base/feedback";
+import { LoadError } from "../knowledge-base/feedback";
 import { useAction, useCollection } from "../knowledge-base/use-api";
 import { IndexPublisher } from "./publisher";
 import type { IndexVersion, SearchResult } from "./types";
@@ -21,7 +21,6 @@ export function RetrievalPanel({
   );
   const [publishing, setPublishing] = useState(false);
   const [selectedId, setSelectedId] = useState("");
-  const [publicationNotice, setPublicationNotice] = useState("");
   const indexes = collection?.items ?? [];
   const selected = selectedId
     ? indexes.find(({ indexVersionId }) => indexVersionId === selectedId)
@@ -43,17 +42,13 @@ export function RetrievalPanel({
       {publishing && (
         <IndexPublisher
           path={indexPath}
-          onPublished={({ indexVersionId, reused }) => {
+          onPublished={(indexVersionId) => {
             setSelectedId(indexVersionId);
             setPublishing(false);
-            setPublicationNotice(
-              reused ? "Selected the existing index version." : "Index version published.",
-            );
             refresh();
           }}
         />
       )}
-      {publicationNotice && <Feedback feedback={{ error: false, message: publicationNotice }} />}
       {!collection && <p role="status">Loading index versions…</p>}
       {collection?.error && <LoadError message={collection.error} retry={refresh} />}
       {updatesPaused && (
@@ -70,10 +65,7 @@ export function RetrievalPanel({
           <select
             id="retrieval-index-version"
             value={selected?.indexVersionId ?? ""}
-            onChange={(event) => {
-              setSelectedId(event.target.value);
-              setPublicationNotice("");
-            }}
+            onChange={(event) => setSelectedId(event.target.value)}
           >
             {!selected && <option value="">Choose an index</option>}
             {indexes.map((index) => (
@@ -193,7 +185,6 @@ function RetrievalSearch({
           </button>
         </fieldset>
       </form>
-      {current && <Feedback feedback={action.feedback} />}
       {current && result && result.matches.length > 0 && (
         <section className="retrieval-results" aria-label="Ranked matches">
           <h4>Matches for “{submission?.query}”</h4>

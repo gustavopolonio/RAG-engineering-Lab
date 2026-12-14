@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { jsonRequest, request, type KnowledgeBase } from "../knowledge-base/api";
-import { Feedback, LoadError } from "../knowledge-base/feedback";
+import { LoadError } from "../knowledge-base/feedback";
 import { useAction, useCollection } from "../knowledge-base/use-api";
 import type { IndexVersion } from "../retrieval/types";
 import type { PipelineVersion } from "./types";
@@ -187,7 +187,6 @@ function VersionForm({
           </button>
         </fieldset>
       </form>
-      <Feedback feedback={action.feedback} />
     </section>
   );
 }

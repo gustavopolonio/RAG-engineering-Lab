@@ -4,7 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { PipelineWorkspace } from "../pipelines/workspace";
 import { RetrievalPanel } from "../retrieval/panel";
 import { jsonRequest, projectsPath, request, type KnowledgeBase, type Project } from "./api";
-import { Feedback, LoadError } from "./feedback";
+import { LoadError } from "./feedback";
 import { NameForm } from "./name-form";
 import { SourcePanel } from "./sources";
 import { useAction, useCollection } from "./use-api";
@@ -60,7 +60,6 @@ export function KnowledgeBaseWorkspace() {
           onSubmit={createProject}
         />
       )}
-      <Feedback feedback={action.feedback} />
       {collection?.error && <LoadError message={collection.error} retry={refresh} />}
     </div>
   );
@@ -315,7 +314,6 @@ function ProjectKnowledgeBases({
               </div>
             </div>
           )}
-          <Feedback feedback={action.feedback} />
           <nav className="workspace-views" aria-label="Knowledge base views">
             <button
               type="button"
@@ -369,7 +367,6 @@ function ProjectKnowledgeBases({
               </button>
             </>
           )}
-          <Feedback feedback={action.feedback} />
         </section>
       )}
     </>

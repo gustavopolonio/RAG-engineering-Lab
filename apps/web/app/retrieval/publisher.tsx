@@ -2,7 +2,7 @@
 
 import type { FormEvent } from "react";
 import { jsonRequest, request } from "../knowledge-base/api";
-import { Feedback, LoadError } from "../knowledge-base/feedback";
+import { LoadError } from "../knowledge-base/feedback";
 import { useAction, useCollection } from "../knowledge-base/use-api";
 import type { IndexCandidate } from "./types";
 
@@ -11,7 +11,7 @@ export function IndexPublisher({
   onPublished,
 }: {
   path: string;
-  onPublished: (index: { indexVersionId: string; reused: boolean }) => void;
+  onPublished: (indexVersionId: string) => void;
 }) {
   const { collection, refresh } = useCollection<IndexCandidate>(path + "/candidates");
   const action = useAction();
@@ -33,8 +33,8 @@ export function IndexPublisher({
         path,
         jsonRequest("POST", { ingestionRunIds }),
       );
-      onPublished(index);
-      return "Index version published.";
+      onPublished(index.indexVersionId);
+      return index.reused ? "Selected the existing index version." : "Index version published.";
     });
   }
 
@@ -82,7 +82,6 @@ export function IndexPublisher({
           </fieldset>
         </form>
       )}
-      <Feedback feedback={action.feedback} />
     </div>
   );
 }

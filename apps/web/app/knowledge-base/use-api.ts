@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useToast } from "../ui/toast";
 import { request } from "./api";
 
 type Collection<T> = { items: T[]; error?: string };
@@ -72,23 +73,22 @@ export function messageFor(error: unknown) {
 
 export function useAction() {
   const [pending, setPending] = useState<string>();
-  const [feedback, setFeedback] = useState<{ message: string; error: boolean }>();
+  const notify = useToast();
   const busy = useRef(false);
 
   async function run(action: string, execute: () => Promise<string>) {
     if (busy.current) return;
     busy.current = true;
     setPending(action);
-    setFeedback(undefined);
     try {
-      setFeedback({ message: await execute(), error: false });
+      notify({ message: await execute(), error: false });
     } catch (error) {
-      setFeedback({ message: messageFor(error), error: true });
+      notify({ message: messageFor(error), error: true });
     } finally {
       busy.current = false;
       setPending(undefined);
     }
   }
 
-  return { pending, feedback, run };
+  return { pending, run };
 }

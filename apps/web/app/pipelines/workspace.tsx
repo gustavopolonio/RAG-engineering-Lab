@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { jsonRequest, projectsPath, request, type Project } from "../knowledge-base/api";
-import { Feedback, LoadError } from "../knowledge-base/feedback";
+import { LoadError } from "../knowledge-base/feedback";
 import { NameForm } from "../knowledge-base/name-form";
 import { useAction, useCollection } from "../knowledge-base/use-api";
 import type { Pipeline } from "./types";
@@ -67,7 +67,6 @@ export function PipelineWorkspace({
               onSubmit={createPipeline}
             />
           )}
-          <Feedback feedback={action.feedback} />
           {!collection && <p role="status">Loading pipelines…</p>}
           {collection?.error && <LoadError message={collection.error} retry={refresh} />}
           <ul className="collection-list">

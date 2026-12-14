@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { request, type IngestionRun, type SourceDocument } from "./api";
-import { Feedback, LoadError } from "./feedback";
+import { LoadError } from "./feedback";
 import { DocumentInspector } from "./inspector";
 import { useAction, useCollection } from "./use-api";
 
@@ -129,7 +129,6 @@ export function SourcePanel({ path }: { path: string }) {
           {action.pending === "upload" ? "Uploading…" : "Upload file"}
         </button>
       </form>
-      <Feedback feedback={action.feedback} />
       <div className="sources-heading">
         <h3>Source files</h3>
         {collection && !collection.error && (
