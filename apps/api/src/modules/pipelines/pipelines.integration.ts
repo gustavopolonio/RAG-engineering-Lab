@@ -205,6 +205,52 @@ describe("project-scoped pipelines", () => {
     ).resolves.toBe(0);
   });
 
+  it("preserves each generation model choice across versions that share an index", async () => {
+    const [project] = await database.db
+      .insert(projects)
+      .values({ name: "Model comparison" })
+      .returning();
+    const indexVersionId = await seedIndex(project.id);
+    const collection = `${project.id}/pipelines`;
+    const created = await request(collection, "POST", { name: "Support" });
+    expect(created.status).toBe(201);
+    const { id: pipelineId } = await created.json();
+    const versions = `${collection}/${pipelineId}/versions`;
+
+    const initialResponse = await request(versions, "POST", { indexVersionId });
+    expect(initialResponse.status).toBe(201);
+    const initial = await initialResponse.json();
+    expect(initial).toMatchObject({
+      indexVersionId,
+      version: 1,
+      configuration: { generation: { model: "gpt-6-luna" } },
+    });
+
+    for (const generationModel of ["text-embedding-3-small", "unlisted-model", "", null]) {
+      const invalid = await request(versions, "POST", { indexVersionId, generationModel });
+      expect(invalid.status).toBe(400);
+      await expect(invalid.json()).resolves.toMatchObject({
+        error: { code: "INVALID_PIPELINE_VERSION" },
+      });
+    }
+
+    const generationModel = "gpt-6.1-terra";
+    const alternateResponse = await request(versions, "POST", { indexVersionId, generationModel });
+    expect(alternateResponse.status).toBe(201);
+    const alternate = await alternateResponse.json();
+    expect(alternate).toMatchObject({
+      indexVersionId,
+      version: 2,
+      configuration: {
+        ...initial.configuration,
+        generation: { ...initial.configuration.generation, model: generationModel },
+      },
+    });
+    const history = await request(versions);
+    expect(history.status).toBe(200);
+    await expect(history.json()).resolves.toEqual([alternate, initial]);
+  });
+
   it("scopes versions to their project and pipeline and validates publication inputs", async () => {
     const [owner, other] = await database.db
       .insert(projects)

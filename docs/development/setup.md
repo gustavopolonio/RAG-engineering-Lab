@@ -219,10 +219,14 @@ Apply the migrations through [index binding](../../apps/api/drizzle/0010_bind_pi
 | Method and route | Behavior |
 | --- | --- |
 | `GET /versions` | `200` with the pipeline's versions, highest number first. |
-| `POST /versions` | `201` with the selected index's embedding settings and the current defaults for the remaining settings. Send `{ "indexVersionId": "<uuid>" }` using a [published index version](#retrieval-testing-api). |
+| `POST /versions` | `201` with a configuration snapshot. Send an `indexVersionId` from a [published index version](#retrieval-testing-api) and optionally a `generationModel`. |
 | `GET /versions/:versionId` | `200` with the version identified by its UUID within the pipeline. |
 
 Each version returns `id`, `pipelineId`, `indexVersionId`, `version`, `configuration`, and `createdAt`. Version numbers start at 1 for each pipeline. The snapshot records embedding model and dimensions, chunk size and overlap, retrieval top K, generation model and token budgets, and the prompt ID, version, and instructions. Earlier versions with no selected index return `indexVersionId: null`. Publish a new version to bind an index.
+
+Set `generationModel` to `gpt-6-luna` (the default when omitted) or `gpt-6.1-terra`. The selection is saved in `configuration.generation.model`. Publish a new version with the same `indexVersionId` to change only the answer model. E05-09 will use the saved choice when executing a pipeline version. [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) · [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
+
+Publication returns `400 INVALID_PIPELINE_VERSION` for an invalid request body, including an unsupported generation model.
 
 Publication returns `404 INDEX_VERSION_NOT_FOUND` for a missing index or one in another project. An index with a deleted source returns `409 INDEX_VERSION_UNAVAILABLE`. An index with an incompatible embedding model or dimensions returns `409 INDEX_EMBEDDING_UNSUPPORTED`.
 

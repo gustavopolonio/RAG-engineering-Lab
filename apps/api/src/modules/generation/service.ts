@@ -6,8 +6,8 @@ import { buildGenerationSources } from "./context.ts";
 import type { GenerationResult } from "./contracts.ts";
 import { createOpenAiGenerationProvider } from "./openai-provider.ts";
 import { groundedAnswerPrompt } from "./prompts.ts";
+import { generationSettings } from "./settings.ts";
 
-export const generationSettings = { model: "gpt-6-luna", maxOutputTokens: 400 } as const;
 const insufficientEvidenceAnswer =
   "The retrieved sources do not provide enough evidence to answer this question.";
 

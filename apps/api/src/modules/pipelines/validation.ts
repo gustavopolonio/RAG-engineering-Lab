@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ApiError } from "../../http/errors.ts";
 import { resourceId, resourceNameInput } from "../../http/validation.ts";
+import { generationSettings, supportedGenerationModel } from "../generation/settings.ts";
 
 export function readPipelineId(value: string) {
   const result = resourceId.safeParse(value);
@@ -27,7 +28,10 @@ export function readPipelineVersionId(value: string) {
   return result.data;
 }
 
-const versionPublication = z.strictObject({ indexVersionId: resourceId });
+const versionPublication = z.strictObject({
+  indexVersionId: resourceId,
+  generationModel: supportedGenerationModel.default(generationSettings.model),
+});
 
 export function readVersionPublication(body: unknown) {
   const result = versionPublication.safeParse(body);
@@ -35,7 +39,7 @@ export function readVersionPublication(body: unknown) {
     throw new ApiError(
       400,
       "INVALID_PIPELINE_VERSION",
-      "Provide an indexVersionId as a UUID to publish a pipeline version.",
+      "Provide an indexVersionId as a UUID and, optionally, a supported generationModel.",
     );
   }
   return result.data;

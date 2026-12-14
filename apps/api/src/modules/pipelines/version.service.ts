@@ -3,7 +3,7 @@ import { ApiError } from "../../http/errors.ts";
 import { defaultChunkingOptions } from "../documents/chunking.ts";
 import { defaultContextTokenBudget } from "../generation/context.ts";
 import { groundedAnswerPrompt } from "../generation/prompts.ts";
-import { generationSettings } from "../generation/service.ts";
+import { generationSettings } from "../generation/settings.ts";
 import { findProject } from "../projects/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
 import { requireSearchableIndex } from "../retrieval/service.ts";
@@ -15,13 +15,6 @@ import {
   insertNextPipelineVersion,
   selectPipelineVersions,
 } from "./version.queries.ts";
-
-const defaultPipelineConfiguration = {
-  chunking: defaultChunkingOptions,
-  retrieval: { topK: defaultRetrievalTopK },
-  generation: { ...generationSettings, maxContextTokens: defaultContextTokenBudget },
-  prompt: groundedAnswerPrompt,
-} as const;
 
 export async function listPipelineVersions(db: Database, project: string, pipeline: string) {
   const projectId = readProjectId(project);
@@ -53,15 +46,22 @@ export function publishPipelineVersion(
 ) {
   const projectId = readProjectId(project);
   const pipelineId = readPipelineId(pipeline);
-  const { indexVersionId } = readVersionPublication(body);
+  const { indexVersionId, generationModel } = readVersionPublication(body);
   return db.transaction(async (tx) => {
     // Lock the project before the pipeline so project deletion follows the same order.
     await findProject(tx, projectId, "key share");
     await requirePipeline(tx, projectId, pipelineId, "update");
     const index = await requireSearchableIndex(tx, projectId, indexVersionId);
     return insertNextPipelineVersion(tx, pipelineId, index.id, {
-      ...defaultPipelineConfiguration,
       embedding: index.embedding,
+      chunking: defaultChunkingOptions,
+      retrieval: { topK: defaultRetrievalTopK },
+      generation: {
+        model: generationModel,
+        maxOutputTokens: generationSettings.maxOutputTokens,
+        maxContextTokens: defaultContextTokenBudget,
+      },
+      prompt: groundedAnswerPrompt,
     });
   });
 }
