@@ -770,15 +770,25 @@ describe("project-scoped document uploads", () => {
     });
     await expectError(await fetch(otherUrl), 404, "DOCUMENT_VERSION_NOT_FOUND");
     await expectError(await fetch(otherUrl, { method: "POST" }), 404, "DOCUMENT_VERSION_NOT_FOUND");
-    await expectError(
-      await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sizeTokens: 10, overlapTokens: 10 }),
-      }),
-      400,
-      "INVALID_INGESTION_OPTIONS",
-    );
+    for (const body of [
+      { sizeTokens: 0, overlapTokens: 0 },
+      { sizeTokens: 10.5, overlapTokens: 0 },
+      { sizeTokens: 8192, overlapTokens: 0 },
+      { sizeTokens: 10, overlapTokens: -1 },
+      { sizeTokens: 10, overlapTokens: 10 },
+      { sizeTokens: 10 },
+    ]) {
+      await expectError(
+        await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+        400,
+        "INVALID_INGESTION_OPTIONS",
+      );
+    }
+    await expect((await fetch(url)).json()).resolves.toMatchObject({ runs: [] });
 
     // Populate the default chunk set with a mocked provider so the HTTP retry uses the cache.
     const { client } = mockChunkEmbeddings();

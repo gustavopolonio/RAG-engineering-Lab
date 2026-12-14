@@ -97,6 +97,22 @@ export async function findIndexByFingerprint(
   return index;
 }
 
+export function selectIndexChunkingOptions(db: QueryDatabase, indexVersionId: string) {
+  return db
+    .select({
+      sizeTokens: documentIngestionRuns.sizeTokens,
+      overlapTokens: documentIngestionRuns.overlapTokens,
+    })
+    .from(indexVersionMembers)
+    .innerJoin(
+      documentIngestionRuns,
+      eq(documentIngestionRuns.id, indexVersionMembers.ingestionRunId),
+    )
+    .where(eq(indexVersionMembers.indexVersionId, indexVersionId))
+    .groupBy(documentIngestionRuns.sizeTokens, documentIngestionRuns.overlapTokens)
+    .orderBy(documentIngestionRuns.sizeTokens, documentIngestionRuns.overlapTokens);
+}
+
 export async function insertIndexVersion(
   db: QueryDatabase,
   values: typeof indexVersions.$inferInsert,

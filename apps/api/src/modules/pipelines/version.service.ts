@@ -1,11 +1,11 @@
 import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
-import { defaultChunkingOptions } from "../documents/chunking.ts";
 import { defaultContextTokenBudget } from "../generation/context.ts";
 import { groundedAnswerPrompt } from "../generation/prompts.ts";
 import { generationSettings } from "../generation/settings.ts";
 import { findProject } from "../projects/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
+import { selectIndexChunkingOptions } from "../retrieval/index.queries.ts";
 import { requireSearchableIndex } from "../retrieval/service.ts";
 import { defaultRetrievalTopK } from "../retrieval/validation.ts";
 import { requirePipeline } from "./service.ts";
@@ -52,9 +52,10 @@ export function publishPipelineVersion(
     await findProject(tx, projectId, "key share");
     await requirePipeline(tx, projectId, pipelineId, "update");
     const index = await requireSearchableIndex(tx, projectId, indexVersionId);
+    const variants = await selectIndexChunkingOptions(tx, index.id);
     return insertNextPipelineVersion(tx, pipelineId, index.id, {
       embedding: index.embedding,
-      chunking: defaultChunkingOptions,
+      chunking: variants.length === 1 ? variants[0] : { variants },
       retrieval: { topK: defaultRetrievalTopK },
       generation: {
         model: generationModel,

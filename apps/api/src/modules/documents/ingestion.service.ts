@@ -1,5 +1,9 @@
 import type OpenAI from "openai";
-import { embeddingSettings, type EmbeddingModel } from "../../ai/embeddings.ts";
+import {
+  embeddingSettings,
+  maxEmbeddingInputTokens,
+  type EmbeddingModel,
+} from "../../ai/embeddings.ts";
 import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import {
@@ -141,6 +145,11 @@ export async function runDocumentIngestion(
 ) {
   validateChunkingOptions(chunking);
   const { sizeTokens, overlapTokens } = chunking;
+  if (sizeTokens > maxEmbeddingInputTokens) {
+    throw new RangeError(
+      `Chunk size cannot exceed ${maxEmbeddingInputTokens} tokens for embedding.`,
+    );
+  }
   const attempt = await db.transaction(async (tx) => {
     const version = await findActiveDocumentVersion(
       tx,

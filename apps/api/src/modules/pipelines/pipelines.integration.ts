@@ -178,7 +178,7 @@ describe("project-scoped pipelines", () => {
       createdAt: expect.any(String),
       configuration: {
         embedding: { model: "text-embedding-3-small", dimensions: 1536 },
-        chunking: { sizeTokens: 400, overlapTokens: 80 },
+        chunking: { variants: [] },
         retrieval: { topK: 5 },
         generation: { model: "gpt-6-luna", maxOutputTokens: 400, maxContextTokens: 2500 },
         prompt: groundedAnswerPrompt,

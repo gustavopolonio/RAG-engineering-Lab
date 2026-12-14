@@ -224,6 +224,8 @@ Apply the migrations through [index binding](../../apps/api/drizzle/0010_bind_pi
 
 Each version returns `id`, `pipelineId`, `indexVersionId`, `version`, `configuration`, and `createdAt`. Version numbers start at 1 for each pipeline. The snapshot records embedding model and dimensions, chunk size and overlap, retrieval top K, generation model and token budgets, and the prompt ID, version, and instructions. Earlier versions with no selected index return `indexVersionId: null`. Publish a new version to bind an index.
 
+The selected index supplies `configuration.chunking`. When the member runs all use the same settings, it contains `sizeTokens` and `overlapTokens`. When they differ, it contains a `variants` array of the distinct setting pairs. To change chunking, [re-ingest the document versions](#document-ingestion-api), publish an index from the new runs, and publish a pipeline version using that index.
+
 Set `generationModel` to `gpt-6-luna` (the default when omitted) or `gpt-6.1-terra`. The selection is saved in `configuration.generation.model`. Publish a new version with the same `indexVersionId` to change only the answer model. E05-09 will use the saved choice when executing a pipeline version. [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) · [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
 
 Publication returns `400 INVALID_PIPELINE_VERSION` for an invalid request body, including an unsupported generation model.
@@ -282,6 +284,8 @@ After applying the [ingestion run migration](../../apps/api/drizzle/0004_create_
 | `GET /projects/:projectId/knowledge-bases/:knowledgeBaseId/documents/:documentVersionId/ingestion-runs` | Returns `200` with `uploadStatus: "uploaded"` and the 20 most recent runs, newest first. Call it while a POST is running or after reconnecting to check progress. The read marks expired runs as interrupted. |
 
 To generate another set of vectors for the same document version, send `{ "embeddingModel": "text-embedding-3-large" }`. The API returns `400 INVALID_INGESTION_OPTIONS` for an unsupported model.
+
+To override chunking, send both values, for example `{ "sizeTokens": 500, "overlapTokens": 100 }`. The defaults are 400 and 80. The values must be integers. The size must be between 1 and 8,191, and overlap must be between 0 and one less than the size. The API returns `400 INVALID_INGESTION_OPTIONS` before starting a run if the settings are invalid. A valid pair can still fail during chunking if the file needs more than 4,096 chunks or a complete character cannot fit.
 
 Both routes return `404` for a missing or out-of-project version. The API runs up to two ingestion requests at a time per process and returns `429 INGESTION_BUSY` when both slots are occupied. [Ingestion lifecycle](../architecture/rag-pipeline.md#ingestion)
 

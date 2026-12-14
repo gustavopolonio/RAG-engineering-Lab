@@ -1,6 +1,6 @@
 import { extname } from "node:path";
 import { z } from "zod";
-import { supportedEmbeddingModel } from "../../ai/embeddings.ts";
+import { maxEmbeddingInputTokens, supportedEmbeddingModel } from "../../ai/embeddings.ts";
 import { ApiError } from "../../http/errors.ts";
 import { resourceId } from "../../http/validation.ts";
 import { readKnowledgeBaseId } from "../knowledge-bases/validation.ts";
@@ -22,7 +22,7 @@ const embeddingModel = supportedEmbeddingModel.optional();
 const ingestionOptions = z.union([
   z
     .strictObject({
-      sizeTokens: z.int().positive(),
+      sizeTokens: z.int().min(1).max(maxEmbeddingInputTokens),
       overlapTokens: z.int().nonnegative(),
       embeddingModel,
     })
@@ -85,7 +85,7 @@ export function readIngestionOptions(body: unknown) {
     throw new ApiError(
       400,
       "INVALID_INGESTION_OPTIONS",
-      "Choose a supported embeddingModel. If setting sizeTokens, also provide a nonnegative overlapTokens smaller than sizeTokens.",
+      `Choose a supported embeddingModel. If overriding chunking, provide an integer sizeTokens from 1 to ${maxEmbeddingInputTokens} and an integer overlapTokens from 0 to sizeTokens minus 1.`,
     );
   }
   return result.data;

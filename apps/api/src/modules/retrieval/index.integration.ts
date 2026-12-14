@@ -143,10 +143,41 @@ describe("project-scoped index versions", () => {
       publishIndexVersion(db, { ...scope, ingestionRunIds: [full.id, short.id] }),
     ).rejects.toMatchObject({ code: "INVALID_INDEX_MEMBERS" });
 
-    const fetch = vi
+    const pipelinesPath = `/projects/${scope.projectId}/pipelines`;
+    const created = await postJson(pipelinesPath, { name: "Chunking comparison" });
+    expect(created.status).toBe(201);
+    const { id: pipelineId } = await created.json();
+    const versionsPath = `${pipelinesPath}/${pipelineId}/versions`;
+    const shared = await postJson(versionsPath, { indexVersionId: index.id });
+    const mixed = await postJson(versionsPath, { indexVersionId: alternate.id });
+    expect([shared.status, mixed.status]).toEqual([201, 201]);
+    const versions = await fetch(database.baseUrl + versionsPath);
+    expect(versions.status).toBe(200);
+    await expect(versions.json()).resolves.toMatchObject([
+      {
+        indexVersionId: alternate.id,
+        configuration: {
+          chunking: {
+            variants: [
+              { sizeTokens: 3, overlapTokens: 1 },
+              { sizeTokens: 400, overlapTokens: 80 },
+            ],
+          },
+        },
+      },
+      {
+        indexVersionId: index.id,
+        configuration: { chunking: { sizeTokens: 400, overlapTokens: 80 } },
+      },
+    ]);
+
+    const embeddingFetch = vi
       .fn<typeof globalThis.fetch>()
       .mockImplementation(async () => embeddingResponse(1));
-    const retriever = createRetriever(db, new OpenAI({ apiKey: "test-key", fetch }));
+    const retriever = createRetriever(
+      db,
+      new OpenAI({ apiKey: "test-key", fetch: embeddingFetch }),
+    );
     const search = { projectId: scope.projectId, query: "How do I return an item?", topK: 20 };
     const result = await retriever.retrieve({ ...search, indexVersionId: index.id });
     expect(result.indexVersionId).toBe(index.id);
@@ -165,7 +196,7 @@ describe("project-scoped index versions", () => {
     expect(comparison.matches.find(({ filename }) => filename === "shipping.txt")?.chunkId).toBe(
       result.matches.find(({ filename }) => filename === "shipping.txt")?.chunkId,
     );
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(embeddingFetch).toHaveBeenCalledTimes(2);
   });
 
   it("rejects foreign index and knowledge base IDs before embedding", async () => {
@@ -314,7 +345,7 @@ describe("project-scoped index versions", () => {
 
     const baseline = await postJson(returnsRuns, {});
     const alternate = await postJson(returnsRuns, { embeddingModel: largeModel });
-    const other = await postJson(shippingRuns, {});
+    const other = await postJson(shippingRuns, { sizeTokens: 8191, overlapTokens: 0 });
     expect([baseline.status, alternate.status, other.status]).toEqual([201, 201, 201]);
     const baselineRun = await baseline.json();
     const largeRun = await alternate.json();
@@ -325,7 +356,7 @@ describe("project-scoped index versions", () => {
       reused: false,
     });
     expect(largeRun).toMatchObject({ status: "ready", embeddingModel: largeModel, reused: false });
-    expect(shippingRun.status).toBe("ready");
+    expect(shippingRun).toMatchObject({ status: "ready", sizeTokens: 8191, overlapTokens: 0 });
     await expect((await fetch(database.baseUrl + returnsRuns)).json()).resolves.toMatchObject({
       runs: expect.arrayContaining([
         expect.objectContaining({ id: baselineRun.id, embeddingModel: embeddingSettings.model }),
