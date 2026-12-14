@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Pipeline executions and stage details are persisted. The pipeline configuration interface is next.
+**Completion status** In progress. The pipeline configuration interface can publish and inspect versions. The interactive playground is next.
 
 ## Objective
 
@@ -29,7 +29,7 @@ Pipeline and index versioning, configurable orchestration, persisted stage detai
 - [x] **E05-09** Implement pipeline orchestration.
 - [x] **E05-10** Persist pipeline runs.
 - [x] **E05-11** Record execution details for each pipeline stage.
-- [ ] **E05-12** Create the pipeline configuration interface.
+- [x] **E05-12** Create the pipeline configuration interface.
 - [ ] **E05-13** Create the interactive playground.
 - [ ] **E05-14** Display retrieved chunks and similarity scores.
 - [ ] **E05-15** Display the context provided to the LLM.
@@ -52,13 +52,15 @@ E05-06 validates chunk size and overlap at ingestion and records the selected in
 
 E05-07 stores `topK` and an optional `minSimilarity` per pipeline version using the same validation as standalone search. PostgreSQL integration tests verify defaults, inclusive bounds, rejected inputs, and independent settings across versions sharing an index. [Pipeline version API](../setup.md#pipeline-version-api)
 
-E05-08 lets users keep the default generation template or supply their own instructions through the pipeline version API. PostgreSQL integration tests verify input boundaries, exact text preservation, and separation from the app's grounding instructions. E05-12 will expose the field in the builder. [Pipeline version API](../setup.md#pipeline-version-api)
+E05-08 lets users keep the default generation template or supply their own instructions through the pipeline version API. PostgreSQL integration tests verify input boundaries, exact text preservation, and separation from the app's grounding instructions. [Pipeline version API](../setup.md#pipeline-version-api)
 
 E05-09 executes the selected pipeline version using its saved index, retrieval settings, generation settings, and prompt. PostgreSQL integration tests with a mocked OpenAI transport verify the selected models, retrieval settings, separation of custom prompt text, citation validation, and version and index availability checks. The synchronous response includes ranked matches, generation context, and the grounded answer. [Pipeline run API](../setup.md#pipeline-run-api)
 
 E05-10 records each accepted attempt before execution and returns the run ID on completion. PostgreSQL integration coverage verifies successful and failed outcomes, interrupted-run recovery, question removal when an index loses a source, and cascading project deletion. [Pipeline run API](../setup.md#pipeline-run-api)
 
 E05-11 persists retrieval, context, and generation details with stage timing and status. PostgreSQL integration tests with a mocked provider cover completed, skipped, failed, and interrupted stages, source deletion clearing stage details, and project deletion removing traces. [Stage details and deletion](../../architecture/domain-model.md#implemented-pipeline-persistence)
+
+E05-12 adds a project-scoped pipeline builder with pipeline creation, a searchable index picker, inherited embedding and chunking settings, editable generation and retrieval settings, custom prompt instructions, and immutable version history. A Chrome smoke test against a disposable PostgreSQL database verified creating a pipeline, filtering unavailable indexes, publishing two versions, inspecting the earlier snapshot, and switching projects. [Pipeline setup](../setup.md#web-app)
 
 ## Acceptance criteria
 

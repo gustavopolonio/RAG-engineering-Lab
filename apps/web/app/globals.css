@@ -252,6 +252,41 @@ select:disabled {
   color: var(--accent-dark);
   background: var(--accent-soft);
 }
+.workspace-navigation {
+  margin: 0 0 16px;
+}
+.pipeline-editor {
+  display: grid;
+  gap: 16px;
+  margin-top: 18px;
+}
+.pipeline-card {
+  display: grid;
+  gap: 12px;
+  padding: clamp(14px, 3vw, 20px);
+}
+.pipeline-card h3 {
+  font-size: 16px;
+  font-weight: 720;
+}
+.pipeline-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 10px 14px;
+  margin: 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--background);
+  font-size: 13px;
+}
+.pipeline-settings dt {
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+.pipeline-settings dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .retrieval-panel {
   display: grid;
   gap: 12px;

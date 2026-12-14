@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
+import { PipelineWorkspace } from "../pipelines/workspace";
 import { RetrievalPanel } from "../retrieval/panel";
 import { jsonRequest, projectsPath, request, type KnowledgeBase, type Project } from "./api";
 import { Feedback, LoadError } from "./feedback";
+import { NameForm } from "./name-form";
 import { SourcePanel } from "./sources";
 import { useAction, useCollection } from "./use-api";
 
@@ -11,6 +13,7 @@ export function KnowledgeBaseWorkspace() {
   const { collection, refresh } = useCollection<Project>(projectsPath);
   const [selectedId, setSelectedId] = useState("");
   const [creating, setCreating] = useState(false);
+  const [workspace, setWorkspace] = useState<"knowledge-bases" | "pipelines">("knowledge-bases");
   const action = useAction();
   const projects = collection?.items ?? [];
   const project = projects.find(({ id }) => id === selectedId) ?? projects[0];
@@ -77,16 +80,40 @@ export function KnowledgeBaseWorkspace() {
       </header>
       <main className="dashboard">
         <div className="page-heading">
-          <h1>Knowledge bases</h1>
-          <p>Manage the source files your RAG pipelines can use.</p>
+          <h1>{workspace === "pipelines" ? "Pipelines" : "Knowledge bases"}</h1>
+          <p>
+            {workspace === "pipelines"
+              ? "Configure a pipeline and publish versions for your experiments."
+              : "Manage the source files your RAG pipelines can use."}
+          </p>
         </div>
+        <nav className="workspace-views workspace-navigation" aria-label="Workspace">
+          <button
+            type="button"
+            aria-pressed={workspace === "knowledge-bases"}
+            onClick={() => setWorkspace("knowledge-bases")}
+          >
+            Knowledge bases
+          </button>
+          <button
+            type="button"
+            aria-pressed={workspace === "pipelines"}
+            onClick={() => setWorkspace("pipelines")}
+          >
+            Pipelines
+          </button>
+        </nav>
         <div className="workspace-grid">
           {project ? (
-            <ProjectKnowledgeBases
-              key={project.id}
-              project={project}
-              projectPicker={projectPicker}
-            />
+            workspace === "pipelines" ? (
+              <PipelineWorkspace key={project.id} project={project} projectPicker={projectPicker} />
+            ) : (
+              <ProjectKnowledgeBases
+                key={project.id}
+                project={project}
+                projectPicker={projectPicker}
+              />
+            )
           ) : (
             <aside className="sidebar" aria-label="Workspace navigation">
               {projectPicker}
@@ -346,37 +373,5 @@ function ProjectKnowledgeBases({
         </section>
       )}
     </>
-  );
-}
-
-function NameForm({
-  label,
-  submit,
-  value,
-  pending,
-  onSubmit,
-}: {
-  label: string;
-  submit: string;
-  value?: string;
-  pending: boolean;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-}) {
-  const inputId = label.toLowerCase().replaceAll(" ", "-");
-  return (
-    <form className="name-form" onSubmit={onSubmit}>
-      <label htmlFor={inputId}>{label}</label>
-      <input
-        id={inputId}
-        name="name"
-        defaultValue={value}
-        required
-        placeholder="Enter a name"
-        disabled={pending}
-      />
-      <button className="button primary" type="submit" disabled={pending}>
-        {pending ? "Saving…" : submit}
-      </button>
-    </form>
   );
 }

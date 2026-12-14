@@ -124,6 +124,8 @@ Choose **Inspect** on an active source to read the original TXT or Markdown text
 
 Open **Retrieval** in a knowledge base with processed sources. Choose **New index** to select one ready run per source, or skip sources you want to leave out. Publication selects the resulting index. Switch index versions to compare runs while keeping the question and search settings. **Index sources and settings** shows the source versions and chunking options used for each index. **Search chunks** shows ranked passages, cosine similarity, and source offsets.
 
+Open **Pipelines** for the same project, then select **New pipeline** or choose an existing pipeline. In **Publish a version**, select a knowledge base and one of its searchable indexes. The preview shows the embedding model and chunking settings inherited from that index. Choose the generation model and retrieval settings, add custom prompt instructions if needed, and publish. Open **Published versions** to review and switch between immutable configuration snapshots. [Pipeline version API](#pipeline-version-api)
+
 ### API
 
 Set `DATABASE_URL` using the ignored root `.env` or your process environment, then run `pnpm --filter @rag-lab/api dev`. The [environment validator](../../apps/api/src/env.ts) checks that `DATABASE_URL` is a PostgreSQL URL and `PORT` is an integer from 0 to 65535. The port defaults to 3001 when unset. Use port 0 to have the OS choose a port for a smoke test. Configuration errors identify the affected variables without exposing their values.

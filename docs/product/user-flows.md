@@ -4,8 +4,9 @@
 
 1. In **Projects**, create a project or open an existing one. The screen also supports listing, updating, and deleting projects.
 2. In **Knowledge Base**, upload documents to a knowledge base. Inspect ingestion status, document content, chunks, and metadata as they become available.
-3. In **Pipeline Builder**, create a pipeline and select ingestion, chunking, embedding, retrieval, prompt, and generation settings. Process and index the source documents under the applicable settings. Duplicate or version pipelines to compare configurations.
-4. Open **Retrieval** in the knowledge base to publish or select an index and inspect ranked chunks and similarity scores for a question. In the planned **Playground**, inspect retrieval decisions, constructed context, the generated response, source citations, input and output token usage, estimated execution cost, latency, and the execution trace.
+3. Open **Retrieval** in the knowledge base to publish or select an index and inspect ranked chunks and similarity scores for a question. Process source documents with different embedding or chunking settings before publishing an index for those settings.
+4. Open **Pipelines**, create or select a pipeline, and choose a knowledge base and a published index. Review the index's embedding and chunking settings. Choose a generation model, top K, optional similarity cutoff, and optional custom prompt instructions. Publish a version and select earlier versions to review their saved configurations. Pipeline duplication is planned in E05-18.
+5. In the planned **Playground**, run a pipeline version and inspect retrieval decisions, constructed context, the generated response, source citations, input and output token usage, estimated execution cost, latency, and the execution trace.
 
 ## Evaluate and compare
 
