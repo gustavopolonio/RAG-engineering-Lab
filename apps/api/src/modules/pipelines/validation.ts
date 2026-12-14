@@ -30,12 +30,16 @@ export function readPipelineVersionId(value: string) {
 }
 
 const maxPromptInstructionLength = 4_000;
+// In Unicode mode, the range matches only unpaired surrogates, which PostgreSQL rejects.
+function isStorableText(text: string) {
+  return !text.includes("\u0000") && !/[\uD800-\uDFFF]/u.test(text);
+}
+
 const promptInstructions = z
   .string()
   .max(maxPromptInstructionLength)
   .refine((text) => text.trim().length > 0)
-  // With the Unicode flag, this range matches only unpaired surrogates.
-  .refine((text) => !text.includes("\u0000") && !/[\uD800-\uDFFF]/u.test(text));
+  .refine(isStorableText);
 
 const versionPublication = z.strictObject({
   indexVersionId: resourceId,
@@ -56,7 +60,7 @@ export function readVersionPublication(body: unknown) {
   return result.data;
 }
 
-const pipelineRunInput = z.strictObject({ query: retrievalQuery });
+const pipelineRunInput = z.strictObject({ query: retrievalQuery.refine(isStorableText) });
 const executablePipelineConfiguration = z.object({
   retrieval: z.object(retrievalOptionsShape),
   generation: z.object({
@@ -75,7 +79,7 @@ const executablePipelineConfiguration = z.object({
 export function readPipelineRunInput(body: unknown) {
   const parsed = pipelineRunInput.safeParse(body);
   if (!parsed.success) {
-    throw new ApiError(400, "INVALID_PIPELINE_RUN", "Provide a nonblank query.");
+    throw new ApiError(400, "INVALID_PIPELINE_RUN", "Provide a nonblank query with valid text.");
   }
   return parsed.data;
 }

@@ -1,6 +1,7 @@
 import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { findKnowledgeBase } from "../knowledge-bases/queries.ts";
+import { invalidatePipelineRunsForDocuments } from "../pipelines/run.queries.ts";
 import { publishDocumentChange } from "./events.ts";
 import { interruptIngestionRuns } from "./ingestion.queries.ts";
 import {
@@ -38,6 +39,7 @@ async function removeDocumentContent(
     await markDocumentVersionsDeleted(tx, versionIds);
     await deleteDocumentChunks(tx, versionIds);
     await interruptIngestionRuns(tx, versionIds);
+    await invalidatePipelineRunsForDocuments(tx, versionIds);
     if (versions.some(({ version }) => version === 1)) {
       await releaseUploadHash(tx, documentId);
     }

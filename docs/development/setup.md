@@ -245,9 +245,11 @@ curl --json '{"query":"What is the return window?"}' \
   "http://127.0.0.1:3001/projects/$PROJECT_ID/pipelines/$PIPELINE_ID/versions/$PIPELINE_VERSION_ID/runs"
 ```
 
-The route reads the index, retrieval settings, generation model, token budgets, and prompt from the version. The request body accepts only a nonblank `query` of up to 8,191 tokens. A completed execution returns `200`, with `pipelineId`, `pipelineVersionId`, `indexVersionId`, prompt metadata, ranked `matches`, the budgeted `sources` sent to the model, and `generation` with the answer, citations, and available telemetry. If the budgeted context is empty, the API returns `insufficient_evidence` and skips generation. E05-10 will persist runs.
+The route reads the index, retrieval settings, generation model, token budgets, and prompt from the version. The request body accepts only a nonblank `query` of up to 8,191 tokens. A completed execution returns `200`, with `runId`, `pipelineId`, `pipelineVersionId`, `indexVersionId`, prompt metadata, ranked `matches`, the budgeted `sources` sent to the model, and `generation` with the answer, citations, and available telemetry. If the budgeted context is empty, the API returns `insufficient_evidence` and skips generation.
 
 A version outside the specified project or pipeline returns `404`. A legacy version with no index returns `409 PIPELINE_VERSION_UNBOUND`. A snapshot with unsupported execution settings returns `409 PIPELINE_VERSION_CONFIGURATION_INVALID`. Index availability and provider errors follow the existing [grounded answer API](#grounded-answer-api).
+
+Apply [migration 0011](../../apps/api/drizzle/0011_create_pipeline_runs.sql) to persist run history. An accepted request creates a `running` row before any provider call. The run records the question and exact version references. On completion it stores the answer outcome, or on failure it stores a safe error code. Each request gets a separate run. The next accepted request for the same version marks unfinished runs past their 90-second deadline as failed with `PIPELINE_RUN_INTERRUPTED`. [Run persistence and deletion](../architecture/domain-model.md#implemented-pipeline-persistence)
 
 ### Knowledge base API
 

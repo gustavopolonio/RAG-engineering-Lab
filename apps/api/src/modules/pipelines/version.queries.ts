@@ -14,11 +14,13 @@ export async function findPipelineVersion(
   db: QueryDatabase,
   pipelineId: string,
   versionId: string,
+  lock?: "key share",
 ) {
-  const [version] = await db
+  const query = db
     .select()
     .from(pipelineVersions)
     .where(and(eq(pipelineVersions.pipelineId, pipelineId), eq(pipelineVersions.id, versionId)));
+  const [version] = await (lock ? query.for(lock) : query);
   return version;
 }
 

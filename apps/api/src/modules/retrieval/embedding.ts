@@ -9,11 +9,7 @@ import {
 } from "../../ai/embeddings.ts";
 import { ApiError } from "../../http/errors.ts";
 
-export async function embedQuery(
-  query: string,
-  client?: OpenAI,
-  settings: EmbeddingSettings = embeddingSettings,
-) {
+export function validateEmbeddingQuery(query: string) {
   if (!query.trim()) {
     throw new ApiError(400, "INVALID_RETRIEVAL_QUERY", "Enter a nonblank search query.");
   }
@@ -24,7 +20,14 @@ export async function embedQuery(
       `Search queries are limited to ${maxEmbeddingInputTokens} tokens.`,
     );
   }
+}
 
+export async function embedQuery(
+  query: string,
+  client?: OpenAI,
+  settings: EmbeddingSettings = embeddingSettings,
+) {
+  validateEmbeddingQuery(query);
   const openai = client ?? new OpenAI({ logLevel: "off" });
   const { vectors, inputTokens } = await embedOpenAiInputs(
     openai,

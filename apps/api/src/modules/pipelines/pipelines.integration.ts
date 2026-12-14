@@ -6,6 +6,7 @@ import { embeddingSettings } from "../../ai/embeddings.ts";
 import {
   indexVersions,
   knowledgeBases,
+  pipelineRuns,
   pipelines,
   pipelineVersions,
   projects,
@@ -436,7 +437,7 @@ describe("project-scoped pipelines", () => {
     await expect(experimentVersion.json()).resolves.toMatchObject({ version: 1, indexVersionId });
   });
 
-  it("removes pipelines and their versions when the project is deleted", async () => {
+  it("removes pipelines, versions, and run history when the project is deleted", async () => {
     const [project] = await database.db
       .insert(projects)
       .values({ name: "Temporary project" })
@@ -456,9 +457,23 @@ describe("project-scoped pipelines", () => {
     const indexVersionId = await seedIndex(project.id);
     const published = await request(versions, "POST", { indexVersionId });
     expect(published.status).toBe(201);
-    await expect(published.json()).resolves.toMatchObject({ version: 2, indexVersionId });
+    const version = await published.json();
+    expect(version).toMatchObject({ version: 2, indexVersionId });
+    const [run] = await database.db
+      .insert(pipelineRuns)
+      .values({
+        pipelineVersionId: version.id,
+        indexVersionId,
+        query: "Do you offer returns?",
+        status: "completed",
+        outcome: "answered",
+        finishedAt: new Date(),
+        deadlineAt: new Date(Date.now() + 90_000),
+      })
+      .returning();
 
     expect((await request(project.id, "DELETE")).status).toBe(204);
+    await expect(database.db.$count(pipelineRuns, eq(pipelineRuns.id, run.id))).resolves.toBe(0);
     await expect(database.db.$count(pipelines, eq(pipelines.id, id))).resolves.toBe(0);
     await expect(
       database.db.$count(pipelineVersions, eq(pipelineVersions.pipelineId, id)),

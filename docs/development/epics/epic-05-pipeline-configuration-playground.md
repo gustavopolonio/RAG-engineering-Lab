@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Published pipeline versions can be executed through the API. Run persistence is next.
+**Completion status** In progress. Pipeline executions are persisted. Recording stage details is next.
 
 ## Objective
 
@@ -27,7 +27,7 @@ Pipeline and index versioning, configurable orchestration, persisted stage detai
 - [x] **E05-07** Support retrieval configuration.
 - [x] **E05-08** Support prompt configuration.
 - [x] **E05-09** Implement pipeline orchestration.
-- [ ] **E05-10** Persist pipeline runs.
+- [x] **E05-10** Persist pipeline runs.
 - [ ] **E05-11** Record execution details for each pipeline stage.
 - [ ] **E05-12** Create the pipeline configuration interface.
 - [ ] **E05-13** Create the interactive playground.
@@ -54,7 +54,9 @@ E05-07 stores `topK` and an optional `minSimilarity` per pipeline version using 
 
 E05-08 lets users keep the default generation template or supply their own instructions through the pipeline version API. PostgreSQL integration tests verify input boundaries, exact text preservation, and separation from the app's grounding instructions. E05-12 will expose the field in the builder. [Pipeline version API](../setup.md#pipeline-version-api)
 
-E05-09 executes the selected pipeline version using its saved index, retrieval settings, generation settings, and prompt. PostgreSQL integration tests with a mocked OpenAI transport verify the selected models, retrieval settings, separation of custom prompt text, citation validation, and version and index availability checks. The synchronous response includes ranked matches, generation context, and the grounded answer. Run history and stage details are covered by E05-10 and E05-11. [Pipeline run API](../setup.md#pipeline-run-api)
+E05-09 executes the selected pipeline version using its saved index, retrieval settings, generation settings, and prompt. PostgreSQL integration tests with a mocked OpenAI transport verify the selected models, retrieval settings, separation of custom prompt text, citation validation, and version and index availability checks. The synchronous response includes ranked matches, generation context, and the grounded answer. [Pipeline run API](../setup.md#pipeline-run-api)
+
+E05-10 records each accepted attempt before execution and returns the run ID on completion. PostgreSQL integration coverage verifies successful and failed outcomes, interrupted-run recovery, question removal when an index loses a source, and cascading project deletion. [Pipeline run API](../setup.md#pipeline-run-api)
 
 ## Acceptance criteria
 

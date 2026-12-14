@@ -6,7 +6,13 @@ import OpenAI from "openai";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
 import { embeddingSettings, type EmbeddingModel } from "../../ai/embeddings.ts";
-import { documentChunks, knowledgeBases, pipelineVersions, projects } from "../../db/schema.ts";
+import {
+  documentChunks,
+  knowledgeBases,
+  pipelineRuns,
+  pipelineVersions,
+  projects,
+} from "../../db/schema.ts";
 import { deleteDocumentVersion } from "../documents/deletion.service.ts";
 import { runDocumentIngestion } from "../documents/ingestion.service.ts";
 import { uploadDocument } from "../documents/upload.service.ts";
@@ -259,7 +265,7 @@ describe("project-scoped grounded generation", () => {
   it("runs a pipeline version using its saved index, retrieval settings, model, and prompt", async () => {
     const model = "gpt-6.1-terra";
     const embeddingModel = "text-embedding-3-large";
-    const { scope, indexVersionId } = await createFixture(
+    const { scope, source, indexVersionId } = await createFixture(
       [
         { filename: "receipt.txt", text: receiptText },
         { filename: "warranty.txt", text: warrantyText },
@@ -279,8 +285,32 @@ describe("project-scoped grounded generation", () => {
     expect(published.status).toBe(201);
     const { id: pipelineVersionId } = await published.json();
     const runPath = `${versionsPath}/${pipelineVersionId}/runs`;
+    const { db } = database;
+    const runScope = eq(pipelineRuns.pipelineVersionId, pipelineVersionId);
+    const [expired] = await db
+      .insert(pipelineRuns)
+      .values({
+        pipelineVersionId,
+        indexVersionId,
+        query: question,
+        status: "running",
+        startedAt: new Date(0),
+        deadlineAt: new Date(1),
+      })
+      .returning();
     openaiFetch.mockImplementation(async (url, options) => {
       if (String(url).endsWith("/embeddings")) return embeddingResponse(options);
+      const runs = await db.select().from(pipelineRuns).where(runScope);
+      expect(runs).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ status: "running", query: question, finishedAt: null }),
+          expect.objectContaining({
+            id: expired.id,
+            status: "failed",
+            failureCode: "PIPELINE_RUN_INTERRUPTED",
+          }),
+        ]),
+      );
       return generationResponse(undefined, model, "2026-12-14T12:00:00Z");
     });
 
@@ -289,6 +319,7 @@ describe("project-scoped grounded generation", () => {
     expect(completed.headers.get("Cache-Control")).toBe("no-store");
     const result = await completed.json();
     expect(result).toMatchObject({
+      runId: expect.any(String),
       pipelineId: pipeline.id,
       pipelineVersionId,
       indexVersionId,
@@ -341,6 +372,7 @@ describe("project-scoped grounded generation", () => {
     const noEvidence = await postJson(runPath, { query: unrelatedQuestion });
     expect(noEvidence.status).toBe(200);
     await expect(noEvidence.json()).resolves.toMatchObject({
+      runId: expect.any(String),
       matches: [],
       sources: [],
       generation: { status: "insufficient_evidence", citations: [] },
@@ -361,6 +393,55 @@ describe("project-scoped grounded generation", () => {
     await expect(invalidCitation.json()).resolves.toMatchObject({
       error: { code: "GENERATION_INVALID_RESPONSE" },
     });
+    const recorded = await db.select().from(pipelineRuns).where(runScope);
+    expect(recorded).toHaveLength(4);
+    expect(recorded).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: result.runId,
+          indexVersionId,
+          query: question,
+          status: "completed",
+          outcome: "answered",
+          startedAt: expect.any(Date),
+          finishedAt: expect.any(Date),
+        }),
+        expect.objectContaining({
+          query: unrelatedQuestion,
+          status: "completed",
+          outcome: "insufficient_evidence",
+        }),
+        expect.objectContaining({
+          query: question,
+          status: "failed",
+          outcome: null,
+          failureCode: "GENERATION_INVALID_RESPONSE",
+          finishedAt: expect.any(Date),
+        }),
+      ]),
+    );
+
+    openaiFetch.mockImplementation(async (url, options) => {
+      if (String(url).endsWith("/embeddings")) return embeddingResponse(options);
+      await deleteDocumentVersion(db, storageDirectory, { ...scope, ...source });
+      return generationResponse();
+    });
+    const interrupted = await postJson(runPath, { query: question });
+    expect(interrupted.status).toBe(409);
+    await expect(interrupted.json()).resolves.toMatchObject({
+      error: { code: "INDEX_VERSION_UNAVAILABLE" },
+    });
+    const redacted = await db.select().from(pipelineRuns).where(runScope);
+    expect(redacted).toHaveLength(5);
+    expect(
+      redacted.every((run) => run.query === null && run.indexVersionId === indexVersionId),
+    ).toBe(true);
+    expect(redacted).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: result.runId, status: "completed", outcome: "answered" }),
+        expect.objectContaining({ status: "failed", failureCode: "INDEX_VERSION_UNAVAILABLE" }),
+      ]),
+    );
   });
 
   it("validates pipeline run requests and rejects versions that cannot be executed", async () => {
@@ -391,6 +472,8 @@ describe("project-scoped grounded generation", () => {
     expect(wrongType.status).toBe(415);
     for (const [response, status, code] of [
       [await postJson(runPath, { query: " " }), 400, "INVALID_PIPELINE_RUN"],
+      [await postJson(runPath, { query: "Query\u0000with null" }), 400, "INVALID_PIPELINE_RUN"],
+      [await postJson(runPath, { query: " token".repeat(8192) }), 400, "INVALID_RETRIEVAL_QUERY"],
       [await postJson(runPath, { query: question, topK: 10 }), 400, "INVALID_PIPELINE_RUN"],
       [
         await postJson(
@@ -428,6 +511,9 @@ describe("project-scoped grounded generation", () => {
     await expect(unavailable.json()).resolves.toMatchObject({
       error: { code: "INDEX_VERSION_UNAVAILABLE" },
     });
+    await expect(
+      db.$count(pipelineRuns, eq(pipelineRuns.indexVersionId, indexVersionId)),
+    ).resolves.toBe(0);
     expect(openaiFetch).not.toHaveBeenCalled();
   });
 

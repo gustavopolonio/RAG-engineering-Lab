@@ -1,4 +1,4 @@
-import type { Database } from "../../db/client.ts";
+import type { Database, QueryDatabase } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { defaultContextTokenBudget } from "../generation/context.ts";
 import { groundedAnswerPrompt } from "../generation/prompts.ts";
@@ -23,16 +23,17 @@ export async function listPipelineVersions(db: Database, project: string, pipeli
 }
 
 export async function getPipelineVersion(
-  db: Database,
+  db: QueryDatabase,
   project: string,
   pipeline: string,
   version: string,
+  lock?: "key share",
 ) {
   const projectId = readProjectId(project);
   const pipelineId = readPipelineId(pipeline);
   const versionId = readPipelineVersionId(version);
   await requirePipeline(db, projectId, pipelineId);
-  const found = await findPipelineVersion(db, pipelineId, versionId);
+  const found = await findPipelineVersion(db, pipelineId, versionId, lock);
   if (!found) throw new ApiError(404, "PIPELINE_VERSION_NOT_FOUND", "Pipeline version not found.");
   return found;
 }

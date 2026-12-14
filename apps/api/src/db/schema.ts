@@ -55,6 +55,38 @@ export const pipelineVersions = pgTable(
   ],
 );
 
+export const pipelineRuns = pgTable(
+  "pipeline_runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    pipelineVersionId: uuid("pipeline_version_id")
+      .notNull()
+      .references(() => pipelineVersions.id, { onDelete: "cascade" }),
+    indexVersionId: uuid("index_version_id")
+      .notNull()
+      .references(() => indexVersions.id, { onDelete: "cascade" }),
+    query: text("query"),
+    status: text("status", { enum: ["running", "completed", "failed"] }).notNull(),
+    outcome: text("outcome", { enum: ["answered", "insufficient_evidence"] }),
+    failureCode: text("failure_code"),
+    startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+    deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("pipeline_runs_version_started_idx").on(table.pipelineVersionId, table.startedAt),
+    index("pipeline_runs_index_version_id_idx").on(table.indexVersionId),
+    check(
+      "pipeline_runs_state",
+      sql`
+        (${table.status} = 'running' AND ${table.finishedAt} IS NULL AND ${table.outcome} IS NULL AND ${table.failureCode} IS NULL) OR
+        (${table.status} = 'completed' AND ${table.finishedAt} IS NOT NULL AND ${table.outcome} IS NOT NULL AND ${table.outcome} IN ('answered', 'insufficient_evidence') AND ${table.failureCode} IS NULL) OR
+        (${table.status} = 'failed' AND ${table.finishedAt} IS NOT NULL AND ${table.outcome} IS NULL AND ${table.failureCode} IS NOT NULL)
+      `,
+    ),
+  ],
+);
+
 export const knowledgeBases = pgTable(
   "knowledge_bases",
   {
