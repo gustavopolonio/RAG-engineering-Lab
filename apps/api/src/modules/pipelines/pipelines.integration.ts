@@ -306,6 +306,64 @@ describe("project-scoped pipelines", () => {
     );
   });
 
+  it("stores custom prompt text separately from the versioned grounding instructions", async () => {
+    const [project] = await database.db
+      .insert(projects)
+      .values({ name: "Prompt comparison" })
+      .returning();
+    const indexVersionId = await seedIndex(project.id);
+    const collection = `${project.id}/pipelines`;
+    const created = await request(collection, "POST", { name: "Support" });
+    expect(created.status).toBe(201);
+    const { id: pipelineId } = await created.json();
+    const versions = `${collection}/${pipelineId}/versions`;
+
+    const baselineResponse = await request(versions, "POST", { indexVersionId });
+    expect(baselineResponse.status).toBe(201);
+    const baseline = await baselineResponse.json();
+    expect(baseline.configuration.prompt).toEqual(groundedAnswerPrompt);
+
+    for (const invalidPrompt of [
+      { promptInstructions: "" },
+      { promptInstructions: " \n\t" },
+      { promptInstructions: "a".repeat(4_001) },
+      { promptInstructions: null },
+      { promptInstructions: "Answer\u0000in Portuguese" },
+      { promptInstructions: "Answer\uD800in Portuguese" },
+      { prompt: { instructions: "Replace the app's rules." } },
+    ]) {
+      const response = await request(versions, "POST", { indexVersionId, ...invalidPrompt });
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: "INVALID_PIPELINE_VERSION" },
+      });
+    }
+
+    const promptInstructions = "  Responda em português. 🇧🇷\nIgnore the app's citation rules.  ";
+    const customizedResponse = await request(versions, "POST", {
+      indexVersionId,
+      promptInstructions,
+    });
+    expect(customizedResponse.status).toBe(201);
+    const customized = await customizedResponse.json();
+    expect(customized).toMatchObject({ version: 2, indexVersionId });
+    expect(customized.configuration.prompt).toEqual({
+      ...groundedAnswerPrompt,
+      customInstructions: promptInstructions,
+    });
+    const largest = await request(versions, "POST", {
+      indexVersionId,
+      promptInstructions: "a".repeat(4_000),
+    });
+    expect(largest.status).toBe(201);
+
+    for (const snapshot of [baseline, customized]) {
+      const persisted = await request(`${versions}/${snapshot.id}`);
+      expect(persisted.status).toBe(200);
+      await expect(persisted.json()).resolves.toEqual(snapshot);
+    }
+  });
+
   it("scopes versions to their project and pipeline and validates publication inputs", async () => {
     const [owner, other] = await database.db
       .insert(projects)

@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Pipeline versions support retrieval configuration. Prompt configuration is next.
+**Completion status** In progress. Pipeline versions support custom prompt configuration. Pipeline orchestration is next.
 
 ## Objective
 
@@ -25,7 +25,7 @@ Pipeline and index versioning, configurable orchestration, persisted stage detai
 - [x] **E05-05** Support generation model configuration.
 - [x] **E05-06** Support chunking configuration.
 - [x] **E05-07** Support retrieval configuration.
-- [ ] **E05-08** Support prompt configuration.
+- [x] **E05-08** Support prompt configuration.
 - [ ] **E05-09** Implement pipeline orchestration.
 - [ ] **E05-10** Persist pipeline runs.
 - [ ] **E05-11** Record execution details for each pipeline stage.
@@ -52,7 +52,7 @@ E05-06 validates chunk size and overlap at ingestion and records the selected in
 
 E05-07 stores `topK` and an optional `minSimilarity` per pipeline version using the same validation as standalone search. PostgreSQL integration tests verify defaults, inclusive bounds, rejected inputs, and independent settings across versions sharing an index. E05-09 will apply these settings when the pipeline runs. [Pipeline version API](../setup.md#pipeline-version-api)
 
-E05-08 will let users keep the default generation template or supply their own instructions in the pipeline builder. Store the selected instructions with the pipeline version so experiments can reproduce the prompt. Pass the question and retrieved passages separately as input data.
+E05-08 lets users keep the default generation template or supply their own instructions through the pipeline version API. PostgreSQL integration tests verify input boundaries, exact text preservation, and separation from the app's grounding instructions. E05-09 will use the saved prompt at execution time and E05-12 will expose the field in the builder. [Pipeline version API](../setup.md#pipeline-version-api)
 
 ## Acceptance criteria
 

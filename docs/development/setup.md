@@ -219,7 +219,7 @@ Apply the migrations through [index binding](../../apps/api/drizzle/0010_bind_pi
 | Method and route | Behavior |
 | --- | --- |
 | `GET /versions` | `200` with the pipeline's versions, highest number first. |
-| `POST /versions` | `201` with a configuration snapshot. Send an `indexVersionId` from a [published index version](#retrieval-testing-api) and optionally `generationModel`, `topK`, or `minSimilarity`. |
+| `POST /versions` | `201` with a configuration snapshot. Send an `indexVersionId` from a [published index version](#retrieval-testing-api). Optional fields are `generationModel`, `topK`, `minSimilarity`, and `promptInstructions`. |
 | `GET /versions/:versionId` | `200` with the version identified by its UUID within the pipeline. |
 
 Each version returns `id`, `pipelineId`, `indexVersionId`, `version`, `configuration`, and `createdAt`. Version numbers start at 1 for each pipeline. The snapshot records embedding model and dimensions, chunk size and overlap, retrieval settings, generation model and token budgets, and the prompt ID, version, and instructions. Earlier versions with no selected index return `indexVersionId: null`. Publish a new version to bind an index.
@@ -230,7 +230,9 @@ Set `generationModel` to `gpt-6-luna` (the default when omitted) or `gpt-6.1-ter
 
 For example, send `{ "indexVersionId": "<uuid>", "topK": 10, "minSimilarity": 0.6 }` to store those values in `configuration.retrieval`. The values follow the same ranges as the [search API](#retrieval-testing-api). If omitted, `topK` defaults to 5 and the similarity filter is disabled. E05-09 will use the saved settings during pipeline execution.
 
-Publication returns `400 INVALID_PIPELINE_VERSION` for an invalid body, including an unsupported generation model or invalid retrieval settings.
+Send `promptInstructions` as nonblank text of up to 4,000 UTF-16 code units. For example, use `{ "indexVersionId": "<uuid>", "promptInstructions": "Answer in Brazilian Portuguese." }`. The API preserves the text in `configuration.prompt.customInstructions`, alongside the app's prompt ID, version, and grounding instructions. Omitting the field saves the default prompt on its own. [Pipeline prompt execution plan](../architecture/rag-pipeline.md#initial-query)
+
+Publication returns `400 INVALID_PIPELINE_VERSION` for an invalid body, including an unsupported generation model, invalid retrieval settings, or prompt text containing null characters or invalid Unicode.
 
 Publication returns `404 INDEX_VERSION_NOT_FOUND` for a missing index or one in another project. An index with a deleted source returns `409 INDEX_VERSION_UNAVAILABLE`. An index with an incompatible embedding model or dimensions returns `409 INDEX_EMBEDDING_UNSUPPORTED`.
 

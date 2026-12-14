@@ -45,7 +45,8 @@ export function publishPipelineVersion(
 ) {
   const projectId = readProjectId(project);
   const pipelineId = readPipelineId(pipeline);
-  const { indexVersionId, generationModel, topK, minSimilarity } = readVersionPublication(body);
+  const { indexVersionId, generationModel, topK, minSimilarity, promptInstructions } =
+    readVersionPublication(body);
   return db.transaction(async (tx) => {
     // Lock the project before the pipeline so project deletion follows the same order.
     await findProject(tx, projectId, "key share");
@@ -61,7 +62,7 @@ export function publishPipelineVersion(
         maxOutputTokens: generationSettings.maxOutputTokens,
         maxContextTokens: defaultContextTokenBudget,
       },
-      prompt: groundedAnswerPrompt,
+      prompt: { ...groundedAnswerPrompt, customInstructions: promptInstructions },
     });
   });
 }

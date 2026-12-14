@@ -29,10 +29,19 @@ export function readPipelineVersionId(value: string) {
   return result.data;
 }
 
+const maxPromptInstructionLength = 4_000;
+const promptInstructions = z
+  .string()
+  .max(maxPromptInstructionLength)
+  .refine((text) => text.trim().length > 0)
+  // With the Unicode flag, this range matches only unpaired surrogates.
+  .refine((text) => !text.includes("\u0000") && !/[\uD800-\uDFFF]/u.test(text));
+
 const versionPublication = z.strictObject({
   indexVersionId: resourceId,
   generationModel: supportedGenerationModel.default(generationSettings.model),
   ...retrievalOptionsShape,
+  promptInstructions: promptInstructions.optional(),
 });
 
 export function readVersionPublication(body: unknown) {
@@ -41,7 +50,7 @@ export function readVersionPublication(body: unknown) {
     throw new ApiError(
       400,
       "INVALID_PIPELINE_VERSION",
-      "Provide an indexVersionId as a UUID. Optional settings are a supported generationModel, an integer topK from 1 to 50, and a minSimilarity from -1 to 1.",
+      `Provide an indexVersionId as a UUID. Optional settings are a supported generationModel, an integer topK from 1 to 50, a minSimilarity from -1 to 1, and nonblank promptInstructions of up to ${maxPromptInstructionLength} UTF-16 code units without null characters or unpaired surrogates.`,
     );
   }
   return result.data;
