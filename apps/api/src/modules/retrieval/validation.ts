@@ -2,15 +2,18 @@ import { z } from "zod";
 import { ApiError } from "../../http/errors.ts";
 import { resourceId } from "../../http/validation.ts";
 
-export const defaultRetrievalTopK = 5;
+const defaultRetrievalTopK = 5;
+export const retrievalOptionsShape = {
+  topK: z.int().min(1).max(50).default(defaultRetrievalTopK),
+  minSimilarity: z.number().min(-1).max(1).optional(),
+};
 
 const indexRunIds = z.array(resourceId.transform((id) => id.toLowerCase())).min(1);
 const indexPublicationBody = z.strictObject({ ingestionRunIds: indexRunIds });
 const retrievalSearchBody = z.strictObject({
   indexVersionId: resourceId,
   query: z.string().refine((query) => query.trim().length > 0),
-  topK: z.int().min(1).max(50).default(defaultRetrievalTopK),
-  minSimilarity: z.number().min(-1).max(1).optional(),
+  ...retrievalOptionsShape,
 });
 
 export function readIndexPublication(body: unknown) {

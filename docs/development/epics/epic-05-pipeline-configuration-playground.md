@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Pipeline versions capture the selected index's chunking settings. Retrieval configuration is next.
+**Completion status** In progress. Pipeline versions support retrieval configuration. Prompt configuration is next.
 
 ## Objective
 
@@ -24,7 +24,7 @@ Pipeline and index versioning, configurable orchestration, persisted stage detai
 - [x] **E05-04** Support embedding model configuration.
 - [x] **E05-05** Support generation model configuration.
 - [x] **E05-06** Support chunking configuration.
-- [ ] **E05-07** Support retrieval configuration.
+- [x] **E05-07** Support retrieval configuration.
 - [ ] **E05-08** Support prompt configuration.
 - [ ] **E05-09** Implement pipeline orchestration.
 - [ ] **E05-10** Persist pipeline runs.
@@ -49,6 +49,8 @@ E05-04 adds model selection to the ingestion API. Index publication derives one 
 E05-05 lets users choose a supported generation model when publishing a pipeline version. PostgreSQL integration tests verify the default, rejection of unsupported models, and independent model choices across versions that share the same index. E05-09 will use the saved model at execution time. [Pipeline version API](../setup.md#pipeline-version-api)
 
 E05-06 validates chunk size and overlap at ingestion and records the selected index's actual chunking settings when publishing a pipeline version. PostgreSQL integration coverage verifies rejection before run creation, acceptance at the size limit with zero overlap, and snapshots for indexes with shared or mixed chunking settings. [Ingestion API](../setup.md#document-ingestion-api) · [Pipeline version API](../setup.md#pipeline-version-api)
+
+E05-07 stores `topK` and an optional `minSimilarity` per pipeline version using the same validation as standalone search. PostgreSQL integration tests verify defaults, inclusive bounds, rejected inputs, and independent settings across versions sharing an index. E05-09 will apply these settings when the pipeline runs. [Pipeline version API](../setup.md#pipeline-version-api)
 
 E05-08 will let users keep the default generation template or supply their own instructions in the pipeline builder. Store the selected instructions with the pipeline version so experiments can reproduce the prompt. Pass the question and retrieved passages separately as input data.
 

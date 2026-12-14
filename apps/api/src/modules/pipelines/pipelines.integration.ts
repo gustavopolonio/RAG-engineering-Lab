@@ -251,6 +251,61 @@ describe("project-scoped pipelines", () => {
     await expect(history.json()).resolves.toEqual([alternate, initial]);
   });
 
+  it("stores independent retrieval settings across versions that share an index", async () => {
+    const [project] = await database.db
+      .insert(projects)
+      .values({ name: "Retrieval comparison" })
+      .returning();
+    const indexVersionId = await seedIndex(project.id);
+    const collection = `${project.id}/pipelines`;
+    const created = await request(collection, "POST", { name: "Support" });
+    expect(created.status).toBe(201);
+    const { id: pipelineId } = await created.json();
+    const versions = `${collection}/${pipelineId}/versions`;
+
+    for (const invalidOptions of [
+      { topK: 0 },
+      { topK: 51 },
+      { topK: 2.5 },
+      { minSimilarity: -1.1 },
+      { minSimilarity: 1.1 },
+      { minSimilarity: null },
+    ]) {
+      const response = await request(versions, "POST", { indexVersionId, ...invalidOptions });
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: "INVALID_PIPELINE_VERSION" },
+      });
+    }
+
+    const cases = [
+      { options: {}, expected: { topK: 5 } },
+      { options: { topK: 12 }, expected: { topK: 12 } },
+      { options: { minSimilarity: 0 }, expected: { topK: 5, minSimilarity: 0 } },
+      { options: { topK: 1, minSimilarity: 1 }, expected: { topK: 1, minSimilarity: 1 } },
+      { options: { topK: 50, minSimilarity: -1 }, expected: { topK: 50, minSimilarity: -1 } },
+    ];
+    for (const { options, expected } of cases) {
+      const response = await request(versions, "POST", { indexVersionId, ...options });
+      expect(response.status).toBe(201);
+      const { configuration } = await response.json();
+      expect(configuration.retrieval).toEqual(expected);
+    }
+
+    const history = await request(versions);
+    expect(history.status).toBe(200);
+    const snapshots: {
+      version: number;
+      indexVersionId: string;
+      configuration: { retrieval: unknown };
+    }[] = await history.json();
+    expect(snapshots.map((snapshot) => snapshot.version)).toEqual([5, 4, 3, 2, 1]);
+    expect(snapshots.every((snapshot) => snapshot.indexVersionId === indexVersionId)).toBe(true);
+    expect(snapshots.map(({ configuration }) => configuration.retrieval)).toEqual(
+      cases.map(({ expected }) => expected).reverse(),
+    );
+  });
+
   it("scopes versions to their project and pipeline and validates publication inputs", async () => {
     const [owner, other] = await database.db
       .insert(projects)
@@ -289,7 +344,11 @@ describe("project-scoped pipelines", () => {
     await expect(invalidId.json()).resolves.toMatchObject({
       error: { code: "INVALID_PIPELINE_VERSION_ID" },
     });
-    for (const body of [{}, { indexVersionId: "invalid" }, { indexVersionId, topK: 10 }]) {
+    for (const body of [
+      {},
+      { indexVersionId: "invalid" },
+      { indexVersionId, maxOutputTokens: 10 },
+    ]) {
       const invalid = await request(experimentVersions, "POST", body);
       expect(invalid.status).toBe(400);
       await expect(invalid.json()).resolves.toMatchObject({

@@ -7,7 +7,6 @@ import { findProject } from "../projects/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
 import { selectIndexChunkingOptions } from "../retrieval/index.queries.ts";
 import { requireSearchableIndex } from "../retrieval/service.ts";
-import { defaultRetrievalTopK } from "../retrieval/validation.ts";
 import { requirePipeline } from "./service.ts";
 import { readPipelineId, readPipelineVersionId, readVersionPublication } from "./validation.ts";
 import {
@@ -46,7 +45,7 @@ export function publishPipelineVersion(
 ) {
   const projectId = readProjectId(project);
   const pipelineId = readPipelineId(pipeline);
-  const { indexVersionId, generationModel } = readVersionPublication(body);
+  const { indexVersionId, generationModel, topK, minSimilarity } = readVersionPublication(body);
   return db.transaction(async (tx) => {
     // Lock the project before the pipeline so project deletion follows the same order.
     await findProject(tx, projectId, "key share");
@@ -56,7 +55,7 @@ export function publishPipelineVersion(
     return insertNextPipelineVersion(tx, pipelineId, index.id, {
       embedding: index.embedding,
       chunking: variants.length === 1 ? variants[0] : { variants },
-      retrieval: { topK: defaultRetrievalTopK },
+      retrieval: { topK, minSimilarity },
       generation: {
         model: generationModel,
         maxOutputTokens: generationSettings.maxOutputTokens,
