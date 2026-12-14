@@ -10,6 +10,7 @@ import {
   insertPipelineRun,
   interruptExpiredPipelineRuns,
 } from "./run.queries.ts";
+import { insertPipelineRunStages, recordPipelineRunStage } from "./stage.queries.ts";
 import { readExecutablePipelineConfiguration, readPipelineRunInput } from "./validation.ts";
 import { getPipelineVersion } from "./version.service.ts";
 
@@ -46,6 +47,7 @@ export function createPipelineRunService(db: Database, client?: OpenAI) {
         indexVersionId: index.id,
         query,
       });
+      await insertPipelineRunStages(tx, runId);
       return { version, index, configuration, runId };
     });
 
@@ -53,6 +55,7 @@ export function createPipelineRunService(db: Database, client?: OpenAI) {
       const result = await generate(
         { projectId, indexVersionId: index.id, query, ...configuration.retrieval },
         configuration,
+        (event) => db.transaction((tx) => recordPipelineRunStage(tx, runId, event)),
       );
       if (
         !(await finishPipelineRun(db, runId, {
@@ -64,10 +67,12 @@ export function createPipelineRunService(db: Database, client?: OpenAI) {
       }
       return { runId, pipelineId: version.pipelineId, pipelineVersionId: version.id, ...result };
     } catch (error) {
-      await finishPipelineRun(db, runId, {
-        status: "failed",
-        failureCode: error instanceof ApiError ? error.code : "PIPELINE_RUN_FAILED",
-      });
+      await db.transaction((tx) =>
+        finishPipelineRun(tx, runId, {
+          status: "failed",
+          failureCode: error instanceof ApiError ? error.code : "PIPELINE_RUN_FAILED",
+        }),
+      );
       throw error;
     }
   };

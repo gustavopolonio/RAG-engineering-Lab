@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import OpenAI from "openai";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
@@ -10,6 +10,7 @@ import {
   documentChunks,
   knowledgeBases,
   pipelineRuns,
+  pipelineRunStages,
   pipelineVersions,
   projects,
 } from "../../db/schema.ts";
@@ -287,6 +288,8 @@ describe("project-scoped grounded generation", () => {
     const runPath = `${versionsPath}/${pipelineVersionId}/runs`;
     const { db } = database;
     const runScope = eq(pipelineRuns.pipelineVersionId, pipelineVersionId);
+    const stages = (runId: string) =>
+      db.select().from(pipelineRunStages).where(eq(pipelineRunStages.runId, runId));
     const [expired] = await db
       .insert(pipelineRuns)
       .values({
@@ -298,6 +301,11 @@ describe("project-scoped grounded generation", () => {
         deadlineAt: new Date(1),
       })
       .returning();
+    await db.insert(pipelineRunStages).values([
+      { runId: expired.id, stage: "retrieval", status: "running", startedAt: expired.startedAt },
+      { runId: expired.id, stage: "context", status: "pending" },
+      { runId: expired.id, stage: "generation", status: "pending" },
+    ]);
     openaiFetch.mockImplementation(async (url, options) => {
       if (String(url).endsWith("/embeddings")) return embeddingResponse(options);
       const runs = await db.select().from(pipelineRuns).where(runScope);
@@ -340,6 +348,50 @@ describe("project-scoped grounded generation", () => {
       },
     });
     expect(result.generation.citations[0].chunkId).toBe(result.matches[0].chunkId);
+    const completedStages = await stages(result.runId);
+    expect(completedStages).toHaveLength(3);
+    expect(completedStages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          stage: "retrieval",
+          status: "completed",
+          details: {
+            matches: [
+              {
+                chunkId: result.matches[0].chunkId,
+                documentVersionId: source.documentVersionId,
+                similarity: 1,
+              },
+            ],
+          },
+        }),
+        expect.objectContaining({
+          stage: "context",
+          status: "completed",
+          details: { sources: result.sources },
+        }),
+        expect.objectContaining({
+          stage: "generation",
+          status: "completed",
+          details: { generation: result.generation },
+        }),
+      ]),
+    );
+    for (const stage of completedStages) {
+      expect(stage.startedAt).toBeInstanceOf(Date);
+      expect(stage.finishedAt).toBeInstanceOf(Date);
+    }
+    expect(await stages(expired.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          stage: "retrieval",
+          status: "failed",
+          reasonCode: "PIPELINE_RUN_INTERRUPTED",
+        }),
+        expect.objectContaining({ stage: "context", status: "skipped" }),
+        expect.objectContaining({ stage: "generation", status: "skipped" }),
+      ]),
+    );
     expect(openaiFetch.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
       "/v1/embeddings",
       "/v1/responses",
@@ -371,12 +423,34 @@ describe("project-scoped grounded generation", () => {
     openaiFetch.mockClear();
     const noEvidence = await postJson(runPath, { query: unrelatedQuestion });
     expect(noEvidence.status).toBe(200);
-    await expect(noEvidence.json()).resolves.toMatchObject({
+    const emptyResult = await noEvidence.json();
+    expect(emptyResult).toMatchObject({
       runId: expect.any(String),
       matches: [],
       sources: [],
       generation: { status: "insufficient_evidence", citations: [] },
     });
+    expect(await stages(emptyResult.runId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          stage: "retrieval",
+          status: "completed",
+          details: { matches: [] },
+        }),
+        expect.objectContaining({
+          stage: "context",
+          status: "completed",
+          details: { sources: [] },
+        }),
+        expect.objectContaining({
+          stage: "generation",
+          status: "skipped",
+          reasonCode: "EMPTY_CONTEXT",
+          startedAt: null,
+          details: null,
+        }),
+      ]),
+    );
     expect(openaiFetch).toHaveBeenCalledTimes(1);
     expect(String(openaiFetch.mock.calls[0][0])).toMatch(/\/embeddings$/);
 
@@ -420,6 +494,33 @@ describe("project-scoped grounded generation", () => {
         }),
       ]),
     );
+    const invalidRun = recorded.find((run) => run.failureCode === "GENERATION_INVALID_RESPONSE")!;
+    expect(await stages(invalidRun.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ stage: "retrieval", status: "completed" }),
+        expect.objectContaining({ stage: "context", status: "completed" }),
+        expect.objectContaining({
+          stage: "generation",
+          status: "failed",
+          reasonCode: "GENERATION_INVALID_RESPONSE",
+          details: null,
+        }),
+      ]),
+    );
+
+    openaiFetch.mockImplementation(async () => new Response(null, { status: 500 }));
+    expect((await postJson(runPath, { query: question })).status).toBe(500);
+    const [failedRetrieval] = await db
+      .select()
+      .from(pipelineRuns)
+      .where(and(runScope, eq(pipelineRuns.failureCode, "PIPELINE_RUN_FAILED")));
+    expect(await stages(failedRetrieval.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ stage: "retrieval", status: "failed" }),
+        expect.objectContaining({ stage: "context", status: "skipped" }),
+        expect.objectContaining({ stage: "generation", status: "skipped" }),
+      ]),
+    );
 
     openaiFetch.mockImplementation(async (url, options) => {
       if (String(url).endsWith("/embeddings")) return embeddingResponse(options);
@@ -432,7 +533,7 @@ describe("project-scoped grounded generation", () => {
       error: { code: "INDEX_VERSION_UNAVAILABLE" },
     });
     const redacted = await db.select().from(pipelineRuns).where(runScope);
-    expect(redacted).toHaveLength(5);
+    expect(redacted).toHaveLength(6);
     expect(
       redacted.every((run) => run.query === null && run.indexVersionId === indexVersionId),
     ).toBe(true);
@@ -440,6 +541,27 @@ describe("project-scoped grounded generation", () => {
       expect.arrayContaining([
         expect.objectContaining({ id: result.runId, status: "completed", outcome: "answered" }),
         expect.objectContaining({ status: "failed", failureCode: "INDEX_VERSION_UNAVAILABLE" }),
+      ]),
+    );
+    const cleared = await db
+      .select()
+      .from(pipelineRunStages)
+      .where(
+        inArray(
+          pipelineRunStages.runId,
+          redacted.map(({ id }) => id),
+        ),
+      );
+    expect(cleared).toHaveLength(18);
+    expect(cleared.every(({ details }) => details === null)).toBe(true);
+    expect(cleared).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          stage: "generation",
+          status: "failed",
+          reasonCode: "INDEX_VERSION_UNAVAILABLE",
+        }),
+        expect.objectContaining({ runId: result.runId, stage: "generation", status: "completed" }),
       ]),
     );
   });

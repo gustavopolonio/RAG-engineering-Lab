@@ -3,7 +3,7 @@ import type { Database } from "../../db/client.ts";
 import type { RetrievalRequest } from "../retrieval/contracts.ts";
 import { createRetriever, requireSearchableIndex } from "../retrieval/service.ts";
 import { buildGenerationSources, defaultContextTokenBudget } from "./context.ts";
-import type { GenerationResult } from "./contracts.ts";
+import type { AnswerStageEvent, GenerationResult } from "./contracts.ts";
 import { createOpenAiGenerationProvider } from "./openai-provider.ts";
 import { groundedAnswerPrompt } from "./prompts.ts";
 import { generationSettings } from "./settings.ts";
@@ -28,9 +28,24 @@ export function createGroundedAnswerService(db: Database, client?: OpenAI) {
   return async function generateGroundedAnswer(
     request: RetrievalRequest,
     { generation: settings, prompt }: GroundedAnswerConfiguration = defaultConfiguration,
+    recordStage?: (event: AnswerStageEvent) => Promise<void>,
   ) {
+    await recordStage?.({ stage: "retrieval", status: "running" });
     const { indexVersionId, matches } = await retriever.retrieve(request);
+    await recordStage?.({
+      stage: "retrieval",
+      status: "completed",
+      details: {
+        matches: matches.map(({ chunkId, documentVersionId, similarity }) => ({
+          chunkId,
+          documentVersionId,
+          similarity,
+        })),
+      },
+    });
+    await recordStage?.({ stage: "context", status: "running" });
     const sources = buildGenerationSources(matches, settings.maxContextTokens);
+    await recordStage?.({ stage: "context", status: "completed", details: { sources } });
     const result = {
       indexVersionId,
       prompt: { id: prompt.id, version: prompt.version },
@@ -38,6 +53,7 @@ export function createGroundedAnswerService(db: Database, client?: OpenAI) {
       sources,
     };
     if (sources.length === 0) {
+      await recordStage?.({ stage: "generation", status: "skipped", reasonCode: "EMPTY_CONTEXT" });
       const generation: GenerationResult = {
         status: "insufficient_evidence",
         answer: insufficientEvidenceAnswer,
@@ -46,7 +62,8 @@ export function createGroundedAnswerService(db: Database, client?: OpenAI) {
       return { ...result, generation };
     }
 
-    const generation = await provider.generate({
+    await recordStage?.({ stage: "generation", status: "running" });
+    const response = await provider.generate({
       question: request.query,
       instructions: prompt.instructions,
       customInstructions: prompt.customInstructions,
@@ -57,9 +74,11 @@ export function createGroundedAnswerService(db: Database, client?: OpenAI) {
 
     // A source may have been deleted while the provider was generating the answer.
     await requireSearchableIndex(db, request.projectId, indexVersionId);
-    if (generation.status === "insufficient_evidence" && generation.citations.length === 0) {
-      return { ...result, generation: { ...generation, answer: insufficientEvidenceAnswer } };
-    }
+    const generation =
+      response.status === "insufficient_evidence" && response.citations.length === 0
+        ? { ...response, answer: insufficientEvidenceAnswer }
+        : response;
+    await recordStage?.({ stage: "generation", status: "completed", details: { generation } });
     return { ...result, generation };
   };
 }

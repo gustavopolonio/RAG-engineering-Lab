@@ -1,16 +1,33 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { QueryDatabase } from "../../db/client.ts";
-import { documentIngestionRuns, indexVersionMembers, pipelineRuns } from "../../db/schema.ts";
+import {
+  documentIngestionRuns,
+  indexVersionMembers,
+  pipelineRuns,
+  pipelineRunStages,
+} from "../../db/schema.ts";
+import { clearPipelineStageDetails, closeOpenPipelineStages } from "./stage.queries.ts";
 
 const now = sql`clock_timestamp()`;
 const expired = sql`${pipelineRuns.deadlineAt} <= ${now}`;
 const running = eq(pipelineRuns.status, "running");
 
 export async function interruptExpiredPipelineRuns(db: QueryDatabase, pipelineVersionId: string) {
-  await db
+  const interrupted = await db
     .update(pipelineRuns)
     .set({ status: "failed", failureCode: "PIPELINE_RUN_INTERRUPTED", finishedAt: now })
-    .where(and(eq(pipelineRuns.pipelineVersionId, pipelineVersionId), running, expired));
+    .where(and(eq(pipelineRuns.pipelineVersionId, pipelineVersionId), running, expired))
+    .returning({ id: pipelineRuns.id });
+  if (interrupted.length > 0) {
+    await closeOpenPipelineStages(
+      db,
+      inArray(
+        pipelineRunStages.runId,
+        interrupted.map(({ id }) => id),
+      ),
+      "PIPELINE_RUN_INTERRUPTED",
+    );
+  }
 }
 
 export async function insertPipelineRun(
@@ -50,6 +67,9 @@ export async function finishPipelineRun(db: QueryDatabase, runId: string, result
       ),
     )
     .returning({ id: pipelineRuns.id });
+  if (finished && result.status === "failed") {
+    await closeOpenPipelineStages(db, eq(pipelineRunStages.runId, runId), result.failureCode);
+  }
   return Boolean(finished);
 }
 
@@ -63,6 +83,11 @@ export async function invalidatePipelineRunsForDocuments(db: QueryDatabase, vers
     )
     .where(inArray(documentIngestionRuns.documentVersionId, versionIds));
 
+  const affectedRuns = db
+    .select({ id: pipelineRuns.id })
+    .from(pipelineRuns)
+    .where(inArray(pipelineRuns.indexVersionId, affectedIndexes));
+
   await db
     .update(pipelineRuns)
     .set({
@@ -72,4 +97,7 @@ export async function invalidatePipelineRunsForDocuments(db: QueryDatabase, vers
       finishedAt: sql`CASE WHEN ${running} THEN ${now} ELSE ${pipelineRuns.finishedAt} END`,
     })
     .where(inArray(pipelineRuns.indexVersionId, affectedIndexes));
+  const stageScope = inArray(pipelineRunStages.runId, affectedRuns);
+  await closeOpenPipelineStages(db, stageScope, "INDEX_VERSION_UNAVAILABLE");
+  await clearPipelineStageDetails(db, stageScope);
 }

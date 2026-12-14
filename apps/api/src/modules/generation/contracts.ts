@@ -1,3 +1,5 @@
+import type { RetrievedChunk } from "../retrieval/contracts.ts";
+
 export type GenerationCitation = {
   /** Identifier assigned to the passage for this request, such as S1. */
   sourceId: string;
@@ -47,3 +49,15 @@ export type GenerationResult = {
 export interface GenerationProvider {
   generate(request: GenerationRequest): Promise<GenerationResult>;
 }
+export const answerStages = ["retrieval", "context", "generation"] as const;
+
+export type AnswerStageEvent =
+  | { stage: (typeof answerStages)[number]; status: "running" }
+  | {
+      stage: "retrieval";
+      status: "completed";
+      details: { matches: Pick<RetrievedChunk, "chunkId" | "documentVersionId" | "similarity">[] };
+    }
+  | { stage: "context"; status: "completed"; details: { sources: GenerationSource[] } }
+  | { stage: "generation"; status: "completed"; details: { generation: GenerationResult } }
+  | { stage: "generation"; status: "skipped"; reasonCode: "EMPTY_CONTEXT" };

@@ -5,6 +5,7 @@ import {
   check,
   index,
   integer,
+  json,
   jsonb,
   pgTable,
   primaryKey,
@@ -82,6 +83,40 @@ export const pipelineRuns = pgTable(
         (${table.status} = 'running' AND ${table.finishedAt} IS NULL AND ${table.outcome} IS NULL AND ${table.failureCode} IS NULL) OR
         (${table.status} = 'completed' AND ${table.finishedAt} IS NOT NULL AND ${table.outcome} IS NOT NULL AND ${table.outcome} IN ('answered', 'insufficient_evidence') AND ${table.failureCode} IS NULL) OR
         (${table.status} = 'failed' AND ${table.finishedAt} IS NOT NULL AND ${table.outcome} IS NULL AND ${table.failureCode} IS NOT NULL)
+      `,
+    ),
+  ],
+);
+
+export const pipelineRunStages = pgTable(
+  "pipeline_run_stages",
+  {
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => pipelineRuns.id, { onDelete: "cascade" }),
+    stage: text("stage", { enum: ["retrieval", "context", "generation"] }).notNull(),
+    status: text("status", {
+      enum: ["pending", "running", "completed", "failed", "skipped"],
+    }).notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    reasonCode: text("reason_code"),
+    details: json("details"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.runId, table.stage] }),
+    check(
+      "pipeline_run_stages_kind",
+      sql`${table.stage} IN ('retrieval', 'context', 'generation')`,
+    ),
+    check(
+      "pipeline_run_stages_state",
+      sql`
+        (${table.status} = 'pending' AND ${table.startedAt} IS NULL AND ${table.finishedAt} IS NULL AND ${table.reasonCode} IS NULL AND ${table.details} IS NULL) OR
+        (${table.status} = 'running' AND ${table.startedAt} IS NOT NULL AND ${table.finishedAt} IS NULL AND ${table.reasonCode} IS NULL AND ${table.details} IS NULL) OR
+        (${table.status} = 'completed' AND ${table.startedAt} IS NOT NULL AND ${table.finishedAt} IS NOT NULL AND ${table.reasonCode} IS NULL) OR
+        (${table.status} = 'failed' AND ${table.startedAt} IS NOT NULL AND ${table.finishedAt} IS NOT NULL AND ${table.reasonCode} IS NOT NULL AND ${table.details} IS NULL) OR
+        (${table.status} = 'skipped' AND ${table.startedAt} IS NULL AND ${table.finishedAt} IS NOT NULL AND ${table.reasonCode} IS NOT NULL AND ${table.details} IS NULL)
       `,
     ),
   ],

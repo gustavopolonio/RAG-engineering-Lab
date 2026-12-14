@@ -7,6 +7,7 @@ import {
   indexVersions,
   knowledgeBases,
   pipelineRuns,
+  pipelineRunStages,
   pipelines,
   pipelineVersions,
   projects,
@@ -471,9 +472,20 @@ describe("project-scoped pipelines", () => {
         deadlineAt: new Date(Date.now() + 90_000),
       })
       .returning();
+    await database.db.insert(pipelineRunStages).values({
+      runId: run.id,
+      stage: "retrieval",
+      status: "completed",
+      startedAt: run.startedAt,
+      finishedAt: run.finishedAt,
+      details: { matches: [] },
+    });
 
     expect((await request(project.id, "DELETE")).status).toBe(204);
     await expect(database.db.$count(pipelineRuns, eq(pipelineRuns.id, run.id))).resolves.toBe(0);
+    await expect(
+      database.db.$count(pipelineRunStages, eq(pipelineRunStages.runId, run.id)),
+    ).resolves.toBe(0);
     await expect(database.db.$count(pipelines, eq(pipelines.id, id))).resolves.toBe(0);
     await expect(
       database.db.$count(pipelineVersions, eq(pipelineVersions.pipelineId, id)),

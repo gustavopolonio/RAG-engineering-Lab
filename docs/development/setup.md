@@ -251,6 +251,8 @@ A version outside the specified project or pipeline returns `404`. A legacy vers
 
 Apply [migration 0011](../../apps/api/drizzle/0011_create_pipeline_runs.sql) to persist run history. An accepted request creates a `running` row before any provider call. The run records the question and exact version references. On completion it stores the answer outcome, or on failure it stores a safe error code. Each request gets a separate run. The next accepted request for the same version marks unfinished runs past their 90-second deadline as failed with `PIPELINE_RUN_INTERRUPTED`. [Run persistence and deletion](../architecture/domain-model.md#implemented-pipeline-persistence)
 
+Apply [migration 0012](../../apps/api/drizzle/0012_create_pipeline_run_stages.sql) before running the current API. To inspect a new run in Drizzle Studio, filter `pipeline_run_stages.run_id` by the returned `runId`. The three rows track retrieval, context, and generation. Generation is `skipped` with `EMPTY_CONTEXT` when no context is available. A failed or interrupted run closes its active stage as `failed` and remaining stages as `skipped`. Stage history starts with runs created after the migration. [Stage details and deletion](../architecture/domain-model.md#implemented-pipeline-persistence)
+
 ### Knowledge base API
 
 After applying the [knowledge base migration](../../apps/api/drizzle/0001_create_knowledge_bases.sql), use the following project-scoped routes.
