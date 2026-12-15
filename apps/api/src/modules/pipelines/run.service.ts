@@ -1,28 +1,86 @@
 import type OpenAI from "openai";
-import type { Database } from "../../db/client.ts";
+import type { Database, QueryDatabase } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { createGroundedAnswerService } from "../generation/service.ts";
 import { findKnowledgeBase } from "../knowledge-bases/queries.ts";
+import { readProjectId } from "../projects/validation.ts";
 import { validateEmbeddingQuery } from "../retrieval/embedding.ts";
+import { selectIndexedChunksById } from "../retrieval/queries.ts";
 import { requireSearchableIndex } from "../retrieval/service.ts";
 import {
   finishPipelineRun,
+  findPipelineRunRetrieval,
   insertPipelineRun,
   interruptExpiredPipelineRuns,
 } from "./run.queries.ts";
 import { insertPipelineRunStages, recordPipelineRunStage } from "./stage.queries.ts";
-import { readExecutablePipelineConfiguration, readPipelineRunInput } from "./validation.ts";
+import {
+  readExecutablePipelineConfiguration,
+  readPipelineId,
+  readPipelineRunId,
+  readPipelineRunInput,
+  readPipelineVersionId,
+  savedRetrievalDetails,
+} from "./validation.ts";
 import { getPipelineVersion } from "./version.service.ts";
+
+type RunParams = { projectId: string; pipelineId: string; versionId: string };
+
+async function readSavedMatches(db: QueryDatabase, indexVersionId: string, details: unknown) {
+  const parsed = savedRetrievalDetails.safeParse(details);
+  if (!parsed.success) return null;
+  const ranked = parsed.data.matches;
+  if (ranked.length === 0) return [];
+
+  const chunks = await selectIndexedChunksById(
+    db,
+    indexVersionId,
+    ranked.map(({ chunkId }) => chunkId),
+  );
+  const byId = new Map(chunks.map((chunk) => [chunk.chunkId, chunk]));
+  const matches = [];
+  for (const reference of ranked) {
+    const chunk = byId.get(reference.chunkId);
+    if (chunk?.documentVersionId !== reference.documentVersionId) return null;
+    matches.push({ ...chunk, similarity: reference.similarity });
+  }
+  return matches;
+}
+
+export function getPipelineRun(db: Database, params: RunParams & { runId: string }) {
+  const scope = {
+    projectId: readProjectId(params.projectId),
+    pipelineId: readPipelineId(params.pipelineId),
+    versionId: readPipelineVersionId(params.versionId),
+    runId: readPipelineRunId(params.runId),
+  };
+  return db.transaction(
+    async (tx) => {
+      const run = await findPipelineRunRetrieval(tx, scope);
+      if (!run) throw new ApiError(404, "PIPELINE_RUN_NOT_FOUND", "Pipeline run not found.");
+      const { redacted, retrieval, ...summary } = run;
+      const matches =
+        !redacted && retrieval?.status === "completed"
+          ? await readSavedMatches(tx, run.indexVersionId, retrieval.details)
+          : null;
+      return {
+        ...summary,
+        retrieval: {
+          status: retrieval?.status ?? "unavailable",
+          reasonCode: redacted ? "INDEX_VERSION_UNAVAILABLE" : (retrieval?.reasonCode ?? null),
+          matches,
+        },
+      };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+}
 
 export function createPipelineRunService(db: Database, client?: OpenAI) {
   const generate = createGroundedAnswerService(db, client);
 
   return async function runPipelineVersion(
-    {
-      projectId,
-      pipelineId,
-      versionId,
-    }: { projectId: string; pipelineId: string; versionId: string },
+    { projectId, pipelineId, versionId }: RunParams,
     body: unknown,
   ) {
     const { query } = readPipelineRunInput(body);

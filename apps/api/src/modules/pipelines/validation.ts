@@ -29,6 +29,24 @@ export function readPipelineVersionId(value: string) {
   return result.data;
 }
 
+export function readPipelineRunId(value: string) {
+  const result = resourceId.safeParse(value);
+  if (!result.success) {
+    throw new ApiError(400, "INVALID_PIPELINE_RUN_ID", "Pipeline run ID must be a valid UUID.");
+  }
+  return result.data;
+}
+
+export const savedRetrievalDetails = z.object({
+  matches: z.array(
+    z.object({
+      chunkId: resourceId,
+      documentVersionId: resourceId,
+      similarity: z.number(),
+    }),
+  ),
+});
+
 const maxPromptInstructionLength = 4_000;
 // In Unicode mode, the range matches only unpaired surrogates, which PostgreSQL rejects.
 function isStorableText(text: string) {

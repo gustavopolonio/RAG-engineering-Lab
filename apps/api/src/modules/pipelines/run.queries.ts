@@ -5,12 +5,59 @@ import {
   indexVersionMembers,
   pipelineRuns,
   pipelineRunStages,
+  pipelineVersions,
+  pipelines,
 } from "../../db/schema.ts";
 import { clearPipelineStageDetails, closeOpenPipelineStages } from "./stage.queries.ts";
 
 const now = sql`clock_timestamp()`;
 const expired = sql`${pipelineRuns.deadlineAt} <= ${now}`;
 const running = eq(pipelineRuns.status, "running");
+
+export async function findPipelineRunRetrieval(
+  db: QueryDatabase,
+  {
+    projectId,
+    pipelineId,
+    versionId,
+    runId,
+  }: {
+    projectId: string;
+    pipelineId: string;
+    versionId: string;
+    runId: string;
+  },
+) {
+  const [run] = await db
+    .select({
+      runId: pipelineRuns.id,
+      pipelineVersionId: pipelineRuns.pipelineVersionId,
+      indexVersionId: pipelineRuns.indexVersionId,
+      status: pipelineRuns.status,
+      redacted: sql<boolean>`${pipelineRuns.query} IS NULL`,
+      retrieval: {
+        status: pipelineRunStages.status,
+        reasonCode: pipelineRunStages.reasonCode,
+        details: pipelineRunStages.details,
+      },
+    })
+    .from(pipelineRuns)
+    .innerJoin(pipelineVersions, eq(pipelineVersions.id, pipelineRuns.pipelineVersionId))
+    .innerJoin(pipelines, eq(pipelines.id, pipelineVersions.pipelineId))
+    .leftJoin(
+      pipelineRunStages,
+      and(eq(pipelineRunStages.runId, pipelineRuns.id), eq(pipelineRunStages.stage, "retrieval")),
+    )
+    .where(
+      and(
+        eq(pipelines.projectId, projectId),
+        eq(pipelineVersions.pipelineId, pipelineId),
+        eq(pipelineRuns.pipelineVersionId, versionId),
+        eq(pipelineRuns.id, runId),
+      ),
+    );
+  return run;
+}
 
 export async function interruptExpiredPipelineRuns(db: QueryDatabase, pipelineVersionId: string) {
   const interrupted = await db

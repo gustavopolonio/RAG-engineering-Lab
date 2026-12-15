@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The Playground can run published pipeline versions. Displaying ranked chunks is next.
+**Completion status** In progress. The Playground displays a run's saved ranked chunks and scores. Displaying the model context is next.
 
 ## Objective
 
@@ -31,7 +31,7 @@ Pipeline and index versioning, configurable orchestration, persisted stage detai
 - [x] **E05-11** Record execution details for each pipeline stage.
 - [x] **E05-12** Create the pipeline configuration interface.
 - [x] **E05-13** Create the interactive playground.
-- [ ] **E05-14** Display retrieved chunks and similarity scores.
+- [x] **E05-14** Display retrieved chunks and similarity scores.
 - [ ] **E05-15** Display the context provided to the LLM.
 - [ ] **E05-16** Display generated responses and citations.
 - [ ] **E05-17** Display token usage, cost, and latency.
@@ -63,6 +63,8 @@ E05-11 persists retrieval, context, and generation details with stage timing and
 E05-12 adds a project-scoped pipeline builder with pipeline creation, a searchable index picker, inherited embedding and chunking settings, editable generation and retrieval settings, custom prompt instructions, and immutable version history. A Chrome smoke test against a disposable PostgreSQL database verified creating a pipeline, filtering unavailable indexes, publishing two versions, inspecting the earlier snapshot, and switching projects. [Pipeline setup](../setup.md#web-app)
 
 E05-13 adds a Playground for submitting questions to an index-bound pipeline version and viewing the answer and run ID. A Chrome test with a disposable database and mocked OpenAI provider verified selecting an earlier version, recovering from a provider error, receiving a grounded answer, and showing insufficient evidence for a separate run. [Playground setup](../setup.md#web-app)
+
+E05-14 reads the saved retrieval stage by run ID and displays the original ranking, similarity scores, chunk text, and provenance in the Playground. PostgreSQL integration tests verify rank order, scoped access, empty and legacy runs, and source deletion. [Pipeline run API](../setup.md#pipeline-run-api)
 
 ## Acceptance criteria
 

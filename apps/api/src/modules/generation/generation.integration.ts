@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -430,6 +431,11 @@ describe("project-scoped grounded generation", () => {
       sources: [],
       generation: { status: "insufficient_evidence", citations: [] },
     });
+    const emptyHistory = await fetch(`${database.baseUrl}${runPath}/${emptyResult.runId}`);
+    expect(emptyHistory.status).toBe(200);
+    await expect(emptyHistory.json()).resolves.toMatchObject({
+      retrieval: { status: "completed", matches: [] },
+    });
     expect(await stages(emptyResult.runId)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -564,6 +570,83 @@ describe("project-scoped grounded generation", () => {
         expect.objectContaining({ runId: result.runId, stage: "generation", status: "completed" }),
       ]),
     );
+  });
+
+  it("reads saved retrieval results in rank order and stops exposing them after source deletion", async () => {
+    const { scope, indexVersionId, extraSources } = await createFixture([
+      { filename: "receipt.txt", text: receiptText },
+      { filename: "warranty.txt", text: warrantyText },
+    ]);
+    const { db } = database;
+    const pipeline = await createPipeline(scope.projectId);
+    const projectPath = `/projects/${scope.projectId}`;
+    const pipelinePath = `${projectPath}/pipelines/${pipeline.id}`;
+    const published = await postJson(pipelinePath + "/versions", { indexVersionId, topK: 3 });
+    expect(published.status).toBe(201);
+    const { id: versionId } = await published.json();
+    const runsPath = `${pipelinePath}/versions/${versionId}/runs`;
+    const executed = await postJson(runsPath, { query: question });
+    expect(executed.status).toBe(200);
+    const run = await executed.json();
+    expect(run.matches.map(({ filename }: { filename: string }) => filename)).toEqual([
+      "returns.txt",
+      "receipt.txt",
+      "warranty.txt",
+    ]);
+    const read = (path: string) => fetch(database.baseUrl + path);
+    const runPath = `${runsPath}/${run.runId}`;
+    openaiFetch.mockClear();
+    const saved = await read(runPath);
+    expect(saved.status).toBe(200);
+    expect(saved.headers.get("Cache-Control")).toBe("no-store");
+    await expect(saved.json()).resolves.toEqual({
+      runId: run.runId,
+      pipelineVersionId: versionId,
+      indexVersionId,
+      status: "completed",
+      retrieval: { status: "completed", reasonCode: null, matches: run.matches },
+    });
+
+    for (const path of [
+      `/projects/${randomUUID()}/pipelines/${pipeline.id}/versions/${versionId}/runs/${run.runId}`,
+      `${projectPath}/pipelines/${randomUUID()}/versions/${versionId}/runs/${run.runId}`,
+      `${pipelinePath}/versions/${randomUUID()}/runs/${run.runId}`,
+      `${runsPath}/${randomUUID()}`,
+    ]) {
+      const missing = await read(path);
+      expect(missing.status).toBe(404);
+      await expect(missing.json()).resolves.toMatchObject({
+        error: { code: "PIPELINE_RUN_NOT_FOUND" },
+      });
+    }
+    expect((await read(runsPath + "/invalid")).status).toBe(400);
+
+    const [legacy] = await db
+      .insert(pipelineRuns)
+      .values({
+        pipelineVersionId: versionId,
+        indexVersionId,
+        query: question,
+        status: "completed",
+        outcome: "answered",
+        finishedAt: new Date(),
+        deadlineAt: new Date(),
+      })
+      .returning();
+    const untraced = await read(`${runsPath}/${legacy.id}`);
+    expect(untraced.status).toBe(200);
+    await expect(untraced.json()).resolves.toMatchObject({
+      retrieval: { status: "unavailable", matches: null },
+    });
+
+    await deleteDocumentVersion(db, storageDirectory, { ...scope, ...extraSources[1] });
+    const cleared = await read(runPath);
+    expect(cleared.status).toBe(200);
+    await expect(cleared.json()).resolves.toMatchObject({
+      status: "completed",
+      retrieval: { status: "completed", reasonCode: "INDEX_VERSION_UNAVAILABLE", matches: null },
+    });
+    expect(openaiFetch).not.toHaveBeenCalled();
   });
 
   it("validates pipeline run requests and rejects versions that cannot be executed", async () => {

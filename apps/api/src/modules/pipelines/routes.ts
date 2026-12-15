@@ -2,7 +2,7 @@ import { json, Router } from "express";
 import type OpenAI from "openai";
 import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
-import { createPipelineRunService } from "./run.service.ts";
+import { createPipelineRunService, getPipelineRun } from "./run.service.ts";
 import {
   createPipeline,
   deletePipeline,
@@ -19,6 +19,7 @@ import {
 type ProjectParams = { projectId: string };
 type PipelineParams = ProjectParams & { pipelineId: string };
 type PipelineVersionParams = PipelineParams & { versionId: string };
+type PipelineRunParams = PipelineVersionParams & { runId: string };
 const parseJson = json();
 
 export function createPipelinesRouter(db: Database, client?: OpenAI) {
@@ -78,6 +79,14 @@ export function createPipelinesRouter(db: Database, client?: OpenAI) {
         throw new ApiError(415, "INVALID_PIPELINE_RUN_CONTENT_TYPE", "Send application/json.");
       }
       response.json(await runPipelineVersion(request.params, request.body));
+    },
+  );
+
+  router.get<PipelineRunParams>(
+    "/:pipelineId/versions/:versionId/runs/:runId",
+    async (request, response) => {
+      response.set("Cache-Control", "no-store");
+      response.json(await getPipelineRun(db, request.params));
     },
   );
 

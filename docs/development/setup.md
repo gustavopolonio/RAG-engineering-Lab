@@ -128,6 +128,8 @@ Open **Pipelines** for the same project, then select **New pipeline** or choose 
 
 Select **Playground** in the pipeline, choose a version with a published index, enter a question, and select **Run pipeline**. The result shows the answer or insufficient-evidence outcome and the saved run ID. If a request fails, the form keeps the question so you can retry. [Pipeline run API](#pipeline-run-api)
 
+**Retrieved chunks** loads the run's saved ranking and similarity scores. Expand **Source identifiers** on a result to see the document version and chunk IDs.
+
 Action confirmations and errors appear in the top-right corner for three seconds. Hover over a notification or focus its close button to pause dismissal.
 
 ### API
@@ -258,6 +260,8 @@ A version outside the specified project or pipeline returns `404`. A legacy vers
 Apply [migration 0011](../../apps/api/drizzle/0011_create_pipeline_runs.sql) to persist run history. An accepted request creates a `running` row before any provider call. The run records the question and exact version references. On completion it stores the answer outcome, or on failure it stores a safe error code. Each request gets a separate run. The next accepted request for the same version marks unfinished runs past their 90-second deadline as failed with `PIPELINE_RUN_INTERRUPTED`. [Run persistence and deletion](../architecture/domain-model.md#implemented-pipeline-persistence)
 
 Apply [migration 0012](../../apps/api/drizzle/0012_create_pipeline_run_stages.sql) before running the current API. To inspect a new run in Drizzle Studio, filter `pipeline_run_stages.run_id` by the returned `runId`. The three rows track retrieval, context, and generation. Generation is `skipped` with `EMPTY_CONTEXT` when no context is available. A failed or interrupted run closes its active stage as `failed` and remaining stages as `skipped`. Stage history starts with runs created after the migration. [Stage details and deletion](../architecture/domain-model.md#implemented-pipeline-persistence)
+
+`GET /projects/:projectId/pipelines/:pipelineId/versions/:versionId/runs/:runId` returns the run status and its saved retrieval stage. The response includes the stage status, optional reason code, and ranked `matches` with their original scores and current source text. Empty retrieval returns `matches: []`. Missing or cleared stage details return `matches: null`. A run outside the requested project, pipeline, or version returns `404`. Reading a run uses PostgreSQL only.
 
 ### Knowledge base API
 
