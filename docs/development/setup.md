@@ -126,7 +126,7 @@ Open **Retrieval** in a knowledge base with processed sources. Choose **New inde
 
 Open **Pipelines** for the same project, then select **New pipeline** or choose an existing pipeline. In **Publish a version**, select a knowledge base and one of its searchable indexes. The preview shows the embedding model and chunking settings inherited from that index. Choose the generation model and retrieval settings, add custom prompt instructions if needed, and publish. Open **Published versions** to review and switch between immutable configuration snapshots. [Pipeline version API](#pipeline-version-api)
 
-Select **Playground** in the pipeline, choose a version with a published index, enter a question, and select **Run pipeline**. The result shows the answer or insufficient-evidence outcome and the saved run ID. If a request fails, the form keeps the question so you can retry. [Pipeline run API](#pipeline-run-api)
+Select **Playground** in the pipeline, choose a version with a published index, enter a question, and select **Run pipeline**. The result shows the saved answer or insufficient-evidence outcome and the run ID. Select a citation such as **S1** to jump to its passage in **Model context**. If a request fails, the form keeps the question so you can retry. [Pipeline run API](#pipeline-run-api)
 
 **Retrieved chunks** loads the run's saved ranking and similarity scores. Expand **Source identifiers** on a result to see the document version and chunk IDs.
 
@@ -263,7 +263,7 @@ Apply [migration 0011](../../apps/api/drizzle/0011_create_pipeline_runs.sql) to 
 
 Apply [migration 0012](../../apps/api/drizzle/0012_create_pipeline_run_stages.sql) before running the current API. To inspect a new run in Drizzle Studio, filter `pipeline_run_stages.run_id` by the returned `runId`. The three rows track retrieval, context, and generation. Generation is `skipped` with `EMPTY_CONTEXT` when no context is available. A failed or interrupted run closes its active stage as `failed` and remaining stages as `skipped`. Stage history starts with runs created after the migration. [Stage details and deletion](../architecture/domain-model.md#implemented-pipeline-persistence)
 
-`GET /projects/:projectId/pipelines/:pipelineId/versions/:versionId/runs/:runId` returns the run status and its saved retrieval and context stages. Both include the stage status and reason code. Retrieval returns ranked `matches` with their original scores and current source text. Context returns the exact saved `sources` in the order sent to the model. Empty results return an empty array. Missing or cleared details return `null` for the respective field. A run outside the requested project, pipeline, or version returns `404`. Reading a run uses PostgreSQL only.
+`GET /projects/:projectId/pipelines/:pipelineId/versions/:versionId/runs/:runId` returns the run status and its saved retrieval, context, and generation stages. Each includes the stage status and reason code. Retrieval returns ranked `matches` with their original scores and current source text. Context returns the exact saved `sources` in the order sent to the model. Generation returns `result` with the answer, evidence status, and citations. A skipped generation stage has `result: null` and the reason `EMPTY_CONTEXT`. Missing or cleared details return `null` for the respective field. A run outside the requested project, pipeline, or version returns `404`. Reading a run uses PostgreSQL only.
 
 ### Knowledge base API
 

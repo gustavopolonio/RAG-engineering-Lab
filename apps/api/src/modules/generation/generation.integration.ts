@@ -436,6 +436,7 @@ describe("project-scoped grounded generation", () => {
     await expect(emptyHistory.json()).resolves.toMatchObject({
       retrieval: { status: "completed", matches: [] },
       context: { status: "completed", sources: [] },
+      generation: { status: "skipped", reasonCode: "EMPTY_CONTEXT", result: null },
     });
     expect(await stages(emptyResult.runId)).toEqual(
       expect.arrayContaining([
@@ -573,7 +574,7 @@ describe("project-scoped grounded generation", () => {
     );
   });
 
-  it("reads saved retrieval and the exact budgeted context, and clears both after source deletion", async () => {
+  it("reads saved run stages and clears their details after source deletion", async () => {
     const { scope, indexVersionId, extraSources } = await createFixture([
       { filename: "receipt.txt", text: receiptText },
       { filename: "warranty.txt", text: warrantyText },
@@ -621,6 +622,15 @@ describe("project-scoped grounded generation", () => {
       status: "completed",
       retrieval: { status: "completed", reasonCode: null, matches: run.matches },
       context: { status: "completed", reasonCode: null, sources: run.sources },
+      generation: {
+        status: "completed",
+        reasonCode: null,
+        result: {
+          status: run.generation.status,
+          answer: run.generation.answer,
+          citations: run.generation.citations,
+        },
+      },
     });
 
     for (const path of [
@@ -654,6 +664,7 @@ describe("project-scoped grounded generation", () => {
     await expect(untraced.json()).resolves.toMatchObject({
       retrieval: { status: "unavailable", matches: null },
       context: { status: "unavailable", sources: null },
+      generation: { status: "unavailable", result: null },
     });
 
     await deleteDocumentVersion(db, storageDirectory, { ...scope, ...extraSources[1] });
@@ -663,6 +674,7 @@ describe("project-scoped grounded generation", () => {
       status: "completed",
       retrieval: { status: "completed", reasonCode: "INDEX_VERSION_UNAVAILABLE", matches: null },
       context: { status: "completed", reasonCode: "INDEX_VERSION_UNAVAILABLE", sources: null },
+      generation: { status: "completed", reasonCode: "INDEX_VERSION_UNAVAILABLE", result: null },
     });
     expect(openaiFetch).not.toHaveBeenCalled();
   });

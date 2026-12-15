@@ -114,28 +114,14 @@ export function PipelinePlayground({
           </p>
         )}
       </section>
-      {current?.status === "completed" && (
-        <>
-          <section
-            className="retrieval-card pipeline-card"
-            aria-labelledby="pipeline-answer-heading"
-          >
-            <h3 id="pipeline-answer-heading">
-              {current.result.generation.status === "answered" ? "Answer" : "Insufficient evidence"}
-            </h3>
-            <p className="muted">
-              Version {version?.version} · {current.query}
-            </p>
-            <p className="playground-answer">{current.result.generation.answer}</p>
-            <p className="muted">
-              Run ID <code>{current.result.runId}</code>
-            </p>
-          </section>
-          <PipelineRunDetails
-            key={current.result.runId}
-            path={`${versionsPath}/${encodeURIComponent(current.versionId)}/runs/${encodeURIComponent(current.result.runId)}`}
-          />
-        </>
+      {version && current?.status === "completed" && (
+        <PipelineRunDetails
+          key={current.result.runId}
+          path={`${versionsPath}/${encodeURIComponent(current.versionId)}/runs/${encodeURIComponent(current.result.runId)}`}
+          runId={current.result.runId}
+          versionNumber={version.version}
+          query={current.query}
+        />
       )}
     </>
   );

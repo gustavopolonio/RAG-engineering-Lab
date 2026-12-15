@@ -15,6 +15,7 @@ const now = sql`clock_timestamp()`;
 const expired = sql`${pipelineRuns.deadlineAt} <= ${now}`;
 const running = eq(pipelineRuns.status, "running");
 const contextStage = alias(pipelineRunStages, "context_stage");
+const generationStage = alias(pipelineRunStages, "generation_stage");
 
 export async function findPipelineRun(
   db: QueryDatabase,
@@ -47,6 +48,11 @@ export async function findPipelineRun(
         reasonCode: contextStage.reasonCode,
         details: contextStage.details,
       },
+      generation: {
+        status: generationStage.status,
+        reasonCode: generationStage.reasonCode,
+        details: generationStage.details,
+      },
     })
     .from(pipelineRuns)
     .innerJoin(pipelineVersions, eq(pipelineVersions.id, pipelineRuns.pipelineVersionId))
@@ -58,6 +64,10 @@ export async function findPipelineRun(
     .leftJoin(
       contextStage,
       and(eq(contextStage.runId, pipelineRuns.id), eq(contextStage.stage, "context")),
+    )
+    .leftJoin(
+      generationStage,
+      and(eq(generationStage.runId, pipelineRuns.id), eq(generationStage.stage, "generation")),
     )
     .where(
       and(

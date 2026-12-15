@@ -21,6 +21,7 @@ import {
   readPipelineRunInput,
   readPipelineVersionId,
   savedContextDetails,
+  savedGenerationDetails,
   savedRetrievalDetails,
 } from "./validation.ts";
 import { getPipelineVersion } from "./version.service.ts";
@@ -59,7 +60,7 @@ export function getPipelineRun(db: Database, params: RunParams & { runId: string
     async (tx) => {
       const run = await findPipelineRun(tx, scope);
       if (!run) throw new ApiError(404, "PIPELINE_RUN_NOT_FOUND", "Pipeline run not found.");
-      const { redacted, retrieval, context, ...summary } = run;
+      const { redacted, retrieval, context, generation, ...summary } = run;
       const matches =
         !redacted && retrieval?.status === "completed"
           ? await readSavedMatches(tx, run.indexVersionId, retrieval.details)
@@ -67,6 +68,10 @@ export function getPipelineRun(db: Database, params: RunParams & { runId: string
       const savedContext =
         !redacted && context?.status === "completed"
           ? savedContextDetails.safeParse(context.details)
+          : undefined;
+      const savedGeneration =
+        !redacted && generation?.status === "completed"
+          ? savedGenerationDetails.safeParse(generation.details)
           : undefined;
       return {
         ...summary,
@@ -79,6 +84,11 @@ export function getPipelineRun(db: Database, params: RunParams & { runId: string
           status: context?.status ?? "unavailable",
           reasonCode: redacted ? "INDEX_VERSION_UNAVAILABLE" : (context?.reasonCode ?? null),
           sources: savedContext?.success ? savedContext.data.sources : null,
+        },
+        generation: {
+          status: generation?.status ?? "unavailable",
+          reasonCode: redacted ? "INDEX_VERSION_UNAVAILABLE" : (generation?.reasonCode ?? null),
+          result: savedGeneration?.success ? savedGeneration.data.generation : null,
         },
       };
     },

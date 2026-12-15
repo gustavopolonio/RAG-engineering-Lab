@@ -6,7 +6,7 @@
 2. In **Knowledge Base**, upload documents to a knowledge base. Inspect ingestion status, document content, chunks, and metadata as they become available.
 3. Open **Retrieval** in the knowledge base to publish or select an index and inspect ranked chunks and similarity scores for a question. Process source documents with different embedding or chunking settings before publishing an index for those settings.
 4. Open **Pipelines**, create or select a pipeline, and choose a knowledge base and a published index. Review the index's embedding and chunking settings. Choose a generation model, top K, optional similarity cutoff, and optional custom prompt instructions. Publish a version and select earlier versions to review their saved configurations. Pipeline duplication is planned in E05-18.
-5. In **Playground**, select a published version and run a question. Review the answer or insufficient-evidence outcome, its run ID, the retrieved chunks ranked by their saved similarity scores, and the specific passages sent to the model. The remaining Playground tasks add citations, usage, cost, latency, and retrieval decisions.
+5. In **Playground**, select a published version and run a question. Review the saved answer or insufficient-evidence outcome, its run ID, and the retrieved chunks ranked by their saved similarity scores. Follow a citation to the exact passage sent to the model. The remaining Playground tasks add usage, cost, latency, and retrieval decisions.
 
 ## Evaluate and compare
 

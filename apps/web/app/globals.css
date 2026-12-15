@@ -266,6 +266,27 @@ select:disabled {
 .playground-answer {
   white-space: pre-wrap;
 }
+.run-citations-heading {
+  font-weight: 700;
+}
+.run-citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.run-citations a {
+  color: var(--accent-dark);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.run-context-source {
+  scroll-margin-block-start: 16px;
+}
+.run-context-source:target {
+  border-color: var(--accent);
+}
 .pipeline-card {
   display: grid;
   gap: 12px;

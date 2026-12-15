@@ -47,18 +47,27 @@ export const savedRetrievalDetails = z.object({
   ),
 });
 
+const savedCitation = z.object({
+  sourceId: z.string().regex(/^S[1-9]\d*$/),
+  chunkId: resourceId,
+  documentVersionId: resourceId,
+  filename: z.string(),
+  startByte: z.int().nonnegative(),
+  endByte: z.int().nonnegative(),
+});
+
 export const savedContextDetails = z.object({
-  sources: z.array(
-    z.object({
-      sourceId: z.string().min(1),
-      chunkId: resourceId,
-      documentVersionId: resourceId,
-      filename: z.string(),
-      startByte: z.int().nonnegative(),
-      endByte: z.int().nonnegative(),
-      content: z.string(),
-    }),
-  ),
+  sources: z.array(savedCitation.extend({ content: z.string() })),
+});
+
+export const savedGenerationDetails = z.object({
+  generation: z
+    .object({
+      status: z.enum(["answered", "insufficient_evidence"]),
+      answer: z.string().refine((text) => text.trim().length > 0),
+      citations: z.array(savedCitation),
+    })
+    .refine(({ status, citations }) => status !== "answered" || citations.length > 0),
 });
 
 const maxPromptInstructionLength = 4_000;

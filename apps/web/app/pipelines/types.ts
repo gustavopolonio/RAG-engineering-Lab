@@ -18,5 +18,4 @@ export type PipelineVersion = {
 
 export type PipelineRunResult = {
   runId: string;
-  generation: { status: "answered" | "insufficient_evidence"; answer: string };
 };

@@ -12,20 +12,42 @@ type SavedRetrieval = {
   matches: SearchResult["matches"] | null;
 };
 
-type ContextSource = {
+type Citation = {
   sourceId: string;
+  chunkId: string;
   filename: string;
   startByte: number;
   endByte: number;
-  content: string;
+};
+
+type ContextSource = Citation & { content: string };
+type SavedGeneration = {
+  status: "pending" | "running" | "completed" | "failed" | "skipped" | "unavailable";
+  reasonCode: string | null;
+  result: {
+    status: "answered" | "insufficient_evidence";
+    answer: string;
+    citations: Citation[];
+  } | null;
 };
 
 type SavedRunDetails = {
   retrieval: SavedRetrieval;
   context: { sources: ContextSource[] | null };
+  generation: SavedGeneration;
 };
 
-export function PipelineRunDetails({ path }: { path: string }) {
+export function PipelineRunDetails({
+  path,
+  runId,
+  versionNumber,
+  query,
+}: {
+  path: string;
+  runId: string;
+  versionNumber: number;
+  query: string;
+}) {
   const [state, setState] = useState<SavedRunDetails | { error: string }>();
   const [revision, setRevision] = useState(0);
 
@@ -63,9 +85,79 @@ export function PipelineRunDetails({ path }: { path: string }) {
 
   return (
     <>
+      <RunAnswer
+        generation={state.generation}
+        sources={state.context.sources}
+        runId={runId}
+        versionNumber={versionNumber}
+        query={query}
+      />
       <RunRetrieval retrieval={state.retrieval} />
-      <RunContext sources={state.context.sources} />
+      <RunContext sources={state.context.sources} runId={runId} />
     </>
+  );
+}
+
+function contextAnchor(runId: string, sourceId: string) {
+  return `run-${runId}-source-${sourceId}`;
+}
+
+function RunAnswer({
+  generation,
+  sources,
+  runId,
+  versionNumber,
+  query,
+}: {
+  generation: SavedGeneration;
+  sources: ContextSource[] | null;
+  runId: string;
+  versionNumber: number;
+  query: string;
+}) {
+  const { result } = generation;
+  const skipped = generation.status === "skipped" && generation.reasonCode === "EMPTY_CONTEXT";
+  const insufficient = skipped || result?.status === "insufficient_evidence";
+  const bySourceId = new Map(sources?.map(({ sourceId, chunkId }) => [sourceId, chunkId]));
+
+  return (
+    <section className="retrieval-card pipeline-card" aria-labelledby="pipeline-answer-heading">
+      <h3 id="pipeline-answer-heading">{insufficient ? "Insufficient evidence" : "Answer"}</h3>
+      <p className="muted">
+        Version {versionNumber} · {query}
+      </p>
+      {result && <p className="playground-answer">{result.answer}</p>}
+      {skipped && <p className="muted">There were no context passages to support an answer.</p>}
+      {!result && !skipped && (
+        <p className="muted">
+          {generation.reasonCode === "INDEX_VERSION_UNAVAILABLE"
+            ? "A source was deleted from this run’s index. The saved answer is unavailable."
+            : "A saved answer is unavailable for this run."}
+        </p>
+      )}
+      {!!result?.citations.length && (
+        <div>
+          <h4 className="run-citations-heading">Citations</h4>
+          <ul className="run-citations">
+            {result.citations.map(({ sourceId, filename, chunkId }) => {
+              const label = `${sourceId} · ${filename}`;
+              return (
+                <li key={sourceId}>
+                  {bySourceId.get(sourceId) === chunkId ? (
+                    <a href={`#${contextAnchor(runId, sourceId)}`}>{label}</a>
+                  ) : (
+                    label
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      <p className="muted">
+        Run ID <code>{runId}</code>
+      </p>
+    </section>
   );
 }
 
@@ -89,7 +181,7 @@ function RunRetrieval({ retrieval }: { retrieval: SavedRetrieval }) {
   );
 }
 
-function RunContext({ sources }: { sources: ContextSource[] | null }) {
+function RunContext({ sources, runId }: { sources: ContextSource[] | null; runId: string }) {
   return (
     <section
       className="retrieval-card pipeline-card retrieval-results"
@@ -103,7 +195,12 @@ function RunContext({ sources }: { sources: ContextSource[] | null }) {
       {!!sources?.length && (
         <ol>
           {sources.map(({ sourceId, filename, startByte, endByte, content }) => (
-            <li key={sourceId} className="retrieval-card retrieval-match">
+            <li
+              key={sourceId}
+              id={contextAnchor(runId, sourceId)}
+              className="retrieval-card retrieval-match run-context-source"
+              tabIndex={-1}
+            >
               <div className="retrieval-match-heading">
                 <h5>
                   {sourceId} · {filename}
