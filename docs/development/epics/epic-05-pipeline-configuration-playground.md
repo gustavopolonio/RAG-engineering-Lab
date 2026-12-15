@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The Playground displays a run's saved ranked chunks and scores. Displaying the model context is next.
+**Completion status** In progress. The Playground displays saved ranked chunks and model context. Displaying generated responses and citations is next.
 
 ## Objective
 
@@ -32,7 +32,7 @@ Pipeline and index versioning, configurable orchestration, persisted stage detai
 - [x] **E05-12** Create the pipeline configuration interface.
 - [x] **E05-13** Create the interactive playground.
 - [x] **E05-14** Display retrieved chunks and similarity scores.
-- [ ] **E05-15** Display the context provided to the LLM.
+- [x] **E05-15** Display the context provided to the LLM.
 - [ ] **E05-16** Display generated responses and citations.
 - [ ] **E05-17** Display token usage, cost, and latency.
 - [ ] **E05-18** Support pipeline duplication in the builder.
@@ -65,6 +65,8 @@ E05-12 adds a project-scoped pipeline builder with pipeline creation, a searchab
 E05-13 adds a Playground for submitting questions to an index-bound pipeline version and viewing the answer and run ID. A Chrome test with a disposable database and mocked OpenAI provider verified selecting an earlier version, recovering from a provider error, receiving a grounded answer, and showing insufficient evidence for a separate run. [Playground setup](../setup.md#web-app)
 
 E05-14 reads the saved retrieval stage by run ID and displays the original ranking, similarity scores, chunk text, and provenance in the Playground. PostgreSQL integration tests verify rank order, scoped access, empty and legacy runs, and source deletion. [Pipeline run API](../setup.md#pipeline-run-api)
+
+E05-15 adds the saved context to the same run read and displays the passage text, source IDs, and byte ranges in the Playground. PostgreSQL integration tests verify that the saved passages match the provider payload, including when retrieval returned more chunks than fit the context budget. They also cover empty, legacy, and cleared context. [Pipeline run API](../setup.md#pipeline-run-api)
 
 ## Acceptance criteria
 

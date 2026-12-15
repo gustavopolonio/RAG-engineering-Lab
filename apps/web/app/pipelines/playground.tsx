@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { jsonRequest, request } from "../knowledge-base/api";
 import { LoadError } from "../knowledge-base/feedback";
 import { messageFor } from "../knowledge-base/use-api";
-import { PipelineRunRetrieval } from "./run-retrieval";
+import { PipelineRunDetails } from "./run-details";
 import type { PipelineRunResult, PipelineVersion } from "./types";
 
 type RunState = { versionId: string; query: string } & (
@@ -131,7 +131,7 @@ export function PipelinePlayground({
               Run ID <code>{current.result.runId}</code>
             </p>
           </section>
-          <PipelineRunRetrieval
+          <PipelineRunDetails
             key={current.result.runId}
             path={`${versionsPath}/${encodeURIComponent(current.versionId)}/runs/${encodeURIComponent(current.result.runId)}`}
           />

@@ -1,4 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { QueryDatabase } from "../../db/client.ts";
 import {
   documentIngestionRuns,
@@ -13,8 +14,9 @@ import { clearPipelineStageDetails, closeOpenPipelineStages } from "./stage.quer
 const now = sql`clock_timestamp()`;
 const expired = sql`${pipelineRuns.deadlineAt} <= ${now}`;
 const running = eq(pipelineRuns.status, "running");
+const contextStage = alias(pipelineRunStages, "context_stage");
 
-export async function findPipelineRunRetrieval(
+export async function findPipelineRun(
   db: QueryDatabase,
   {
     projectId,
@@ -40,6 +42,11 @@ export async function findPipelineRunRetrieval(
         reasonCode: pipelineRunStages.reasonCode,
         details: pipelineRunStages.details,
       },
+      context: {
+        status: contextStage.status,
+        reasonCode: contextStage.reasonCode,
+        details: contextStage.details,
+      },
     })
     .from(pipelineRuns)
     .innerJoin(pipelineVersions, eq(pipelineVersions.id, pipelineRuns.pipelineVersionId))
@@ -47,6 +54,10 @@ export async function findPipelineRunRetrieval(
     .leftJoin(
       pipelineRunStages,
       and(eq(pipelineRunStages.runId, pipelineRuns.id), eq(pipelineRunStages.stage, "retrieval")),
+    )
+    .leftJoin(
+      contextStage,
+      and(eq(contextStage.runId, pipelineRuns.id), eq(contextStage.stage, "context")),
     )
     .where(
       and(

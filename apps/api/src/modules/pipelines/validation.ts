@@ -47,6 +47,20 @@ export const savedRetrievalDetails = z.object({
   ),
 });
 
+export const savedContextDetails = z.object({
+  sources: z.array(
+    z.object({
+      sourceId: z.string().min(1),
+      chunkId: resourceId,
+      documentVersionId: resourceId,
+      filename: z.string(),
+      startByte: z.int().nonnegative(),
+      endByte: z.int().nonnegative(),
+      content: z.string(),
+    }),
+  ),
+});
+
 const maxPromptInstructionLength = 4_000;
 // In Unicode mode, the range matches only unpaired surrogates, which PostgreSQL rejects.
 function isStorableText(text: string) {

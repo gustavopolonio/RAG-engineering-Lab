@@ -9,7 +9,7 @@ import { selectIndexedChunksById } from "../retrieval/queries.ts";
 import { requireSearchableIndex } from "../retrieval/service.ts";
 import {
   finishPipelineRun,
-  findPipelineRunRetrieval,
+  findPipelineRun,
   insertPipelineRun,
   interruptExpiredPipelineRuns,
 } from "./run.queries.ts";
@@ -20,6 +20,7 @@ import {
   readPipelineRunId,
   readPipelineRunInput,
   readPipelineVersionId,
+  savedContextDetails,
   savedRetrievalDetails,
 } from "./validation.ts";
 import { getPipelineVersion } from "./version.service.ts";
@@ -56,19 +57,28 @@ export function getPipelineRun(db: Database, params: RunParams & { runId: string
   };
   return db.transaction(
     async (tx) => {
-      const run = await findPipelineRunRetrieval(tx, scope);
+      const run = await findPipelineRun(tx, scope);
       if (!run) throw new ApiError(404, "PIPELINE_RUN_NOT_FOUND", "Pipeline run not found.");
-      const { redacted, retrieval, ...summary } = run;
+      const { redacted, retrieval, context, ...summary } = run;
       const matches =
         !redacted && retrieval?.status === "completed"
           ? await readSavedMatches(tx, run.indexVersionId, retrieval.details)
           : null;
+      const savedContext =
+        !redacted && context?.status === "completed"
+          ? savedContextDetails.safeParse(context.details)
+          : undefined;
       return {
         ...summary,
         retrieval: {
           status: retrieval?.status ?? "unavailable",
           reasonCode: redacted ? "INDEX_VERSION_UNAVAILABLE" : (retrieval?.reasonCode ?? null),
           matches,
+        },
+        context: {
+          status: context?.status ?? "unavailable",
+          reasonCode: redacted ? "INDEX_VERSION_UNAVAILABLE" : (context?.reasonCode ?? null),
+          sources: savedContext?.success ? savedContext.data.sources : null,
         },
       };
     },

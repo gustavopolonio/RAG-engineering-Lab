@@ -130,6 +130,8 @@ Select **Playground** in the pipeline, choose a version with a published index, 
 
 **Retrieved chunks** loads the run's saved ranking and similarity scores. Expand **Source identifiers** on a result to see the document version and chunk IDs.
 
+**Model context** shows the saved passages in the order sent to the generation model, with their source labels and byte offsets. The context may contain fewer passages than retrieval because it has a token budget.
+
 Action confirmations and errors appear in the top-right corner for three seconds. Hover over a notification or focus its close button to pause dismissal.
 
 ### API
@@ -261,7 +263,7 @@ Apply [migration 0011](../../apps/api/drizzle/0011_create_pipeline_runs.sql) to 
 
 Apply [migration 0012](../../apps/api/drizzle/0012_create_pipeline_run_stages.sql) before running the current API. To inspect a new run in Drizzle Studio, filter `pipeline_run_stages.run_id` by the returned `runId`. The three rows track retrieval, context, and generation. Generation is `skipped` with `EMPTY_CONTEXT` when no context is available. A failed or interrupted run closes its active stage as `failed` and remaining stages as `skipped`. Stage history starts with runs created after the migration. [Stage details and deletion](../architecture/domain-model.md#implemented-pipeline-persistence)
 
-`GET /projects/:projectId/pipelines/:pipelineId/versions/:versionId/runs/:runId` returns the run status and its saved retrieval stage. The response includes the stage status, optional reason code, and ranked `matches` with their original scores and current source text. Empty retrieval returns `matches: []`. Missing or cleared stage details return `matches: null`. A run outside the requested project, pipeline, or version returns `404`. Reading a run uses PostgreSQL only.
+`GET /projects/:projectId/pipelines/:pipelineId/versions/:versionId/runs/:runId` returns the run status and its saved retrieval and context stages. Both include the stage status and reason code. Retrieval returns ranked `matches` with their original scores and current source text. Context returns the exact saved `sources` in the order sent to the model. Empty results return an empty array. Missing or cleared details return `null` for the respective field. A run outside the requested project, pipeline, or version returns `404`. Reading a run uses PostgreSQL only.
 
 ### Knowledge base API
 

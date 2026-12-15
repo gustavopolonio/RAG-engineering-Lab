@@ -435,6 +435,7 @@ describe("project-scoped grounded generation", () => {
     expect(emptyHistory.status).toBe(200);
     await expect(emptyHistory.json()).resolves.toMatchObject({
       retrieval: { status: "completed", matches: [] },
+      context: { status: "completed", sources: [] },
     });
     expect(await stages(emptyResult.runId)).toEqual(
       expect.arrayContaining([
@@ -572,7 +573,7 @@ describe("project-scoped grounded generation", () => {
     );
   });
 
-  it("reads saved retrieval results in rank order and stops exposing them after source deletion", async () => {
+  it("reads saved retrieval and the exact budgeted context, and clears both after source deletion", async () => {
     const { scope, indexVersionId, extraSources } = await createFixture([
       { filename: "receipt.txt", text: receiptText },
       { filename: "warranty.txt", text: warrantyText },
@@ -581,7 +582,7 @@ describe("project-scoped grounded generation", () => {
     const pipeline = await createPipeline(scope.projectId);
     const projectPath = `/projects/${scope.projectId}`;
     const pipelinePath = `${projectPath}/pipelines/${pipeline.id}`;
-    const published = await postJson(pipelinePath + "/versions", { indexVersionId, topK: 3 });
+    const published = await postJson(pipelinePath + "/versions", { indexVersionId, topK: 4 });
     expect(published.status).toBe(201);
     const { id: versionId } = await published.json();
     const runsPath = `${pipelinePath}/versions/${versionId}/runs`;
@@ -592,7 +593,21 @@ describe("project-scoped grounded generation", () => {
       "returns.txt",
       "receipt.txt",
       "warranty.txt",
+      "shipping.txt",
     ]);
+    expect(run.sources.map(({ filename }: { filename: string }) => filename)).toEqual([
+      "returns.txt",
+      "receipt.txt",
+      "warranty.txt",
+    ]);
+    const providerRequest = JSON.parse(String(openaiFetch.mock.calls.at(-1)?.[1]?.body));
+    const { sources: providerSources } = JSON.parse(providerRequest.input);
+    expect(
+      run.sources.map(({ sourceId, content }: { sourceId: string; content: string }) => ({
+        sourceId,
+        content,
+      })),
+    ).toEqual(providerSources);
     const read = (path: string) => fetch(database.baseUrl + path);
     const runPath = `${runsPath}/${run.runId}`;
     openaiFetch.mockClear();
@@ -605,6 +620,7 @@ describe("project-scoped grounded generation", () => {
       indexVersionId,
       status: "completed",
       retrieval: { status: "completed", reasonCode: null, matches: run.matches },
+      context: { status: "completed", reasonCode: null, sources: run.sources },
     });
 
     for (const path of [
@@ -637,6 +653,7 @@ describe("project-scoped grounded generation", () => {
     expect(untraced.status).toBe(200);
     await expect(untraced.json()).resolves.toMatchObject({
       retrieval: { status: "unavailable", matches: null },
+      context: { status: "unavailable", sources: null },
     });
 
     await deleteDocumentVersion(db, storageDirectory, { ...scope, ...extraSources[1] });
@@ -645,6 +662,7 @@ describe("project-scoped grounded generation", () => {
     await expect(cleared.json()).resolves.toMatchObject({
       status: "completed",
       retrieval: { status: "completed", reasonCode: "INDEX_VERSION_UNAVAILABLE", matches: null },
+      context: { status: "completed", reasonCode: "INDEX_VERSION_UNAVAILABLE", sources: null },
     });
     expect(openaiFetch).not.toHaveBeenCalled();
   });
