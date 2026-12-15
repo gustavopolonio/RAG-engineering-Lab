@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The pipeline configuration interface can publish and inspect versions. The interactive playground is next.
+**Completion status** In progress. The Playground can run published pipeline versions. Displaying ranked chunks is next.
 
 ## Objective
 
@@ -30,7 +30,7 @@ Pipeline and index versioning, configurable orchestration, persisted stage detai
 - [x] **E05-10** Persist pipeline runs.
 - [x] **E05-11** Record execution details for each pipeline stage.
 - [x] **E05-12** Create the pipeline configuration interface.
-- [ ] **E05-13** Create the interactive playground.
+- [x] **E05-13** Create the interactive playground.
 - [ ] **E05-14** Display retrieved chunks and similarity scores.
 - [ ] **E05-15** Display the context provided to the LLM.
 - [ ] **E05-16** Display generated responses and citations.
@@ -61,6 +61,8 @@ E05-10 records each accepted attempt before execution and returns the run ID on 
 E05-11 persists retrieval, context, and generation details with stage timing and status. PostgreSQL integration tests with a mocked provider cover completed, skipped, failed, and interrupted stages, source deletion clearing stage details, and project deletion removing traces. [Stage details and deletion](../../architecture/domain-model.md#implemented-pipeline-persistence)
 
 E05-12 adds a project-scoped pipeline builder with pipeline creation, a searchable index picker, inherited embedding and chunking settings, editable generation and retrieval settings, custom prompt instructions, and immutable version history. A Chrome smoke test against a disposable PostgreSQL database verified creating a pipeline, filtering unavailable indexes, publishing two versions, inspecting the earlier snapshot, and switching projects. [Pipeline setup](../setup.md#web-app)
+
+E05-13 adds a Playground for submitting questions to an index-bound pipeline version and viewing the answer and run ID. A Chrome test with a disposable database and mocked OpenAI provider verified selecting an earlier version, recovering from a provider error, receiving a grounded answer, and showing insufficient evidence for a separate run. [Playground setup](../setup.md#web-app)
 
 ## Acceptance criteria
 

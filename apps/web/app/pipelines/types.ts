@@ -15,3 +15,8 @@ export type PipelineVersion = {
     prompt?: { id: string; version: number; customInstructions?: string };
   };
 };
+
+export type PipelineRunResult = {
+  runId: string;
+  generation: { status: "answered" | "insufficient_evidence"; answer: string };
+};

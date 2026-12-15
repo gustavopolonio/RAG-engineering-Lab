@@ -5,6 +5,7 @@ import { jsonRequest, request, type KnowledgeBase } from "../knowledge-base/api"
 import { LoadError } from "../knowledge-base/feedback";
 import { useAction, useCollection } from "../knowledge-base/use-api";
 import type { IndexVersion } from "../retrieval/types";
+import { PipelinePlayground } from "./playground";
 import type { PipelineVersion } from "./types";
 import { chunkingSummary, VersionHistory } from "./version-history";
 
@@ -22,6 +23,7 @@ export function PipelineEditor({
   const { collection, refresh } = useCollection<PipelineVersion>(versionsPath);
   const [published, setPublished] = useState<PipelineVersion>();
   const [selectedId, setSelectedId] = useState("");
+  const [view, setView] = useState<"configuration" | "playground">("configuration");
   const versions = collection?.items ?? [];
   const history =
     published && !versions.some(({ id }) => id === published.id)
@@ -36,7 +38,23 @@ export function PipelineEditor({
           <h2 id="pipeline-title">{name}</h2>
         </div>
       </div>
-      <div className="pipeline-editor">
+      <nav className="workspace-views" aria-label="Pipeline views">
+        <button
+          type="button"
+          aria-pressed={view === "configuration"}
+          onClick={() => setView("configuration")}
+        >
+          Configuration
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === "playground"}
+          onClick={() => setView("playground")}
+        >
+          Playground
+        </button>
+      </nav>
+      <div className="pipeline-editor" hidden={view !== "configuration"}>
         <VersionForm
           knowledgeBasesPath={knowledgeBasesPath}
           versionsPath={versionsPath}
@@ -47,6 +65,17 @@ export function PipelineEditor({
           }}
         />
         <VersionHistory
+          versions={history}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          loading={!collection}
+          error={collection?.error}
+          retry={refresh}
+        />
+      </div>
+      <div className="pipeline-editor" hidden={view !== "playground"}>
+        <PipelinePlayground
+          versionsPath={versionsPath}
           versions={history}
           selectedId={selectedId}
           onSelect={setSelectedId}

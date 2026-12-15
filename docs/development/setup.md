@@ -126,6 +126,8 @@ Open **Retrieval** in a knowledge base with processed sources. Choose **New inde
 
 Open **Pipelines** for the same project, then select **New pipeline** or choose an existing pipeline. In **Publish a version**, select a knowledge base and one of its searchable indexes. The preview shows the embedding model and chunking settings inherited from that index. Choose the generation model and retrieval settings, add custom prompt instructions if needed, and publish. Open **Published versions** to review and switch between immutable configuration snapshots. [Pipeline version API](#pipeline-version-api)
 
+Select **Playground** in the pipeline, choose a version with a published index, enter a question, and select **Run pipeline**. The result shows the answer or insufficient-evidence outcome and the saved run ID. If a request fails, the form keeps the question so you can retry. [Pipeline run API](#pipeline-run-api)
+
 Action confirmations and errors appear in the top-right corner for three seconds. Hover over a notification or focus its close button to pause dismissal.
 
 ### API

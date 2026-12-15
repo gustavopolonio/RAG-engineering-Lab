@@ -260,6 +260,12 @@ select:disabled {
   gap: 16px;
   margin-top: 18px;
 }
+.pipeline-editor[hidden] {
+  display: none;
+}
+.playground-answer {
+  white-space: pre-wrap;
+}
 .pipeline-card {
   display: grid;
   gap: 12px;
