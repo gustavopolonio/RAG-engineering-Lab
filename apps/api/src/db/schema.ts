@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   json,
@@ -35,6 +36,25 @@ export const evaluationDatasets = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index("evaluation_datasets_project_id_idx").on(table.projectId)],
+);
+
+export const evaluationDatasetVersions = pgTable(
+  "evaluation_dataset_versions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    datasetId: uuid("dataset_id").notNull(),
+    version: integer("version").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "evaluation_dataset_versions_dataset_fk",
+      columns: [table.datasetId],
+      foreignColumns: [evaluationDatasets.id],
+    }).onDelete("cascade"),
+    unique().on(table.datasetId, table.version),
+    check("evaluation_dataset_versions_positive_version", sql`${table.version} > 0`),
+  ],
 );
 
 export const pipelines = pgTable(

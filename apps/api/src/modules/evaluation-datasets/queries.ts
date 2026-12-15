@@ -18,11 +18,10 @@ export async function findEvaluationDataset(
   db: QueryDatabase,
   projectId: string,
   datasetId: string,
+  lock?: "update",
 ) {
-  const [dataset] = await db
-    .select()
-    .from(evaluationDatasets)
-    .where(datasetScope(projectId, datasetId));
+  const query = db.select().from(evaluationDatasets).where(datasetScope(projectId, datasetId));
+  const [dataset] = await (lock ? query.for(lock) : query);
   return dataset;
 }
 

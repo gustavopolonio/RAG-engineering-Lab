@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
-import { evaluationDatasets, projects } from "../../db/schema.ts";
+import { evaluationDatasets, evaluationDatasetVersions, projects } from "../../db/schema.ts";
 
 describe("evaluation dataset management", () => {
   let database: Awaited<ReturnType<typeof startDatabaseTestServer>>;
@@ -112,7 +112,113 @@ describe("evaluation dataset management", () => {
     await expect((await request(collection)).json()).resolves.toEqual([]);
   });
 
-  it("removes a project's datasets when the project is deleted", async () => {
+  it("publishes immutable versions with independent numbering for each dataset", async () => {
+    const [project] = await database.db.insert(projects).values({ name: "Versioning" }).returning();
+    const [dataset, sibling] = await database.db
+      .insert(evaluationDatasets)
+      .values([
+        { projectId: project.id, name: "Returns" },
+        { projectId: project.id, name: "Shipping" },
+      ])
+      .returning();
+    const collection = `${project.id}/evaluation-datasets`;
+    const item = `${collection}/${dataset.id}`;
+    const versions = `${item}/versions`;
+    const empty = await request(versions);
+    expect(empty.status).toBe(200);
+    await expect(empty.json()).resolves.toEqual([]);
+
+    const responses = await Promise.all(
+      [undefined, {}, {}].map((body) => request(versions, "POST", body)),
+    );
+    expect(responses.map(({ status }) => status)).toEqual([201, 201, 201]);
+    const created = await Promise.all(responses.map((response) => response.json()));
+    const history = await request(versions);
+    expect(history.status).toBe(200);
+    const listed = await history.json();
+    expect(listed).toEqual(expect.arrayContaining(created));
+    expect(listed.map(({ version }: { version: number }) => version)).toEqual([3, 2, 1]);
+    const first = listed[2];
+    expect(first).toEqual({
+      id: expect.any(String),
+      datasetId: dataset.id,
+      version: 1,
+      createdAt: expect.any(String),
+    });
+
+    const siblingVersion = await request(`${collection}/${sibling.id}/versions`, "POST");
+    expect(siblingVersion.status).toBe(201);
+    await expect(siblingVersion.json()).resolves.toMatchObject({
+      datasetId: sibling.id,
+      version: 1,
+    });
+
+    expect((await request(item, "PATCH", { name: "Returns and refunds" })).status).toBe(200);
+    const versionPath = `${versions}/${first.id}`;
+    expect((await request(versionPath, "PATCH", { version: 9 })).status).toBe(404);
+    expect((await request(versionPath, "DELETE")).status).toBe(404);
+    const viewed = await request(versionPath);
+    expect(viewed.status).toBe(200);
+    await expect(viewed.json()).resolves.toEqual(first);
+
+    expect((await request(item, "DELETE")).status).toBe(204);
+    await expect(
+      database.db.$count(
+        evaluationDatasetVersions,
+        eq(evaluationDatasetVersions.datasetId, dataset.id),
+      ),
+    ).resolves.toBe(0);
+  });
+
+  it("scopes version publication and reads to the owning project and dataset", async () => {
+    const [project, other] = await database.db
+      .insert(projects)
+      .values([{ name: "Version owner" }, { name: "Other project" }])
+      .returning();
+    const [owner, sibling] = await database.db
+      .insert(evaluationDatasets)
+      .values([
+        { projectId: project.id, name: "Policies" },
+        { projectId: project.id, name: "Shipping" },
+      ])
+      .returning();
+    const collection = `${project.id}/evaluation-datasets`;
+    const versions = `${collection}/${owner.id}/versions`;
+    const foreign = `${other.id}/evaluation-datasets/${owner.id}/versions`;
+    const published = await request(versions, "POST", {});
+    expect(published.status).toBe(201);
+    const { id } = await published.json();
+
+    const wrongType = await fetch(`${database.baseUrl}/projects/${versions}`, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: "version",
+    });
+    expect(wrongType.status).toBe(415);
+    for (const [response, status, code] of [
+      [await request(foreign), 404, "EVALUATION_DATASET_NOT_FOUND"],
+      [await request(foreign, "POST", {}), 404, "EVALUATION_DATASET_NOT_FOUND"],
+      [await request(`${foreign}/${id}`), 404, "EVALUATION_DATASET_NOT_FOUND"],
+      [
+        await request(`${collection}/${sibling.id}/versions/${id}`),
+        404,
+        "EVALUATION_DATASET_VERSION_NOT_FOUND",
+      ],
+      [await request(`${versions}/invalid`), 400, "INVALID_EVALUATION_DATASET_VERSION_ID"],
+      [await request(versions, "POST", { version: 8 }), 400, "INVALID_EVALUATION_DATASET_VERSION"],
+    ] as const) {
+      expect(response.status).toBe(status);
+      await expect(response.json()).resolves.toMatchObject({ error: { code } });
+    }
+    await expect(
+      database.db.$count(
+        evaluationDatasetVersions,
+        eq(evaluationDatasetVersions.datasetId, owner.id),
+      ),
+    ).resolves.toBe(1);
+  });
+
+  it("removes a project's datasets and their versions when the project is deleted", async () => {
     const [project, other] = await database.db
       .insert(projects)
       .values([{ name: "Temporary" }, { name: "Keep" }])
@@ -124,10 +230,20 @@ describe("evaluation dataset management", () => {
         { projectId: other.id, name: "Dataset to keep" },
       ])
       .returning();
+    const [affectedVersion] = await database.db
+      .insert(evaluationDatasetVersions)
+      .values({ datasetId: affected.id, version: 1 })
+      .returning();
 
     expect((await request(project.id, "DELETE")).status).toBe(204);
     await expect(
       database.db.$count(evaluationDatasets, eq(evaluationDatasets.id, affected.id)),
+    ).resolves.toBe(0);
+    await expect(
+      database.db.$count(
+        evaluationDatasetVersions,
+        eq(evaluationDatasetVersions.id, affectedVersion.id),
+      ),
     ).resolves.toBe(0);
     expect((await request(`${other.id}/evaluation-datasets/${unaffected.id}`)).status).toBe(200);
   });

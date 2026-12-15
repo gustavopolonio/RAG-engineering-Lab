@@ -69,4 +69,6 @@ Document version deletion clears saved questions and stage details and marks act
 
 ## Implemented evaluation dataset persistence
 
-`evaluation_datasets` stores the suite's UUID, owning project ID, name, and creation and update timestamps. A rename keeps the UUID and updates the timestamp. Deleting a project cascades to its dataset records. Dataset versioning and test case persistence are planned in E06-02 and E06-03. [Evaluation dataset API](../development/setup.md#evaluation-dataset-api)
+`evaluation_datasets` stores the suite's UUID, owning project ID, name, and creation and update timestamps. A rename keeps the UUID and updates the timestamp. Deleting a project cascades to its dataset records. [Evaluation dataset API](../development/setup.md#evaluation-dataset-api)
+
+`evaluation_dataset_versions` stores an immutable version record with its own UUID, parent dataset ID, sequential version number, and creation timestamp. Publication locks the parent dataset while assigning the next number. PostgreSQL enforces unique version numbers within a dataset and cascades dataset deletion to its versions. E06-03 will attach test cases to a specific version. [Evaluation dataset version API](../development/setup.md#evaluation-dataset-version-api)

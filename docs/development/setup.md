@@ -294,6 +294,18 @@ Apply the [dataset migration](../../apps/api/drizzle/0013_create_evaluation_data
 
 Paths in the table are relative to `/projects/:projectId`. Dataset records contain `id`, `projectId`, `name`, `createdAt`, and `updatedAt`. Names are trimmed and must contain text. Invalid IDs and request bodies return `400`. A missing project on a collection route or a missing or out-of-project dataset on an item route returns `404`.
 
+### Evaluation dataset version API
+
+Apply the [dataset version migration](../../apps/api/drizzle/0014_create_evaluation_dataset_versions.sql). The routes are relative to `/projects/:projectId/evaluation-datasets/:datasetId`.
+
+| Method and path | Result |
+| --- | --- |
+| `GET /versions` | `200` with the dataset's versions, highest number first. |
+| `POST /versions` | `201` with the next version. Send an empty JSON object or omit the request body. |
+| `GET /versions/:versionId` | `200` with the version identified by its UUID within the dataset. |
+
+A dataset starts with an empty version history. Each publication stores `id`, `datasetId`, `version`, and `createdAt`. The first version is numbered 1. Version records have publication and read routes, and deleting a dataset removes its versions. The test case API is planned for E06-03.
+
 ### Knowledge base API
 
 After applying the [knowledge base migration](../../apps/api/drizzle/0001_create_knowledge_bases.sql), use the following project-scoped routes.

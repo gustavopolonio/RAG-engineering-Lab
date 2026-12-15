@@ -1,4 +1,4 @@
-import type { Database } from "../../db/client.ts";
+import type { Database, QueryDatabase } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { findProject } from "../projects/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
@@ -34,14 +34,19 @@ export function createEvaluationDataset(db: Database, project: string, body: unk
   });
 }
 
-export async function getEvaluationDataset(db: Database, project: string, id: string) {
-  const dataset = await findEvaluationDataset(
-    db,
-    readProjectId(project),
-    readEvaluationDatasetId(id),
-  );
+export async function requireEvaluationDataset(
+  db: QueryDatabase,
+  projectId: string,
+  datasetId: string,
+  lock?: "update",
+) {
+  const dataset = await findEvaluationDataset(db, projectId, datasetId, lock);
   if (!dataset) throw datasetNotFound();
   return dataset;
+}
+
+export function getEvaluationDataset(db: Database, project: string, id: string) {
+  return requireEvaluationDataset(db, readProjectId(project), readEvaluationDatasetId(id));
 }
 
 export async function renameEvaluationDataset(
