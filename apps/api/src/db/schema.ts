@@ -57,6 +57,27 @@ export const evaluationDatasetVersions = pgTable(
   ],
 );
 
+export const evaluationTestCases = pgTable(
+  "evaluation_test_cases",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    datasetVersionId: uuid("dataset_version_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    question: text("question").notNull(),
+    position: integer("position").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "evaluation_test_cases_dataset_version_fk",
+      columns: [table.datasetVersionId],
+      foreignColumns: [evaluationDatasetVersions.id],
+    }).onDelete("cascade"),
+    unique().on(table.datasetVersionId, table.caseId),
+    unique().on(table.datasetVersionId, table.position),
+    check("evaluation_test_cases_nonnegative_position", sql`${table.position} >= 0`),
+  ],
+);
+
 export const pipelines = pgTable(
   "pipelines",
   {

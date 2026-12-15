@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
-import { evaluationDatasets, evaluationDatasetVersions, projects } from "../../db/schema.ts";
+import {
+  evaluationDatasets,
+  evaluationDatasetVersions,
+  evaluationTestCases,
+  projects,
+} from "../../db/schema.ts";
 
 describe("evaluation dataset management", () => {
   let database: Awaited<ReturnType<typeof startDatabaseTestServer>>;
@@ -218,7 +223,131 @@ describe("evaluation dataset management", () => {
     ).resolves.toBe(1);
   });
 
-  it("removes a project's datasets and their versions when the project is deleted", async () => {
+  it("keeps case IDs across edits and gives new questions separate IDs within immutable snapshots", async () => {
+    const [project] = await database.db.insert(projects).values({ name: "Test cases" }).returning();
+    const [dataset] = await database.db
+      .insert(evaluationDatasets)
+      .values({ projectId: project.id, name: "Returns and shipping" })
+      .returning();
+    const versions = `${project.id}/evaluation-datasets/${dataset.id}/versions`;
+    const question = "What is the return window?";
+    const initial = await request(versions, "POST", {
+      cases: [{ question: ` ${question} ` }, { question: "Who pays for shipping?" }],
+    });
+    expect(initial.status).toBe(201);
+    const firstVersion = await initial.json();
+    const firstPath = `${versions}/${firstVersion.id}/cases`;
+    const original = await (await request(firstPath)).json();
+    const [returns, shipping] = original;
+    expect(original).toHaveLength(2);
+    expect(returns).toEqual({
+      id: expect.any(String),
+      datasetVersionId: firstVersion.id,
+      caseId: expect.any(String),
+      question,
+      position: 0,
+    });
+    expect(shipping.position).toBe(1);
+
+    const revisedQuestion = "How many days do I have to return an order?";
+    const revised = await request(versions, "POST", {
+      baseVersionId: firstVersion.id,
+      cases: [{ question: revisedQuestion }, { caseId: returns.caseId, question: revisedQuestion }],
+    });
+    expect(revised.status).toBe(201);
+    const secondVersion = await revised.json();
+    const secondPath = `${versions}/${secondVersion.id}/cases`;
+    const second = await (await request(secondPath)).json();
+    expect(second).toHaveLength(2);
+    expect(second[0]).toMatchObject({ question: revisedQuestion, position: 0 });
+    expect(second[0].caseId).not.toBe(returns.caseId);
+    expect(second[1]).toMatchObject({
+      caseId: returns.caseId,
+      question: revisedQuestion,
+      position: 1,
+    });
+    expect(second[1].id).not.toBe(returns.id);
+    await expect((await request(`${secondPath}/${returns.caseId}`)).json()).resolves.toEqual(
+      second[1],
+    );
+    expect((await request(`${secondPath}/${shipping.caseId}`)).status).toBe(404);
+    expect(
+      (await request(`${firstPath}/${returns.caseId}`, "PATCH", { question: "New question" }))
+        .status,
+    ).toBe(404);
+    await expect((await request(firstPath)).json()).resolves.toEqual(original);
+
+    const copied = await request(versions, "POST", { baseVersionId: secondVersion.id });
+    expect(copied.status).toBe(201);
+    const copy = await copied.json();
+    await expect((await request(`${versions}/${copy.id}/cases`)).json()).resolves.toEqual(
+      second.map((testCase: typeof returns) => ({
+        ...testCase,
+        id: expect.any(String),
+        datasetVersionId: copy.id,
+      })),
+    );
+    const cleared = await request(versions, "POST", { baseVersionId: copy.id, cases: [] });
+    expect(cleared.status).toBe(201);
+    const last = await cleared.json();
+    await expect((await request(`${versions}/${last.id}/cases`)).json()).resolves.toEqual([]);
+  });
+
+  it("rejects foreign, duplicate, or invented case IDs and keeps unpublished changes out of history", async () => {
+    const [project, otherProject] = await database.db
+      .insert(projects)
+      .values([{ name: "Cases owner" }, { name: "Other project" }])
+      .returning();
+    const [dataset, sibling] = await database.db
+      .insert(evaluationDatasets)
+      .values([
+        { projectId: project.id, name: "Policies" },
+        { projectId: project.id, name: "Other dataset" },
+      ])
+      .returning();
+    const collection = `${project.id}/evaluation-datasets`;
+    const versions = `${collection}/${dataset.id}/versions`;
+    const create = await request(versions, "POST", { cases: [{ question: "Can I return it?" }] });
+    expect(create.status).toBe(201);
+    const base = await create.json();
+    const [{ caseId }] = await (await request(`${versions}/${base.id}/cases`)).json();
+    const caseInput = { caseId, question: "Can I return it?" };
+    const siblingVersions = `${collection}/${sibling.id}/versions`;
+    const siblingResult = await request(siblingVersions, "POST", {});
+    expect(siblingResult.status).toBe(201);
+    const siblingVersion = await siblingResult.json();
+
+    for (const [body, status, code] of [
+      [{ cases: [caseInput] }, 400, "INVALID_EVALUATION_TEST_CASE_REFERENCE"],
+      [
+        {
+          baseVersionId: base.id,
+          cases: [caseInput, { ...caseInput, caseId: caseId.toUpperCase() }],
+        },
+        400,
+        "INVALID_EVALUATION_TEST_CASE_REFERENCE",
+      ],
+      [
+        { baseVersionId: base.id, cases: [{ ...caseInput, caseId: randomUUID() }] },
+        400,
+        "INVALID_EVALUATION_TEST_CASE_REFERENCE",
+      ],
+      [{ baseVersionId: siblingVersion.id }, 404, "EVALUATION_DATASET_VERSION_NOT_FOUND"],
+      [{ cases: [{ question: " \n " }] }, 400, "INVALID_EVALUATION_DATASET_VERSION"],
+    ] as const) {
+      const response = await request(versions, "POST", body);
+      expect(response.status).toBe(status);
+      await expect(response.json()).resolves.toMatchObject({ error: { code } });
+    }
+
+    const foreignItem = `${otherProject.id}/evaluation-datasets/${dataset.id}/versions/${base.id}/cases/${caseId}`;
+    expect((await request(foreignItem)).status).toBe(404);
+    const wrongDataset = await request(`${siblingVersions}/${base.id}/cases`);
+    expect(wrongDataset.status).toBe(404);
+    await expect((await request(versions)).json()).resolves.toEqual([base]);
+  });
+
+  it("removes a project's datasets, versions, and cases when the project is deleted", async () => {
     const [project, other] = await database.db
       .insert(projects)
       .values([{ name: "Temporary" }, { name: "Keep" }])
@@ -234,10 +363,22 @@ describe("evaluation dataset management", () => {
       .insert(evaluationDatasetVersions)
       .values({ datasetId: affected.id, version: 1 })
       .returning();
+    await database.db.insert(evaluationTestCases).values({
+      datasetVersionId: affectedVersion.id,
+      caseId: randomUUID(),
+      position: 0,
+      question: "What is the return window?",
+    });
 
     expect((await request(project.id, "DELETE")).status).toBe(204);
     await expect(
       database.db.$count(evaluationDatasets, eq(evaluationDatasets.id, affected.id)),
+    ).resolves.toBe(0);
+    await expect(
+      database.db.$count(
+        evaluationTestCases,
+        eq(evaluationTestCases.datasetVersionId, affectedVersion.id),
+      ),
     ).resolves.toBe(0);
     await expect(
       database.db.$count(

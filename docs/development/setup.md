@@ -301,10 +301,33 @@ Apply the [dataset version migration](../../apps/api/drizzle/0014_create_evaluat
 | Method and path | Result |
 | --- | --- |
 | `GET /versions` | `200` with the dataset's versions, highest number first. |
-| `POST /versions` | `201` with the next version. Send an empty JSON object or omit the request body. |
+| `POST /versions` | `201` with the next version. The optional JSON fields specify a base version and the questions to publish. |
 | `GET /versions/:versionId` | `200` with the version identified by its UUID within the dataset. |
 
-A dataset starts with an empty version history. Each publication stores `id`, `datasetId`, `version`, and `createdAt`. The first version is numbered 1. Version records have publication and read routes, and deleting a dataset removes its versions. The test case API is planned for E06-03.
+A dataset starts with an empty version history. Each publication stores `id`, `datasetId`, `version`, and `createdAt`. The first version is numbered 1. Deleting a dataset removes its versions and their test cases.
+
+### Evaluation test case API
+
+Apply the [test case migration](../../apps/api/drizzle/0015_create_evaluation_test_cases.sql). The routes are relative to `/projects/:projectId/evaluation-datasets/:datasetId/versions/:versionId`.
+
+| Method and path | Result |
+| --- | --- |
+| `GET /cases` | `200` with the cases in the order they were published. |
+| `GET /cases/:caseId` | `200` with the case identified by its stable UUID in the requested version. |
+
+Create and edit questions through `POST /projects/:projectId/evaluation-datasets/:datasetId/versions`. Send `cases` as the full list of questions for the new version. Each item has a nonblank `question` and can include a `caseId` from the selected `baseVersionId` within the same dataset. Include that ID to keep or edit the existing case. Omit an existing case from an explicit list to remove it from the new version. A question without a `caseId` receives a fresh ID, even if its text matches another case.
+
+```json
+{
+  "baseVersionId": "<previous-version-uuid>",
+  "cases": [
+    { "caseId": "<existing-case-uuid>", "question": "How long do I have to return an order?" },
+    { "question": "Can I return a gift?" }
+  ]
+}
+```
+
+Sending only `baseVersionId` copies all cases in their original order. Sending `cases: []` creates a version with zero cases. An empty body or `{}` still publishes an empty version. The version and its cases are saved together, and the original version remains available for comparison. Use the case record's `id` to identify the exact question snapshot and its `caseId` to align cases across versions.
 
 ### Knowledge base API
 

@@ -1,6 +1,7 @@
 import { json, Router } from "express";
 import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
+import { getEvaluationTestCase, listEvaluationTestCases } from "./case.service.ts";
 import {
   createEvaluationDataset,
   deleteEvaluationDataset,
@@ -17,6 +18,7 @@ import {
 type ProjectParams = { projectId: string };
 type DatasetParams = ProjectParams & { datasetId: string };
 type VersionParams = DatasetParams & { versionId: string };
+type CaseParams = VersionParams & { caseId: string };
 const parseJson = json();
 
 export function createEvaluationDatasetsRouter(db: Database) {
@@ -69,6 +71,19 @@ export function createEvaluationDatasetsRouter(db: Database) {
     const { projectId, datasetId, versionId } = request.params;
     response.json(await getEvaluationDatasetVersion(db, projectId, datasetId, versionId));
   });
+
+  router.get<VersionParams>("/:datasetId/versions/:versionId/cases", async (request, response) => {
+    const { projectId, datasetId, versionId } = request.params;
+    response.json(await listEvaluationTestCases(db, projectId, datasetId, versionId));
+  });
+
+  router.get<CaseParams>(
+    "/:datasetId/versions/:versionId/cases/:caseId",
+    async (request, response) => {
+      const { projectId, datasetId, versionId, caseId } = request.params;
+      response.json(await getEvaluationTestCase(db, projectId, datasetId, versionId, caseId));
+    },
+  );
 
   return router;
 }

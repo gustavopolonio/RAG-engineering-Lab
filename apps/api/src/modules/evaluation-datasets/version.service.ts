@@ -1,12 +1,18 @@
-import type { Database } from "../../db/client.ts";
+import { randomUUID } from "node:crypto";
+import type { Database, QueryDatabase } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { findProject } from "../projects/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
+import {
+  insertEvaluationTestCases,
+  selectEvaluationTestCases,
+  type EvaluationCaseInput,
+} from "./case.queries.ts";
 import { requireEvaluationDataset } from "./service.ts";
 import {
   readEvaluationDatasetId,
   readEvaluationDatasetVersionId,
-  validateEvaluationDatasetVersionPublication,
+  readEvaluationDatasetVersionPublication,
 } from "./validation.ts";
 import {
   findEvaluationDatasetVersion,
@@ -34,11 +40,33 @@ export async function getEvaluationDatasetVersion(
   const datasetId = readEvaluationDatasetId(dataset);
   const versionId = readEvaluationDatasetVersionId(version);
   await requireEvaluationDataset(db, projectId, datasetId);
+  return requireDatasetVersion(db, datasetId, versionId);
+}
+
+async function requireDatasetVersion(db: QueryDatabase, datasetId: string, versionId: string) {
   const found = await findEvaluationDatasetVersion(db, datasetId, versionId);
   if (!found) {
     throw new ApiError(404, "EVALUATION_DATASET_VERSION_NOT_FOUND", "Dataset version not found.");
   }
   return found;
+}
+
+function prepareCases(
+  baseCases: EvaluationCaseInput[],
+  submitted: ReturnType<typeof readEvaluationDatasetVersionPublication>["cases"],
+) {
+  if (submitted === undefined) return baseCases;
+  const availableIds = new Set(baseCases.map(({ caseId }) => caseId));
+  return submitted.map(({ caseId, question }) => {
+    if (caseId && !availableIds.delete(caseId)) {
+      throw new ApiError(
+        400,
+        "INVALID_EVALUATION_TEST_CASE_REFERENCE",
+        "Each supplied case ID must appear only once and belong to the base dataset version.",
+      );
+    }
+    return { caseId: caseId ?? randomUUID(), question };
+  });
 }
 
 export function publishEvaluationDatasetVersion(
@@ -49,11 +77,17 @@ export function publishEvaluationDatasetVersion(
 ) {
   const projectId = readProjectId(project);
   const datasetId = readEvaluationDatasetId(dataset);
-  validateEvaluationDatasetVersionPublication(body);
+  const { baseVersionId, cases } = readEvaluationDatasetVersionPublication(body);
   return db.transaction(async (tx) => {
     // Match project deletion's lock order before serializing publications on the dataset.
     await findProject(tx, projectId, "key share");
     await requireEvaluationDataset(tx, projectId, datasetId, "update");
-    return insertNextEvaluationDatasetVersion(tx, datasetId);
+    const baseVersion =
+      baseVersionId && (await requireDatasetVersion(tx, datasetId, baseVersionId));
+    const baseCases = baseVersion ? await selectEvaluationTestCases(tx, baseVersion.id) : [];
+    const snapshot = prepareCases(baseCases, cases);
+    const published = await insertNextEvaluationDatasetVersion(tx, datasetId);
+    if (snapshot.length > 0) await insertEvaluationTestCases(tx, published.id, snapshot);
+    return published;
   });
 }
