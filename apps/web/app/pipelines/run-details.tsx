@@ -9,9 +9,14 @@ import type { SearchResult } from "../retrieval/types";
 import { RunMetrics, type GenerationMetrics } from "./run-metrics";
 
 type SavedRetrieval = {
+  status: StageStatus;
   reasonCode: string | null;
+  settings: { metric: "cosine"; topK: number; minSimilarity?: number } | null;
+  matchCount: number | null;
   matches: SearchResult["matches"] | null;
 };
+
+type StageStatus = "pending" | "running" | "completed" | "failed" | "skipped" | "unavailable";
 
 type Citation = {
   sourceId: string;
@@ -23,7 +28,7 @@ type Citation = {
 
 type ContextSource = Citation & { content: string };
 type SavedGeneration = {
-  status: "pending" | "running" | "completed" | "failed" | "skipped" | "unavailable";
+  status: StageStatus;
   reasonCode: string | null;
   result: {
     status: "answered" | "insufficient_evidence";
@@ -34,6 +39,7 @@ type SavedGeneration = {
 };
 
 type SavedRunDetails = {
+  indexVersionId: string;
   durationMs: number | null;
   retrieval: SavedRetrieval;
   context: { sources: ContextSource[] | null };
@@ -45,11 +51,13 @@ export function PipelineRunDetails({
   runId,
   versionNumber,
   query,
+  failed,
 }: {
   path: string;
   runId: string;
   versionNumber: number;
   query: string;
+  failed: boolean;
 }) {
   const [state, setState] = useState<SavedRunDetails | { error: string }>();
   const [revision, setRevision] = useState(0);
@@ -88,19 +96,25 @@ export function PipelineRunDetails({
 
   return (
     <>
-      <RunAnswer
-        generation={state.generation}
-        sources={state.context.sources}
-        runId={runId}
-        versionNumber={versionNumber}
-        query={query}
-      />
+      {failed ? (
+        <p className="muted">
+          Run ID <code>{runId}</code>
+        </p>
+      ) : (
+        <RunAnswer
+          generation={state.generation}
+          sources={state.context.sources}
+          runId={runId}
+          versionNumber={versionNumber}
+          query={query}
+        />
+      )}
       <RunMetrics
         durationMs={state.durationMs}
         generationStatus={state.generation.status}
         telemetry={state.generation.result?.telemetry}
       />
-      <RunRetrieval retrieval={state.retrieval} />
+      <RunRetrieval indexVersionId={state.indexVersionId} retrieval={state.retrieval} />
       <RunContext sources={state.context.sources} runId={runId} />
     </>
   );
@@ -169,22 +183,80 @@ function RunAnswer({
   );
 }
 
-function RunRetrieval({ retrieval }: { retrieval: SavedRetrieval }) {
+const retrievalStatus = {
+  pending: "Pending",
+  running: "Running",
+  completed: "Completed",
+  failed: "Failed",
+  skipped: "Skipped",
+  unavailable: "Unavailable",
+} satisfies Record<StageStatus, string>;
+
+function retrievalMessage({ matches, reasonCode, status }: SavedRetrieval) {
+  if (reasonCode === "INDEX_VERSION_UNAVAILABLE") {
+    return "A source was deleted from this run’s index. The saved retrieval results are unavailable.";
+  }
+  if (reasonCode === "PIPELINE_RUN_INTERRUPTED") return "The pipeline run was interrupted.";
+  if (status === "failed") return "Retrieval failed before results could be saved.";
+  if (status === "skipped") return "Retrieval was skipped.";
+  if (matches === null) return "Saved retrieval results are unavailable for this run.";
+  if (matches.length === 0) return "No chunks matched this run.";
+}
+
+function RunRetrieval({
+  indexVersionId,
+  retrieval,
+}: {
+  indexVersionId: string;
+  retrieval: SavedRetrieval;
+}) {
+  const { matches, matchCount, settings, status } = retrieval;
+  const message = retrievalMessage(retrieval);
+
   return (
     <section
       className="retrieval-card pipeline-card retrieval-results"
       aria-labelledby="run-retrieval-heading"
     >
-      <h4 id="run-retrieval-heading">Retrieved chunks</h4>
-      {retrieval.matches === null && (
+      <h4 id="run-retrieval-heading">Retrieval trace</h4>
+      <dl className="pipeline-settings">
+        <div>
+          <dt>Index version</dt>
+          <dd>{indexVersionId}</dd>
+        </div>
+        <div>
+          <dt>Similarity metric</dt>
+          <dd>{settings?.metric === "cosine" ? "Cosine similarity" : "Unavailable"}</dd>
+        </div>
+        <div>
+          <dt>Top K</dt>
+          <dd>{settings?.topK ?? "Unavailable"}</dd>
+        </div>
+        <div>
+          <dt>Minimum similarity</dt>
+          <dd>{settings ? (settings.minSimilarity ?? "No cutoff") : "Unavailable"}</dd>
+        </div>
+        <div>
+          <dt>Matches returned</dt>
+          <dd>{matchCount ?? "Unavailable"}</dd>
+        </div>
+        <div>
+          <dt>Retrieval status</dt>
+          <dd>{retrievalStatus[status]}</dd>
+        </div>
+      </dl>
+      {message && <p className="muted">{message}</p>}
+      {retrieval.reasonCode && (
         <p className="muted">
-          {retrieval.reasonCode === "INDEX_VERSION_UNAVAILABLE"
-            ? "A source was deleted from this run’s index. The saved retrieval results are unavailable."
-            : "Saved retrieval results are unavailable for this run."}
+          Reason code <code>{retrieval.reasonCode}</code>
         </p>
       )}
-      {retrieval.matches?.length === 0 && <p className="muted">No chunks matched this run.</p>}
-      {!!retrieval.matches?.length && <RankedMatches matches={retrieval.matches} />}
+      {!!matches?.length && (
+        <>
+          <h5 className="run-citations-heading">Retrieved chunks</h5>
+          <RankedMatches matches={matches} />
+        </>
+      )}
     </section>
   );
 }

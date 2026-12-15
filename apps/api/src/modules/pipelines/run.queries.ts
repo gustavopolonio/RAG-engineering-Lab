@@ -39,6 +39,7 @@ export async function findPipelineRun(
       status: pipelineRuns.status,
       startedAt: pipelineRuns.startedAt,
       finishedAt: pipelineRuns.finishedAt,
+      configuration: pipelineVersions.configuration,
       redacted: sql<boolean>`${pipelineRuns.query} IS NULL`,
       retrieval: {
         status: pipelineRunStages.status,

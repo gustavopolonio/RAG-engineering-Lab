@@ -95,7 +95,10 @@ export function createPipelinesRouter(db: Database, client?: OpenAI) {
       if (!request.is("application/json")) {
         throw new ApiError(415, "INVALID_PIPELINE_RUN_CONTENT_TYPE", "Send application/json.");
       }
-      response.json(await runPipelineVersion(request.params, request.body));
+      const result = await runPipelineVersion(request.params, request.body, (runId) => {
+        response.set("Pipeline-Run-Id", runId);
+      });
+      response.json(result);
     },
   );
 

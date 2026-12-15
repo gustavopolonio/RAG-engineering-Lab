@@ -117,8 +117,11 @@ export function readVersionPublication(body: unknown) {
 }
 
 const pipelineRunInput = z.strictObject({ query: retrievalQuery.refine(isStorableText) });
-const executablePipelineConfiguration = z.object({
+export const savedRetrievalConfiguration = z.object({
   retrieval: z.object(retrievalOptionsShape),
+});
+const executablePipelineConfiguration = z.object({
+  ...savedRetrievalConfiguration.shape,
   generation: z.object({
     model: supportedGenerationModel,
     maxOutputTokens: z.int().positive(),

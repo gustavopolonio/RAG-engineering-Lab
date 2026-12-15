@@ -22,6 +22,7 @@ import {
   readPipelineVersionId,
   savedContextDetails,
   savedGenerationDetails,
+  savedRetrievalConfiguration,
   savedRetrievalDetails,
 } from "./validation.ts";
 import { getPipelineVersion } from "./version.service.ts";
@@ -60,7 +61,17 @@ export function getPipelineRun(db: Database, params: RunParams & { runId: string
     async (tx) => {
       const run = await findPipelineRun(tx, scope);
       if (!run) throw new ApiError(404, "PIPELINE_RUN_NOT_FOUND", "Pipeline run not found.");
-      const { redacted, retrieval, context, generation, startedAt, finishedAt, ...summary } = run;
+      const {
+        redacted,
+        retrieval,
+        context,
+        generation,
+        startedAt,
+        finishedAt,
+        configuration,
+        ...summary
+      } = run;
+      const savedConfiguration = savedRetrievalConfiguration.safeParse(configuration);
       const matches =
         !redacted && retrieval?.status === "completed"
           ? await readSavedMatches(tx, run.indexVersionId, retrieval.details)
@@ -79,6 +90,10 @@ export function getPipelineRun(db: Database, params: RunParams & { runId: string
         retrieval: {
           status: retrieval?.status ?? "unavailable",
           reasonCode: redacted ? "INDEX_VERSION_UNAVAILABLE" : (retrieval?.reasonCode ?? null),
+          settings: savedConfiguration.success
+            ? { metric: "cosine", ...savedConfiguration.data.retrieval }
+            : null,
+          matchCount: matches?.length ?? null,
           matches,
         },
         context: {
@@ -103,6 +118,7 @@ export function createPipelineRunService(db: Database, client?: OpenAI) {
   return async function runPipelineVersion(
     { projectId, pipelineId, versionId }: RunParams,
     body: unknown,
+    onRunCreated: (runId: string) => void,
   ) {
     const { query } = readPipelineRunInput(body);
     validateEmbeddingQuery(query);
@@ -131,6 +147,7 @@ export function createPipelineRunService(db: Database, client?: OpenAI) {
     });
 
     try {
+      onRunCreated(runId);
       const result = await generate(
         { projectId, indexVersionId: index.id, query, ...configuration.retrieval },
         configuration,

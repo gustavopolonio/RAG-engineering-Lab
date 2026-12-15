@@ -23,9 +23,8 @@ The MVP is for local, private use. The [runtime decision](../architecture/decisi
 
 Keep visual drag-and-drop pipeline editing, microservices, multiple LLM providers, Graph RAG, agentic RAG, multi-agent orchestration, LangChain.js, LangSmith, real-time collaboration, billing and subscriptions, a public pipeline-template marketplace, and complex cloud infrastructure outside the MVP. A concrete requirement to change scope needs owner approval. The [roadmap](../development/roadmap.md) identifies the specified future work and optional extensions.
 
-## Open product questions
+## Open product question
 
 - What upload sizes, workspace scale, supported document characteristics, and performance expectations should the MVP target? Limits and targets are unspecified.
-- What is the minimum useful visibility into retrieval decisions in the MVP? The initial UI scope includes retrieval decisions without specifying how to present them.
 
 See the [user flows](user-flows.md) for screen responsibilities.

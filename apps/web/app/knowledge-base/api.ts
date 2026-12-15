@@ -20,6 +20,15 @@ export type SourceDocument = {
 
 export const projectsPath = "/api/projects";
 
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly headers: Headers,
+  ) {
+    super(message);
+  }
+}
+
 export async function request<T>(path: string, options?: RequestInit): Promise<T>;
 export async function request(path: string, options?: RequestInit): Promise<unknown> {
   let response: Response;
@@ -35,8 +44,9 @@ export async function request(path: string, options?: RequestInit): Promise<unkn
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok || payload === undefined) {
     const error = (payload as { error?: { message?: unknown } } | undefined)?.error?.message;
-    throw new Error(
+    throw new ApiRequestError(
       typeof error === "string" ? error : "The local API could not complete the request.",
+      response.headers,
     );
   }
   return payload;

@@ -136,6 +136,8 @@ Select **Playground** in the pipeline, choose a version with a published index, 
 
 **Run metrics** shows the elapsed time from the saved run's start to finish and the provider latency, input tokens, output tokens, and estimated cost for generation. The generation metrics cover the answer model. Missing measurements display as unavailable, and a skipped generation shows only the run duration.
 
+**Retrieval trace** shows the index version, cosine similarity, Top K, minimum similarity, and the number of chunks returned before context selection. A completed search with no matches reports zero. If a saved run fails, the trace still shows the recorded retrieval status and reason. [Pipeline run API](#pipeline-run-api)
+
 Action confirmations and errors appear in the top-right corner for three seconds. Hover over a notification or focus its close button to pause dismissal.
 
 ### API
@@ -266,11 +268,15 @@ The route reads the index, retrieval settings, generation model, token budgets, 
 
 A version outside the specified project or pipeline returns `404`. A legacy version with no index returns `409 PIPELINE_VERSION_UNBOUND`. A snapshot with unsupported execution settings returns `409 PIPELINE_VERSION_CONFIGURATION_INVALID`. Index availability and provider errors follow the existing [grounded answer API](#grounded-answer-api).
 
+Once the execution has a saved run, the POST response includes its ID in the `Pipeline-Run-Id` header. Clients can use that ID to read the saved trace after an execution error. Requests rejected before run creation have no run ID.
+
 Apply [migration 0011](../../apps/api/drizzle/0011_create_pipeline_runs.sql) to persist run history. An accepted request creates a `running` row before any provider call. The run records the question and exact version references. On completion it stores the answer outcome, or on failure it stores a safe error code. Each request gets a separate run. The next accepted request for the same version marks unfinished runs past their 90-second deadline as failed with `PIPELINE_RUN_INTERRUPTED`. [Run persistence and deletion](../architecture/domain-model.md#implemented-pipeline-persistence)
 
 Apply [migration 0012](../../apps/api/drizzle/0012_create_pipeline_run_stages.sql) before running the current API. To inspect a new run in Drizzle Studio, filter `pipeline_run_stages.run_id` by the returned `runId`. The three rows track retrieval, context, and generation. Generation is `skipped` with `EMPTY_CONTEXT` when no context is available. A failed or interrupted run closes its active stage as `failed` and remaining stages as `skipped`. Stage history starts with runs created after the migration. [Stage details and deletion](../architecture/domain-model.md#implemented-pipeline-persistence)
 
 `GET /projects/:projectId/pipelines/:pipelineId/versions/:versionId/runs/:runId` returns the run status and its saved retrieval, context, and generation stages. Each includes the stage status and reason code. Retrieval returns ranked `matches` with their original scores and current source text. Context returns the exact saved `sources` in the order sent to the model. Generation returns `result` with the answer, evidence status, and citations. A skipped generation stage has `result: null` and the reason `EMPTY_CONTEXT`. Missing or cleared details return `null` for the respective field. A run outside the requested project, pipeline, or version returns `404`. Reading a run uses PostgreSQL only.
+
+`retrieval.settings` identifies the cosine metric and reads `topK` and optional `minSimilarity` from the exact pipeline version used by the run. `retrieval.matchCount` counts the saved ranked matches before the context budget. A completed search with no matches has a count of zero. Failed, missing, or cleared retrieval results have a null count. The trace summarizes the saved search and does not calculate how many chunks were filtered out.
 
 The run read includes `durationMs` from the persisted timestamps when the run has finished, and the saved `generation.result.telemetry` when available. The telemetry follows the [grounded answer API](#grounded-answer-api) definitions, including the pricing version associated with the recorded estimate.
 

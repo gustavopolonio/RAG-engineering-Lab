@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The builder supports duplication from a published version. The Playground displays saved ranked chunks, context, generated answers, citations, and run metrics. Retrieval decisions are next.
+**Completion status** Complete. The builder supports configuration, versioning, and duplication. The Playground runs published versions and displays the saved retrieval trace, context, answers, citations, and run metrics.
 
 ## Objective
 
@@ -36,7 +36,7 @@ Pipeline and index versioning, configurable orchestration, persisted stage detai
 - [x] **E05-16** Display generated responses and citations.
 - [x] **E05-17** Display token usage, cost, and latency.
 - [x] **E05-18** Support pipeline duplication in the builder.
-- [ ] **E05-19** Expose retrieval decisions in the playground trace.
+- [x] **E05-19** Expose retrieval decisions in the playground trace.
 
 E05-01 adds the pipeline record and project-scoped create, list, view, rename, and delete routes. PostgreSQL integration tests verified CRUD, request validation, project isolation, and deletion with the owning project. [Pipeline API](../setup.md#pipeline-api)
 
@@ -73,6 +73,8 @@ E05-16 adds the saved generation result to the run read. The Playground displays
 E05-17 displays saved generation input and output token counts, estimated generation cost, provider latency, and the elapsed run duration. PostgreSQL integration tests verify the duration against the stored timestamps and cover both reported and unavailable provider usage. [Run metrics](../setup.md#web-app)
 
 E05-18 copies the selected snapshot into a new pipeline's first version. PostgreSQL integration tests verify scope, exact settings, index reuse, and empty run history. A Chrome check verified copying an earlier version and opening the new pipeline with its settings. [Pipeline version API](../setup.md#pipeline-version-api)
+
+E05-19 displays the run's index, similarity metric, Top K, cutoff, match count, and retrieval status. Saved failures include their recorded reason. PostgreSQL integration tests verify that the trace uses the executed version's settings and distinguishes zero matches from unavailable or cleared results. Chrome checks covered a successful search, zero matches, and a failed embedding request. [Playground trace](../setup.md#web-app)
 
 ## Acceptance criteria
 

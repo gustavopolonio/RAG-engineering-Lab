@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { jsonRequest, request } from "../knowledge-base/api";
+import { ApiRequestError, jsonRequest, request } from "../knowledge-base/api";
 import { LoadError } from "../knowledge-base/feedback";
 import { messageFor } from "../knowledge-base/use-api";
 import { PipelineRunDetails } from "./run-details";
@@ -9,8 +9,8 @@ import type { PipelineRunResult, PipelineVersion } from "./types";
 
 type RunState = { versionId: string; query: string } & (
   | { status: "running" }
-  | { status: "failed"; message: string }
-  | { status: "completed"; result: PipelineRunResult }
+  | { status: "failed"; message: string; runId: string | null }
+  | { status: "completed"; runId: string }
 );
 
 export function PipelinePlayground({
@@ -37,6 +37,7 @@ export function PipelinePlayground({
   const version = eligible.find(({ id }) => id === selectedId) ?? eligible[0];
   const current = run?.versionId === version?.id ? run : undefined;
   const running = run?.status === "running";
+  const savedRun = current?.status === "running" ? undefined : current;
 
   useEffect(() => () => inFlight.current?.abort(), []);
 
@@ -53,10 +54,13 @@ export function PipelinePlayground({
         versionsPath + "/" + encodeURIComponent(version.id) + "/runs",
         { ...jsonRequest("POST", { query: question }), signal: controller.signal },
       );
-      if (!controller.signal.aborted) setRun({ ...submitted, status: "completed", result });
+      if (!controller.signal.aborted)
+        setRun({ ...submitted, status: "completed", runId: result.runId });
     } catch (error) {
       if (!controller.signal.aborted) {
-        setRun({ ...submitted, status: "failed", message: messageFor(error) });
+        const runId =
+          error instanceof ApiRequestError ? error.headers.get("Pipeline-Run-Id") : null;
+        setRun({ ...submitted, status: "failed", message: messageFor(error), runId });
       }
     } finally {
       inFlight.current = null;
@@ -114,13 +118,14 @@ export function PipelinePlayground({
           </p>
         )}
       </section>
-      {version && current?.status === "completed" && (
+      {version && savedRun?.runId && (
         <PipelineRunDetails
-          key={current.result.runId}
-          path={`${versionsPath}/${encodeURIComponent(current.versionId)}/runs/${encodeURIComponent(current.result.runId)}`}
-          runId={current.result.runId}
+          key={savedRun.runId}
+          path={`${versionsPath}/${encodeURIComponent(savedRun.versionId)}/runs/${encodeURIComponent(savedRun.runId)}`}
+          runId={savedRun.runId}
           versionNumber={version.version}
-          query={current.query}
+          query={savedRun.query}
+          failed={savedRun.status === "failed"}
         />
       )}
     </>
