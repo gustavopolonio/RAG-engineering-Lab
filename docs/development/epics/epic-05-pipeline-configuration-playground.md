@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The Playground displays saved ranked chunks, context, and generated answers with citations. Displaying token usage, cost, and latency is next.
+**Completion status** In progress. The Playground displays saved ranked chunks, context, generated answers, citations, and run metrics. Pipeline duplication is next.
 
 ## Objective
 
@@ -34,7 +34,7 @@ Pipeline and index versioning, configurable orchestration, persisted stage detai
 - [x] **E05-14** Display retrieved chunks and similarity scores.
 - [x] **E05-15** Display the context provided to the LLM.
 - [x] **E05-16** Display generated responses and citations.
-- [ ] **E05-17** Display token usage, cost, and latency.
+- [x] **E05-17** Display token usage, cost, and latency.
 - [ ] **E05-18** Support pipeline duplication in the builder.
 - [ ] **E05-19** Expose retrieval decisions in the playground trace.
 
@@ -69,6 +69,8 @@ E05-14 reads the saved retrieval stage by run ID and displays the original ranki
 E05-15 adds the saved context to the same run read and displays the passage text, source IDs, and byte ranges in the Playground. PostgreSQL integration tests verify that the saved passages match the provider payload, including when retrieval returned more chunks than fit the context budget. They also cover empty, legacy, and cleared context. [Pipeline run API](../setup.md#pipeline-run-api)
 
 E05-16 adds the saved generation result to the run read. The Playground displays the saved answer and links its citations to the corresponding context passages. Integration tests cover the persisted answer and citations, skipped generation, legacy runs, and redaction after source deletion. [Pipeline run API](../setup.md#pipeline-run-api)
+
+E05-17 displays saved generation input and output token counts, estimated generation cost, provider latency, and the elapsed run duration. PostgreSQL integration tests verify the duration against the stored timestamps and cover both reported and unavailable provider usage. [Run metrics](../setup.md#web-app)
 
 ## Acceptance criteria
 

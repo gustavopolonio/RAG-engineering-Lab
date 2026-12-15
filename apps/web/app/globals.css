@@ -296,6 +296,9 @@ select:disabled {
   font-size: 16px;
   font-weight: 720;
 }
+.run-metrics-heading {
+  font-weight: 720;
+}
 .pipeline-settings {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));

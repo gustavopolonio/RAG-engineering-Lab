@@ -434,6 +434,7 @@ describe("project-scoped grounded generation", () => {
     const emptyHistory = await fetch(`${database.baseUrl}${runPath}/${emptyResult.runId}`);
     expect(emptyHistory.status).toBe(200);
     await expect(emptyHistory.json()).resolves.toMatchObject({
+      durationMs: expect.any(Number),
       retrieval: { status: "completed", matches: [] },
       context: { status: "completed", sources: [] },
       generation: { status: "skipped", reasonCode: "EMPTY_CONTEXT", result: null },
@@ -615,11 +616,13 @@ describe("project-scoped grounded generation", () => {
     const saved = await read(runPath);
     expect(saved.status).toBe(200);
     expect(saved.headers.get("Cache-Control")).toBe("no-store");
+    const [timing] = await db.select().from(pipelineRuns).where(eq(pipelineRuns.id, run.runId));
     await expect(saved.json()).resolves.toEqual({
       runId: run.runId,
       pipelineVersionId: versionId,
       indexVersionId,
       status: "completed",
+      durationMs: timing.finishedAt!.getTime() - timing.startedAt.getTime(),
       retrieval: { status: "completed", reasonCode: null, matches: run.matches },
       context: { status: "completed", reasonCode: null, sources: run.sources },
       generation: {
@@ -629,6 +632,7 @@ describe("project-scoped grounded generation", () => {
           status: run.generation.status,
           answer: run.generation.answer,
           citations: run.generation.citations,
+          telemetry: run.generation.telemetry,
         },
       },
     });
@@ -646,6 +650,25 @@ describe("project-scoped grounded generation", () => {
       });
     }
     expect((await read(runsPath + "/invalid")).status).toBe(400);
+    expect(openaiFetch).not.toHaveBeenCalled();
+
+    openaiFetch.mockImplementation(async (url, options) => {
+      if (String(url).endsWith("/embeddings")) return embeddingResponse(options);
+      const body = await generationResponse().json();
+      delete body.usage;
+      return Response.json(body);
+    });
+    const withoutUsage = await postJson(runsPath, { query: question });
+    expect(withoutUsage.status).toBe(200);
+    const { runId: withoutUsageId } = await withoutUsage.json();
+    openaiFetch.mockClear();
+    const withoutUsageSaved = await read(`${runsPath}/${withoutUsageId}`);
+    expect(withoutUsageSaved.status).toBe(200);
+    const withoutUsageDetails = await withoutUsageSaved.json();
+    expect(withoutUsageDetails.generation.result.telemetry).toEqual({
+      model: "gpt-6-luna",
+      latencyMs: expect.any(Number),
+    });
 
     const [legacy] = await db
       .insert(pipelineRuns)

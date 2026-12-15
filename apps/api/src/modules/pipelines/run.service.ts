@@ -60,7 +60,7 @@ export function getPipelineRun(db: Database, params: RunParams & { runId: string
     async (tx) => {
       const run = await findPipelineRun(tx, scope);
       if (!run) throw new ApiError(404, "PIPELINE_RUN_NOT_FOUND", "Pipeline run not found.");
-      const { redacted, retrieval, context, generation, ...summary } = run;
+      const { redacted, retrieval, context, generation, startedAt, finishedAt, ...summary } = run;
       const matches =
         !redacted && retrieval?.status === "completed"
           ? await readSavedMatches(tx, run.indexVersionId, retrieval.details)
@@ -75,6 +75,7 @@ export function getPipelineRun(db: Database, params: RunParams & { runId: string
           : undefined;
       return {
         ...summary,
+        durationMs: finishedAt ? Math.max(0, finishedAt.getTime() - startedAt.getTime()) : null,
         retrieval: {
           status: retrieval?.status ?? "unavailable",
           reasonCode: redacted ? "INDEX_VERSION_UNAVAILABLE" : (retrieval?.reasonCode ?? null),

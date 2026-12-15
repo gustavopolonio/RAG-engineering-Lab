@@ -6,6 +6,7 @@ import { LoadError } from "../knowledge-base/feedback";
 import { messageFor } from "../knowledge-base/use-api";
 import { RankedMatches } from "../retrieval/ranked-matches";
 import type { SearchResult } from "../retrieval/types";
+import { RunMetrics, type GenerationMetrics } from "./run-metrics";
 
 type SavedRetrieval = {
   reasonCode: string | null;
@@ -28,10 +29,12 @@ type SavedGeneration = {
     status: "answered" | "insufficient_evidence";
     answer: string;
     citations: Citation[];
+    telemetry?: GenerationMetrics;
   } | null;
 };
 
 type SavedRunDetails = {
+  durationMs: number | null;
   retrieval: SavedRetrieval;
   context: { sources: ContextSource[] | null };
   generation: SavedGeneration;
@@ -91,6 +94,11 @@ export function PipelineRunDetails({
         runId={runId}
         versionNumber={versionNumber}
         query={query}
+      />
+      <RunMetrics
+        durationMs={state.durationMs}
+        generationStatus={state.generation.status}
+        telemetry={state.generation.result?.telemetry}
       />
       <RunRetrieval retrieval={state.retrieval} />
       <RunContext sources={state.context.sources} runId={runId} />

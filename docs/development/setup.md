@@ -132,6 +132,8 @@ Select **Playground** in the pipeline, choose a version with a published index, 
 
 **Model context** shows the saved passages in the order sent to the generation model, with their source labels and byte offsets. The context may contain fewer passages than retrieval because it has a token budget.
 
+**Run metrics** shows the elapsed time from the saved run's start to finish and the provider latency, input tokens, output tokens, and estimated cost for generation. The generation metrics cover the answer model. Missing measurements display as unavailable, and a skipped generation shows only the run duration.
+
 Action confirmations and errors appear in the top-right corner for three seconds. Hover over a notification or focus its close button to pause dismissal.
 
 ### API
@@ -264,6 +266,8 @@ Apply [migration 0011](../../apps/api/drizzle/0011_create_pipeline_runs.sql) to 
 Apply [migration 0012](../../apps/api/drizzle/0012_create_pipeline_run_stages.sql) before running the current API. To inspect a new run in Drizzle Studio, filter `pipeline_run_stages.run_id` by the returned `runId`. The three rows track retrieval, context, and generation. Generation is `skipped` with `EMPTY_CONTEXT` when no context is available. A failed or interrupted run closes its active stage as `failed` and remaining stages as `skipped`. Stage history starts with runs created after the migration. [Stage details and deletion](../architecture/domain-model.md#implemented-pipeline-persistence)
 
 `GET /projects/:projectId/pipelines/:pipelineId/versions/:versionId/runs/:runId` returns the run status and its saved retrieval, context, and generation stages. Each includes the stage status and reason code. Retrieval returns ranked `matches` with their original scores and current source text. Context returns the exact saved `sources` in the order sent to the model. Generation returns `result` with the answer, evidence status, and citations. A skipped generation stage has `result: null` and the reason `EMPTY_CONTEXT`. Missing or cleared details return `null` for the respective field. A run outside the requested project, pipeline, or version returns `404`. Reading a run uses PostgreSQL only.
+
+The run read includes `durationMs` from the persisted timestamps when the run has finished, and the saved `generation.result.telemetry` when available. The telemetry follows the [grounded answer API](#grounded-answer-api) definitions, including the pricing version associated with the recorded estimate.
 
 ### Knowledge base API
 

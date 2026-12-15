@@ -60,12 +60,27 @@ export const savedContextDetails = z.object({
   sources: z.array(savedCitation.extend({ content: z.string() })),
 });
 
+const savedGenerationTelemetry = z.object({
+  model: z.string().min(1),
+  inputTokens: z.int().nonnegative().optional(),
+  outputTokens: z.int().nonnegative().optional(),
+  latencyMs: z.int().nonnegative().optional(),
+  estimatedCost: z
+    .object({
+      amount: z.number().nonnegative(),
+      currency: z.string().regex(/^[A-Z]{3}$/),
+      pricingVersion: z.string().min(1),
+    })
+    .optional(),
+});
+
 export const savedGenerationDetails = z.object({
   generation: z
     .object({
       status: z.enum(["answered", "insufficient_evidence"]),
       answer: z.string().refine((text) => text.trim().length > 0),
       citations: z.array(savedCitation),
+      telemetry: savedGenerationTelemetry.optional().catch(undefined),
     })
     .refine(({ status, citations }) => status !== "answered" || citations.length > 0),
 });
