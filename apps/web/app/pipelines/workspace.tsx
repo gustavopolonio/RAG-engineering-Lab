@@ -35,11 +35,26 @@ export function PipelineWorkspace({
     if (!name) return;
     void action.run("create", async () => {
       const created = await request<Pipeline>(pipelinesPath, jsonRequest("POST", { name }));
-      setNewPipeline(created);
-      setSelectedId(created.id);
-      setCreating(false);
-      refresh();
+      openNewPipeline(created);
       return "Pipeline created.";
+    });
+  }
+
+  function openNewPipeline(pipeline: Pipeline) {
+    setNewPipeline(pipeline);
+    setSelectedId(pipeline.id);
+    setCreating(false);
+    refresh();
+  }
+
+  function duplicatePipeline(versionsPath: string, versionId: string, name: string) {
+    void action.run("duplicate", async () => {
+      const { pipeline } = await request<{ pipeline: Pipeline }>(
+        versionsPath + "/" + encodeURIComponent(versionId) + "/duplicate",
+        jsonRequest("POST", { name }),
+      );
+      openNewPipeline(pipeline);
+      return "Pipeline duplicated.";
     });
   }
 
@@ -75,6 +90,7 @@ export function PipelineWorkspace({
                 <button
                   type="button"
                   aria-pressed={id === selected?.id}
+                  disabled={!!action.pending}
                   onClick={() => setSelectedId(id)}
                 >
                   {name}
@@ -91,6 +107,8 @@ export function PipelineWorkspace({
           projectName={project.name}
           knowledgeBasesPath={projectPath + "/knowledge-bases"}
           versionsPath={pipelinesPath + "/" + encodeURIComponent(selected.id) + "/versions"}
+          onDuplicate={duplicatePipeline}
+          duplicatePending={!!action.pending}
         />
       ) : (
         <section className="workspace-panel empty-workspace" aria-live="polite">

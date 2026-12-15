@@ -26,6 +26,6 @@ Keep visual drag-and-drop pipeline editing, microservices, multiple LLM provider
 ## Open product questions
 
 - What upload sizes, workspace scale, supported document characteristics, and performance expectations should the MVP target? Limits and targets are unspecified.
-- What should pipeline duplication retain besides settings, and what is the minimum useful visibility into retrieval decisions in the MVP? Both capabilities appear in the initial UI scope, while the bootstrap leaves their behavior unspecified.
+- What is the minimum useful visibility into retrieval decisions in the MVP? The initial UI scope includes retrieval decisions without specifying how to present them.
 
 See the [user flows](user-flows.md) for screen responsibilities.

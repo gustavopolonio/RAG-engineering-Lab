@@ -14,11 +14,15 @@ export function PipelineEditor({
   projectName,
   knowledgeBasesPath,
   versionsPath,
+  onDuplicate,
+  duplicatePending,
 }: {
   name: string;
   projectName: string;
   knowledgeBasesPath: string;
   versionsPath: string;
+  onDuplicate: (versionsPath: string, versionId: string, name: string) => void;
+  duplicatePending: boolean;
 }) {
   const { collection, refresh } = useCollection<PipelineVersion>(versionsPath);
   const [published, setPublished] = useState<PipelineVersion>();
@@ -71,6 +75,9 @@ export function PipelineEditor({
           loading={!collection}
           error={collection?.error}
           retry={refresh}
+          pipelineName={name}
+          onDuplicate={(versionId, copyName) => onDuplicate(versionsPath, versionId, copyName)}
+          duplicatePending={duplicatePending}
         />
       </div>
       <div className="pipeline-editor" hidden={view !== "playground"}>

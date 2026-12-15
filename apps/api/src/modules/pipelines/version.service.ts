@@ -7,8 +7,14 @@ import { findProject } from "../projects/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
 import { selectIndexChunkingOptions } from "../retrieval/index.queries.ts";
 import { requireSearchableIndex } from "../retrieval/service.ts";
+import { insertPipeline } from "./queries.ts";
 import { requirePipeline } from "./service.ts";
-import { readPipelineId, readPipelineVersionId, readVersionPublication } from "./validation.ts";
+import {
+  readPipelineId,
+  readPipelineName,
+  readPipelineVersionId,
+  readVersionPublication,
+} from "./validation.ts";
 import {
   findPipelineVersion,
   insertNextPipelineVersion,
@@ -65,5 +71,37 @@ export function publishPipelineVersion(
       },
       prompt: { ...groundedAnswerPrompt, customInstructions: promptInstructions },
     });
+  });
+}
+
+export function duplicatePipelineVersion(
+  db: Database,
+  project: string,
+  pipeline: string,
+  version: string,
+  body: unknown,
+) {
+  const projectId = readProjectId(project);
+  const name = readPipelineName(body);
+  return db.transaction(async (tx) => {
+    await findProject(tx, projectId, "key share");
+    const source = await getPipelineVersion(tx, projectId, pipeline, version, "key share");
+    if (!source.indexVersionId) {
+      throw new ApiError(
+        409,
+        "PIPELINE_VERSION_UNBOUND",
+        "Publish a version with an index before duplicating this pipeline.",
+      );
+    }
+    await requireSearchableIndex(tx, projectId, source.indexVersionId);
+
+    const copy = await insertPipeline(tx, projectId, name);
+    const firstVersion = await insertNextPipelineVersion(
+      tx,
+      copy.id,
+      source.indexVersionId,
+      source.configuration,
+    );
+    return { pipeline: copy, version: firstVersion };
   });
 }

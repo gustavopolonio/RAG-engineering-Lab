@@ -1,4 +1,6 @@
+import { useState, type FormEvent } from "react";
 import { LoadError } from "../knowledge-base/feedback";
+import { NameForm } from "../knowledge-base/name-form";
 import type { ChunkingOptions, PipelineVersion } from "./types";
 
 export function chunkingSummary(settings: ChunkingOptions[]) {
@@ -15,6 +17,9 @@ export function VersionHistory({
   loading,
   error,
   retry,
+  pipelineName,
+  onDuplicate,
+  duplicatePending,
 }: {
   versions: PipelineVersion[];
   selectedId: string;
@@ -22,6 +27,9 @@ export function VersionHistory({
   loading: boolean;
   error?: string;
   retry: () => void;
+  pipelineName: string;
+  onDuplicate: (versionId: string, name: string) => void;
+  duplicatePending: boolean;
 }) {
   const selected = versions.find(({ id }) => id === selectedId) ?? versions[0];
 
@@ -39,6 +47,7 @@ export function VersionHistory({
               id="pipeline-version"
               value={selected.id}
               onChange={(event) => onSelect(event.target.value)}
+              disabled={duplicatePending}
             >
               {versions.map(({ id, version, createdAt }) => (
                 <option key={id} value={id}>
@@ -48,9 +57,61 @@ export function VersionHistory({
             </select>
           </div>
           <VersionDetails version={selected} />
+          {selected.indexVersionId && (
+            <DuplicateVersionForm
+              key={selected.id}
+              version={selected.version}
+              pipelineName={pipelineName}
+              pending={duplicatePending}
+              onDuplicate={(name) => onDuplicate(selected.id, name)}
+            />
+          )}
         </>
       )}
     </section>
+  );
+}
+
+function DuplicateVersionForm({
+  version,
+  pipelineName,
+  pending,
+  onDuplicate,
+}: {
+  version: number;
+  pipelineName: string;
+  pending: boolean;
+  onDuplicate: (name: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
+    if (name) onDuplicate(name);
+  }
+
+  return (
+    <div className="retrieval-form">
+      <button
+        className="button"
+        type="button"
+        aria-expanded={editing}
+        disabled={pending}
+        onClick={() => setEditing(!editing)}
+      >
+        {editing ? "Cancel duplication" : `Duplicate version ${version}`}
+      </button>
+      {editing && (
+        <NameForm
+          label="New pipeline name"
+          value={`${pipelineName} copy`}
+          submit="Duplicate pipeline"
+          pending={pending}
+          onSubmit={submit}
+        />
+      )}
+    </div>
   );
 }
 

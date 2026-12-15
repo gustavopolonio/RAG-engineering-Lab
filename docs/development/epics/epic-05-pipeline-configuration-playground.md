@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The Playground displays saved ranked chunks, context, generated answers, citations, and run metrics. Pipeline duplication is next.
+**Completion status** In progress. The builder supports duplication from a published version. The Playground displays saved ranked chunks, context, generated answers, citations, and run metrics. Retrieval decisions are next.
 
 ## Objective
 
@@ -35,7 +35,7 @@ Pipeline and index versioning, configurable orchestration, persisted stage detai
 - [x] **E05-15** Display the context provided to the LLM.
 - [x] **E05-16** Display generated responses and citations.
 - [x] **E05-17** Display token usage, cost, and latency.
-- [ ] **E05-18** Support pipeline duplication in the builder.
+- [x] **E05-18** Support pipeline duplication in the builder.
 - [ ] **E05-19** Expose retrieval decisions in the playground trace.
 
 E05-01 adds the pipeline record and project-scoped create, list, view, rename, and delete routes. PostgreSQL integration tests verified CRUD, request validation, project isolation, and deletion with the owning project. [Pipeline API](../setup.md#pipeline-api)
@@ -71,6 +71,8 @@ E05-15 adds the saved context to the same run read and displays the passage text
 E05-16 adds the saved generation result to the run read. The Playground displays the saved answer and links its citations to the corresponding context passages. Integration tests cover the persisted answer and citations, skipped generation, legacy runs, and redaction after source deletion. [Pipeline run API](../setup.md#pipeline-run-api)
 
 E05-17 displays saved generation input and output token counts, estimated generation cost, provider latency, and the elapsed run duration. PostgreSQL integration tests verify the duration against the stored timestamps and cover both reported and unavailable provider usage. [Run metrics](../setup.md#web-app)
+
+E05-18 copies the selected snapshot into a new pipeline's first version. PostgreSQL integration tests verify scope, exact settings, index reuse, and empty run history. A Chrome check verified copying an earlier version and opening the new pipeline with its settings. [Pipeline version API](../setup.md#pipeline-version-api)
 
 ## Acceptance criteria
 

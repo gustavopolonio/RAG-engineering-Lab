@@ -126,6 +126,8 @@ Open **Retrieval** in a knowledge base with processed sources. Choose **New inde
 
 Open **Pipelines** for the same project, then select **New pipeline** or choose an existing pipeline. In **Publish a version**, select a knowledge base and one of its searchable indexes. The preview shows the embedding model and chunking settings inherited from that index. Choose the generation model and retrieval settings, add custom prompt instructions if needed, and publish. Open **Published versions** to review and switch between immutable configuration snapshots. [Pipeline version API](#pipeline-version-api)
 
+To duplicate a pipeline, select the source version under **Published versions**, choose **Duplicate version**, and enter the new pipeline's name. The builder opens the new pipeline with the selected configuration saved as Version 1.
+
 Select **Playground** in the pipeline, choose a version with a published index, enter a question, and select **Run pipeline**. The result shows the saved answer or insufficient-evidence outcome and the run ID. Select a citation such as **S1** to jump to its passage in **Model context**. If a request fails, the form keeps the question so you can retry. [Pipeline run API](#pipeline-run-api)
 
 **Retrieved chunks** loads the run's saved ranking and similarity scores. Expand **Source identifiers** on a result to see the document version and chunk IDs.
@@ -233,6 +235,7 @@ Apply the migrations through [index binding](../../apps/api/drizzle/0010_bind_pi
 | `GET /versions` | `200` with the pipeline's versions, highest number first. |
 | `POST /versions` | `201` with a configuration snapshot. Send an `indexVersionId` from a [published index version](#retrieval-testing-api). Optional fields are `generationModel`, `topK`, `minSimilarity`, and `promptInstructions`. |
 | `GET /versions/:versionId` | `200` with the version identified by its UUID within the pipeline. |
+| `POST /versions/:versionId/duplicate` | `201` with `{ pipeline, version }`. Send the new pipeline's `name` as JSON. |
 
 Each version returns `id`, `pipelineId`, `indexVersionId`, `version`, `configuration`, and `createdAt`. Version numbers start at 1 for each pipeline. The snapshot records embedding model and dimensions, chunk size and overlap, retrieval settings, generation model and token budgets, and the prompt ID, version, and instructions. Earlier versions with no selected index return `indexVersionId: null`. Publish a new version to bind an index.
 
@@ -247,6 +250,8 @@ Send `promptInstructions` as nonblank text of up to 4,000 UTF-16 code units. For
 Publication returns `400 INVALID_PIPELINE_VERSION` for an invalid body, including an unsupported generation model, invalid retrieval settings, or prompt text containing null characters or invalid Unicode.
 
 Publication returns `404 INDEX_VERSION_NOT_FOUND` for a missing index or one in another project. An index with a deleted source returns `409 INDEX_VERSION_UNAVAILABLE`. An index with an incompatible embedding model or dimensions returns `409 INDEX_EMBEDDING_UNSUPPORTED`.
+
+Duplication creates a pipeline in the same project and exactly copies the selected configuration snapshot as its first version. The copy shares the source's index reference and starts with an empty run history. Duplication does not execute the pipeline. The same index checks apply as for publication, and an older version without an index returns `409 PIPELINE_VERSION_UNBOUND`.
 
 ### Pipeline run API
 

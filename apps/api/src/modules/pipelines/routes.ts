@@ -11,6 +11,7 @@ import {
   renamePipeline,
 } from "./service.ts";
 import {
+  duplicatePipelineVersion,
   getPipelineVersion,
   listPipelineVersions,
   publishPipelineVersion,
@@ -69,6 +70,22 @@ export function createPipelinesRouter(db: Database, client?: OpenAI) {
     const version = await publishPipelineVersion(db, projectId, pipelineId, request.body);
     response.status(201).json(version);
   });
+
+  router.post<PipelineVersionParams>(
+    "/:pipelineId/versions/:versionId/duplicate",
+    parseJson,
+    async (request, response) => {
+      const { projectId, pipelineId, versionId } = request.params;
+      const copy = await duplicatePipelineVersion(
+        db,
+        projectId,
+        pipelineId,
+        versionId,
+        request.body,
+      );
+      response.status(201).json(copy);
+    },
+  );
 
   router.post<PipelineVersionParams>(
     "/:pipelineId/versions/:versionId/runs",

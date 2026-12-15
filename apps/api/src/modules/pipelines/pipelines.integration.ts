@@ -438,6 +438,121 @@ describe("project-scoped pipelines", () => {
     await expect(experimentVersion.json()).resolves.toMatchObject({ version: 1, indexVersionId });
   });
 
+  it("copies the selected snapshot into version 1 of a separate pipeline without copying runs", async () => {
+    const [project] = await database.db.insert(projects).values({ name: "Compare" }).returning();
+    const collection = `${project.id}/pipelines`;
+    const created = await request(collection, "POST", { name: "Baseline" });
+    const original = await created.json();
+    const versions = `${collection}/${original.id}/versions`;
+    const indexVersionId = await seedIndex(project.id);
+    const firstResponse = await request(versions, "POST", {
+      indexVersionId,
+      generationModel: "gpt-6.1-terra",
+      topK: 9,
+      minSimilarity: 0,
+      promptInstructions: "  Responda em português.  ",
+    });
+    expect(firstResponse.status).toBe(201);
+    const first = await firstResponse.json();
+    const secondResponse = await request(versions, "POST", { indexVersionId });
+    expect(secondResponse.status).toBe(201);
+    const second = await secondResponse.json();
+    await database.db.insert(pipelineRuns).values({
+      pipelineVersionId: first.id,
+      indexVersionId,
+      query: "What is the return window?",
+      status: "completed",
+      outcome: "answered",
+      finishedAt: new Date(),
+      deadlineAt: new Date(Date.now() + 90_000),
+    });
+
+    const response = await request(`${versions}/${first.id}/duplicate`, "POST", {
+      name: "  Baseline experiment  ",
+    });
+    expect(response.status).toBe(201);
+    const { pipeline: copy, version } = await response.json();
+    expect(copy).toMatchObject({ name: "Baseline experiment", projectId: project.id });
+    expect(copy.id).not.toBe(original.id);
+    expect(version.id).not.toBe(first.id);
+    expect(version).toMatchObject({
+      pipelineId: copy.id,
+      version: 1,
+      indexVersionId,
+    });
+    expect(version.configuration).toEqual(first.configuration);
+    await expect((await request(`${collection}/${copy.id}/versions`)).json()).resolves.toEqual([
+      version,
+    ]);
+    await expect((await request(versions)).json()).resolves.toEqual([second, first]);
+    await expect(
+      database.db.$count(pipelineRuns, eq(pipelineRuns.pipelineVersionId, version.id)),
+    ).resolves.toBe(0);
+  });
+
+  it("rejects invalid or out-of-scope duplicates without creating a pipeline", async () => {
+    const [owner, other] = await database.db
+      .insert(projects)
+      .values([{ name: "Duplicate owner" }, { name: "Duplicate outsider" }])
+      .returning();
+    const [source, sibling] = await database.db
+      .insert(pipelines)
+      .values([
+        { projectId: owner.id, name: "Source" },
+        { projectId: owner.id, name: "Sibling" },
+      ])
+      .returning();
+    const [unbound] = await database.db
+      .insert(pipelineVersions)
+      .values({ pipelineId: source.id, version: 1, configuration: {} })
+      .returning();
+    const indexVersionId = await seedIndex(owner.id);
+    const collection = `${owner.id}/pipelines`;
+    const versions = `${collection}/${source.id}/versions`;
+    const saved = await request(versions, "POST", { indexVersionId });
+    expect(saved.status).toBe(201);
+    const version = await saved.json();
+    const path = `${versions}/${version.id}/duplicate`;
+
+    for (const [target, body, status, code] of [
+      [path, { name: "  " }, 400, "INVALID_PIPELINE"],
+      [path, { name: "Copy", configuration: {} }, 400, "INVALID_PIPELINE"],
+      [`${versions}/invalid/duplicate`, { name: "Copy" }, 400, "INVALID_PIPELINE_VERSION_ID"],
+      [
+        `${other.id}/pipelines/${source.id}/versions/${version.id}/duplicate`,
+        { name: "Copy" },
+        404,
+        "PIPELINE_NOT_FOUND",
+      ],
+      [
+        `${collection}/${sibling.id}/versions/${version.id}/duplicate`,
+        { name: "Copy" },
+        404,
+        "PIPELINE_VERSION_NOT_FOUND",
+      ],
+      [`${versions}/${unbound.id}/duplicate`, { name: "Copy" }, 409, "PIPELINE_VERSION_UNBOUND"],
+    ] as const) {
+      const response = await request(target, "POST", body);
+      expect(response.status).toBe(status);
+      await expect(response.json()).resolves.toMatchObject({ error: { code } });
+    }
+
+    await database.db
+      .update(indexVersions)
+      .set({ dimensions: 1024 })
+      .where(eq(indexVersions.id, indexVersionId));
+    const incompatible = await request(path, "POST", { name: "Copy" });
+    expect(incompatible.status).toBe(409);
+    await expect(incompatible.json()).resolves.toMatchObject({
+      error: { code: "INDEX_EMBEDDING_UNSUPPORTED" },
+    });
+    const items = await (await request(collection)).json();
+    expect(items.map(({ id }: { id: string }) => id).sort()).toEqual(
+      [source.id, sibling.id].sort(),
+    );
+    await expect((await request(`${other.id}/pipelines`)).json()).resolves.toEqual([]);
+  });
+
   it("removes pipelines, versions, and run history when the project is deleted", async () => {
     const [project] = await database.db
       .insert(projects)
