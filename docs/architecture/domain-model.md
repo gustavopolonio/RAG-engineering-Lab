@@ -15,7 +15,8 @@ These are candidate entities and responsibilities. Design the persistence schema
 | Pipeline | Represents a configurable RAG pipeline |
 | Pipeline Version | Stores an immutable pipeline configuration |
 | Pipeline Run | Represents one pipeline execution |
-| Evaluation Dataset | Groups evaluation test cases |
+| Evaluation Dataset | Provides a stable identity for an evaluation suite within a project |
+| Evaluation Dataset Version | Groups the test cases and expectations for a specific revision of a dataset |
 | Test Case | Stores inputs, expected outcomes, and evaluation criteria |
 | Experiment | Groups comparative evaluation executions |
 | Evaluation Run | Represents the execution of a pipeline version against a dataset version |
@@ -65,3 +66,7 @@ Each newly published pipeline version references one searchable index version in
 `pipeline_run_stages` creates three rows per new run, keyed by run ID and stage. Retrieval stores ranked chunk and document version IDs with cosine similarity. Context stores the source IDs, provenance, and exact selected passages. Generation stores the returned answer, citations, and available provider telemetry. Each row tracks status, start and finish timestamps, and a reason code on failure or skip. [Stage migration](../../apps/api/drizzle/0012_create_pipeline_run_stages.sql)
 
 Document version deletion clears saved questions and stage details and marks active runs failed for every affected index in the same transaction as the source tombstone. The run ID, version references, and stage and run statuses remain available in the database. Pipeline and project deletion remove their run history. [Versioning and data lifecycle decision](decisions/0002-versioning-and-data-lifecycle.md)
+
+## Implemented evaluation dataset persistence
+
+`evaluation_datasets` stores the suite's UUID, owning project ID, name, and creation and update timestamps. A rename keeps the UUID and updates the timestamp. Deleting a project cascades to its dataset records. Dataset versioning and test case persistence are planned in E06-02 and E06-03. [Evaluation dataset API](../development/setup.md#evaluation-dataset-api)

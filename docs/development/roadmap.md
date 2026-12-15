@@ -10,7 +10,7 @@ The four initial architecture decisions are accepted. Phase 0 delivered the term
 | 1 · MVP | [E03 · Retrieval Engine](epics/epic-03-retrieval-engine.md) | E02 | Complete |
 | 1 · MVP | [E04 · Generation Engine](epics/epic-04-generation-engine.md) | E03 | Complete |
 | 1 · MVP | [E05 · Pipeline Configuration and Playground](epics/epic-05-pipeline-configuration-playground.md) | E02–E04 | Complete |
-| 1 · MVP | [E06 · Evaluation Engine](epics/epic-06-evaluation-engine.md) | E05 | Planned |
+| 1 · MVP | [E06 · Evaluation Engine](epics/epic-06-evaluation-engine.md) | E05 | In progress |
 | 1 · MVP | [E07 · Experiments and Comparison](epics/epic-07-experiments-comparison.md) | E05–E06 | Planned |
 | 2 · Advanced RAG | [E08 · Advanced Ingestion and Retrieval Strategies](epics/epic-08-advanced-ingestion-retrieval.md) | E02–E07 | Planned |
 | 2 · Advanced RAG | [E09 · Agentic and Multi-Source RAG](epics/epic-09-agentic-multi-source-rag.md) | E05–E07, E08 where strategies are reused | Planned |

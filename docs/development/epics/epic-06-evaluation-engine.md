@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** Planned
+**Completion status** In progress. The API supports project-scoped evaluation dataset management. Dataset versioning is next.
 
 ## Objective
 
@@ -18,7 +18,7 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 
 ## Tasks
 
-- [ ] **E06-01** Implement evaluation dataset management.
+- [x] **E06-01** Implement evaluation dataset management.
 - [ ] **E06-02** Implement dataset versioning.
 - [ ] **E06-03** Implement test case management.
 - [ ] **E06-04** Support expected answers and outcomes.
@@ -40,6 +40,8 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 - [ ] **E06-20** Create the evaluation dataset interface.
 - [ ] **E06-21** Create the initial e-commerce evaluation dataset.
 - [ ] **E06-22** Implement Retrieval Precision@K.
+
+E06-01 adds PostgreSQL storage and routes to create, list, view, rename, and delete datasets. Integration tests verify request validation, project isolation, and cleanup when a project is deleted. [Evaluation dataset API](../setup.md#evaluation-dataset-api)
 
 ## Acceptance criteria
 

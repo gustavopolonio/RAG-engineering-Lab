@@ -280,6 +280,20 @@ Apply [migration 0012](../../apps/api/drizzle/0012_create_pipeline_run_stages.sq
 
 The run read includes `durationMs` from the persisted timestamps when the run has finished, and the saved `generation.result.telemetry` when available. The telemetry follows the [grounded answer API](#grounded-answer-api) definitions, including the pricing version associated with the recorded estimate.
 
+### Evaluation dataset API
+
+Apply the [dataset migration](../../apps/api/drizzle/0013_create_evaluation_datasets.sql). The collection is `/projects/:projectId/evaluation-datasets`.
+
+| Method and path | Result |
+| --- | --- |
+| `GET /evaluation-datasets` | `200` with the project's datasets, newest first. |
+| `POST /evaluation-datasets` | `201` with the dataset created from `{"name":"Store Support Evaluation"}`. |
+| `GET /evaluation-datasets/:datasetId` | `200` with the requested dataset. |
+| `PATCH /evaluation-datasets/:datasetId` | `200` with the dataset renamed using a JSON `name` field. |
+| `DELETE /evaluation-datasets/:datasetId` | `204` after deleting the dataset. |
+
+Paths in the table are relative to `/projects/:projectId`. Dataset records contain `id`, `projectId`, `name`, `createdAt`, and `updatedAt`. Names are trimmed and must contain text. Invalid IDs and request bodies return `400`. A missing project on a collection route or a missing or out-of-project dataset on an item route returns `404`.
+
 ### Knowledge base API
 
 After applying the [knowledge base migration](../../apps/api/drizzle/0001_create_knowledge_bases.sql), use the following project-scoped routes.
