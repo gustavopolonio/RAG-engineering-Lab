@@ -355,7 +355,7 @@ Set `category` to one free-form label and `tags` to a list of free-form labels. 
 | `{"method":"deterministic","rule":"outcome_match"}` | Set `expectedOutcome` to `answered` or `insufficient_evidence`. |
 | `{"method":"llm_judge","rubric":"Pass if the answer states the 30-day return window."}` | Provide a nonblank rubric that defines what earns a pass. |
 
-Publication validates the configured rule against the case's expectations after applying inheritance. Execution of these configurations is covered by the following [scorer tasks](epics/epic-06-evaluation-engine.md#tasks).
+Publication validates the configured rule against the case's expectations after applying inheritance. The [deterministic rules](../evaluation/metrics.md#deterministic-rules) define how exact answer and outcome matches are scored. The [evaluation roadmap](epics/epic-06-evaluation-engine.md#tasks) tracks the LLM judge and batch execution.
 
 ### Knowledge base API
 

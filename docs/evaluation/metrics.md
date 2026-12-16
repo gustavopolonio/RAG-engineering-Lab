@@ -19,6 +19,13 @@ Evaluation is a core product capability. All metrics in this catalog are require
 
 Support deterministic scoring, rubric-based scoring, and LLM-as-a-Judge. Capture the metric value, scoring method, applicable rationale, and supporting evidence. For an LLM judge also record model, prompt version, and configuration. Validate structured judge output and treat judge scores as estimates that can be inspected and challenged.
 
+### Deterministic rules
+
+- **Exact answer match** trims surrounding whitespace from the reference answer and the pipeline answer, then compares the full strings. When `caseSensitive` is false, both strings are lowercased for comparison. Punctuation, internal whitespace, and number formatting remain significant. For example, `"30"` and `"30.0"` differ.
+- **Outcome match** compares the expected outcome with the pipeline's reported status, either `answered` or `insufficient_evidence`. The score depends only on that status.
+
+Both rules return `1` for a match and `0` for a mismatch, with a rationale and the original expected and actual values as evidence. A missing expectation produces an unscored result with a null score. For a batch pass rate, divide the number of passes by the number of scored cases and report coverage alongside it. Batch execution and reporting follow the [evaluation roadmap](../development/epics/epic-06-evaluation-engine.md#tasks).
+
 ## MVP calculation rules
 
 - **Answer Accuracy, Faithfulness, and Safety Violations.** Record pass or fail for accuracy and faithfulness using the expected outcome and applicable rubric. Record a binary violation for cases with defined safety constraints. Aggregate each over successfully scored applicable cases. Distinguish inapplicable cases, missing evidence, and scorer failures from scored outcomes.
