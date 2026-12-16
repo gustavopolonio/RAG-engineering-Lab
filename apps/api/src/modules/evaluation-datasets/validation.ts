@@ -38,7 +38,7 @@ export function readEvaluationDatasetVersionId(value: string) {
   return result.data;
 }
 
-const storedQuestion = z
+const storedCaseText = z
   .string()
   .trim()
   .min(1)
@@ -51,7 +51,9 @@ const versionPublicationInput = z
       .array(
         z.strictObject({
           caseId: resourceId.transform((id) => id.toLowerCase()).optional(),
-          question: storedQuestion,
+          question: storedCaseText,
+          expectedOutcome: z.enum(["answered", "insufficient_evidence"]).nullish(),
+          expectedAnswer: storedCaseText.nullish(),
         }),
       )
       .optional(),
@@ -64,7 +66,7 @@ export function readEvaluationDatasetVersionPublication(body: unknown) {
     throw new ApiError(
       400,
       "INVALID_EVALUATION_DATASET_VERSION",
-      "Provide an optional baseVersionId and an optional cases array with nonblank questions and optional case IDs.",
+      "Use optional baseVersionId and cases fields. Cases require nonblank questions. Supported outcomes are answered and insufficient_evidence. Reference answers must be nonblank text.",
     );
   }
   return result.data;

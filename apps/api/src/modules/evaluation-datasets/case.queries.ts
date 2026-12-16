@@ -3,8 +3,8 @@ import type { QueryDatabase } from "../../db/client.ts";
 import { evaluationTestCases } from "../../db/schema.ts";
 
 export type EvaluationCaseInput = Pick<
-  typeof evaluationTestCases.$inferInsert,
-  "caseId" | "question"
+  typeof evaluationTestCases.$inferSelect,
+  "caseId" | "question" | "expectedOutcome" | "expectedAnswer"
 >;
 
 export function selectEvaluationTestCases(db: QueryDatabase, datasetVersionId: string) {
@@ -37,10 +37,12 @@ export function insertEvaluationTestCases(
   datasetVersionId: string,
   cases: EvaluationCaseInput[],
 ) {
-  const rows = cases.map(({ caseId, question }, position) => ({
+  const rows = cases.map(({ caseId, question, expectedOutcome, expectedAnswer }, position) => ({
     datasetVersionId,
     caseId,
     question,
+    expectedOutcome,
+    expectedAnswer,
     position,
   }));
   return db.insert(evaluationTestCases).values(rows);

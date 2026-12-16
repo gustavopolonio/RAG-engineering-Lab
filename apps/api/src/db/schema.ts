@@ -64,6 +64,8 @@ export const evaluationTestCases = pgTable(
     datasetVersionId: uuid("dataset_version_id").notNull(),
     caseId: uuid("case_id").notNull(),
     question: text("question").notNull(),
+    expectedOutcome: text("expected_outcome", { enum: ["answered", "insufficient_evidence"] }),
+    expectedAnswer: text("expected_answer"),
     position: integer("position").notNull(),
   },
   (table) => [
@@ -75,6 +77,10 @@ export const evaluationTestCases = pgTable(
     unique().on(table.datasetVersionId, table.caseId),
     unique().on(table.datasetVersionId, table.position),
     check("evaluation_test_cases_nonnegative_position", sql`${table.position} >= 0`),
+    check(
+      "evaluation_test_cases_expected_outcome",
+      sql`${table.expectedOutcome} IN ('answered', 'insufficient_evidence')`,
+    ),
   ],
 );
 

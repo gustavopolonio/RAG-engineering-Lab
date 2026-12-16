@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The API supports project-scoped evaluation datasets and versioned test cases. Expected answers and outcomes are next.
+**Completion status** In progress. The API supports project-scoped evaluation datasets and versioned test cases with expected answers and outcomes. Expected relevant sources are next.
 
 ## Objective
 
@@ -21,7 +21,7 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 - [x] **E06-01** Implement evaluation dataset management.
 - [x] **E06-02** Implement dataset versioning.
 - [x] **E06-03** Implement test case management.
-- [ ] **E06-04** Support expected answers and outcomes.
+- [x] **E06-04** Support expected answers and outcomes.
 - [ ] **E06-05** Support expected relevant sources.
 - [ ] **E06-06** Support test case categories and tags.
 - [ ] **E06-07** Support configurable scoring methods.
@@ -46,6 +46,8 @@ E06-01 adds PostgreSQL storage and routes to create, list, view, rename, and del
 E06-02 adds immutable dataset version records and routes to publish, list, and view versions. Integration tests verify concurrent numbering, scope, preservation across dataset renames, and deletion through the parent dataset or project. [Evaluation dataset version API](../setup.md#evaluation-dataset-version-api)
 
 E06-03 publishes questions with their dataset version. Cases carried forward retain their stable IDs, and new cases get new IDs. PostgreSQL integration tests verify cloning, editing, removal, ordering, scope, and rejection of invalid references. [Evaluation test case API](../setup.md#evaluation-test-case-api)
+
+E06-04 stores optional expected outcomes and reference answers on each case snapshot. Integration tests cover answer-only and outcome-only cases, true or false reference text, inheritance, explicit clearing, and invalid inputs. [Evaluation test case API](../setup.md#evaluation-test-case-api)
 
 ## Acceptance criteria
 

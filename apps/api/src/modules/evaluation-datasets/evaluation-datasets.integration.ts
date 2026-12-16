@@ -245,6 +245,8 @@ describe("evaluation dataset management", () => {
       datasetVersionId: firstVersion.id,
       caseId: expect.any(String),
       question,
+      expectedOutcome: null,
+      expectedAnswer: null,
       position: 0,
     });
     expect(shipping.position).toBe(1);
@@ -293,7 +295,68 @@ describe("evaluation dataset management", () => {
     await expect((await request(`${versions}/${last.id}/cases`)).json()).resolves.toEqual([]);
   });
 
-  it("rejects foreign, duplicate, or invented case IDs and keeps unpublished changes out of history", async () => {
+  it("publishes optional expectations and preserves them across copies and edits", async () => {
+    const [project] = await database.db
+      .insert(projects)
+      .values({ name: "Expectations" })
+      .returning();
+    const [dataset] = await database.db
+      .insert(evaluationDatasets)
+      .values({ projectId: project.id, name: "Return policy" })
+      .returning();
+    const versions = `${project.id}/evaluation-datasets/${dataset.id}/versions`;
+
+    const initial = await request(versions, "POST", {
+      cases: [
+        {
+          question: "Can I return an order after 40 days?",
+          expectedOutcome: "answered",
+          expectedAnswer: " false ",
+        },
+        { question: "Do you repair bicycles?", expectedOutcome: "insufficient_evidence" },
+        { question: "What's the return window?", expectedAnswer: "30 days after delivery" },
+      ],
+    });
+    expect(initial.status).toBe(201);
+    const { id: firstVersionId } = await initial.json();
+    const firstPath = `${versions}/${firstVersionId}/cases`;
+    const original = await (await request(firstPath)).json();
+    expect(original).toMatchObject([
+      { expectedOutcome: "answered", expectedAnswer: "false" },
+      { expectedOutcome: "insufficient_evidence", expectedAnswer: null },
+      { expectedOutcome: null, expectedAnswer: "30 days after delivery" },
+    ]);
+
+    const copied = await request(versions, "POST", { baseVersionId: firstVersionId });
+    expect(copied.status).toBe(201);
+    const { id: copyId } = await copied.json();
+    await expect((await request(`${versions}/${copyId}/cases`)).json()).resolves.toEqual(
+      original.map((testCase: object) => ({
+        ...testCase,
+        id: expect.any(String),
+        datasetVersionId: copyId,
+      })),
+    );
+
+    const revised = await request(versions, "POST", {
+      baseVersionId: copyId,
+      cases: [
+        { caseId: original[0].caseId, question: original[0].question, expectedAnswer: "true" },
+        { caseId: original[1].caseId, question: original[1].question, expectedOutcome: null },
+        { caseId: original[2].caseId, question: original[2].question, expectedAnswer: null },
+      ],
+    });
+    expect(revised.status).toBe(201);
+    const { id: revisedId } = await revised.json();
+    await expect((await request(`${versions}/${revisedId}/cases`)).json()).resolves.toMatchObject([
+      { caseId: original[0].caseId, expectedOutcome: "answered", expectedAnswer: "true" },
+      { caseId: original[1].caseId, expectedOutcome: null, expectedAnswer: null },
+      { caseId: original[2].caseId, expectedOutcome: null, expectedAnswer: null },
+    ]);
+    await expect((await request(firstPath)).json()).resolves.toEqual(original);
+  });
+
+  it("rejects invalid case data without adding a dataset version", async () => {
     const [project, otherProject] = await database.db
       .insert(projects)
       .values([{ name: "Cases owner" }, { name: "Other project" }])
@@ -334,6 +397,21 @@ describe("evaluation dataset management", () => {
       ],
       [{ baseVersionId: siblingVersion.id }, 404, "EVALUATION_DATASET_VERSION_NOT_FOUND"],
       [{ cases: [{ question: " \n " }] }, 400, "INVALID_EVALUATION_DATASET_VERSION"],
+      [
+        { cases: [{ ...caseInput, expectedOutcome: "failed" }] },
+        400,
+        "INVALID_EVALUATION_DATASET_VERSION",
+      ],
+      [
+        { cases: [{ question: caseInput.question, expectedAnswer: false }] },
+        400,
+        "INVALID_EVALUATION_DATASET_VERSION",
+      ],
+      [
+        { cases: [{ question: caseInput.question, expectedAnswer: " \n " }] },
+        400,
+        "INVALID_EVALUATION_DATASET_VERSION",
+      ],
     ] as const) {
       const response = await request(versions, "POST", body);
       expect(response.status).toBe(status);

@@ -56,16 +56,24 @@ function prepareCases(
   submitted: ReturnType<typeof readEvaluationDatasetVersionPublication>["cases"],
 ) {
   if (submitted === undefined) return baseCases;
-  const availableIds = new Set(baseCases.map(({ caseId }) => caseId));
-  return submitted.map(({ caseId, question }) => {
-    if (caseId && !availableIds.delete(caseId)) {
+  const availableCases = new Map(baseCases.map((testCase) => [testCase.caseId, testCase]));
+  return submitted.map(({ caseId, question, expectedOutcome, expectedAnswer }) => {
+    const previous = caseId ? availableCases.get(caseId) : undefined;
+    if (caseId && !availableCases.delete(caseId)) {
       throw new ApiError(
         400,
         "INVALID_EVALUATION_TEST_CASE_REFERENCE",
         "Each supplied case ID must appear only once and belong to the base dataset version.",
       );
     }
-    return { caseId: caseId ?? randomUUID(), question };
+    return {
+      caseId: caseId ?? randomUUID(),
+      question,
+      expectedOutcome:
+        expectedOutcome === undefined ? (previous?.expectedOutcome ?? null) : expectedOutcome,
+      expectedAnswer:
+        expectedAnswer === undefined ? (previous?.expectedAnswer ?? null) : expectedAnswer,
+    };
   });
 }
 

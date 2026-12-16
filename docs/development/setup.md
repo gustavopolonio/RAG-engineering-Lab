@@ -308,7 +308,7 @@ A dataset starts with an empty version history. Each publication stores `id`, `d
 
 ### Evaluation test case API
 
-Apply the [test case migration](../../apps/api/drizzle/0015_create_evaluation_test_cases.sql). The routes are relative to `/projects/:projectId/evaluation-datasets/:datasetId/versions/:versionId`.
+Apply migrations through [test case expectations](../../apps/api/drizzle/0016_add_evaluation_case_expectations.sql). The routes are relative to `/projects/:projectId/evaluation-datasets/:datasetId/versions/:versionId`.
 
 | Method and path | Result |
 | --- | --- |
@@ -321,13 +321,20 @@ Create and edit questions through `POST /projects/:projectId/evaluation-datasets
 {
   "baseVersionId": "<previous-version-uuid>",
   "cases": [
-    { "caseId": "<existing-case-uuid>", "question": "How long do I have to return an order?" },
-    { "question": "Can I return a gift?" }
+    {
+      "caseId": "<existing-case-uuid>",
+      "question": "How long do I have to return an order?",
+      "expectedOutcome": "answered",
+      "expectedAnswer": "30 days after delivery"
+    },
+    { "question": "Do you repair bicycles?", "expectedOutcome": "insufficient_evidence" }
   ]
 }
 ```
 
 Sending only `baseVersionId` copies all cases in their original order. Sending `cases: []` creates a version with zero cases. An empty body or `{}` still publishes an empty version. The version and its cases are saved together, and the original version remains available for comparison. Use the case record's `id` to identify the exact question snapshot and its `caseId` to align cases across versions.
+
+`expectedOutcome` accepts `answered` or `insufficient_evidence`. `expectedAnswer` accepts nonblank reference text, including strings such as `"true"` and `"false"`. Either field can be omitted for a new case and will read back as `null`. A carried-forward case inherits each omitted expectation from its base version. Send `null` to clear that field in the new version. Scoring is tracked in the [evaluation epic](epics/epic-06-evaluation-engine.md).
 
 ### Knowledge base API
 
