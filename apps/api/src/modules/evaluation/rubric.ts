@@ -30,11 +30,11 @@ export type RubricGradingRequest = {
   };
 };
 
-export function requestRubricGrade(
+export function requestRubricGrade<Result>(
   { scoringConfig, question, expectedAnswer, expectedOutcome }: RubricCase,
   { answer, status }: Pick<GenerationResult, "answer" | "status">,
-  grade: (request: RubricGradingRequest) => Promise<unknown>,
-): Promise<unknown> {
+  grade: (request: RubricGradingRequest) => Promise<Result>,
+): Promise<Result> {
   return grade({
     prompt: rubricGradingPrompt,
     input: {

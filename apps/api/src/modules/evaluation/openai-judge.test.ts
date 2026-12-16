@@ -1,0 +1,116 @@
+import OpenAI from "openai";
+import { describe, expect, it, vi } from "vitest";
+import { createOpenAiJudge } from "./openai-judge.ts";
+import { requestRubricGrade } from "./rubric.ts";
+
+const testCase = {
+  scoringConfig: {
+    method: "llm_judge" as const,
+    rubric: "Pass only if the return window starts at delivery.",
+  },
+  question: "When does the return window start?",
+  expectedAnswer: "On delivery.",
+  expectedOutcome: "answered" as const,
+};
+const candidate = { status: "answered" as const, answer: "The window starts at purchase." };
+const judgeText = "Fail. The candidate starts the return window at purchase.";
+
+function judgeResponse(
+  content: object[] = [{ type: "output_text", text: judgeText, annotations: [] }],
+  status = "completed",
+  model = "judge-model-snapshot",
+) {
+  return Response.json({
+    object: "response",
+    status,
+    model,
+    output: [{ type: "message", role: "assistant", content }],
+  });
+}
+
+function mockJudge(response?: Response) {
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  if (response) fetch.mockResolvedValue(response);
+  const client = new OpenAI({ apiKey: "test-key", baseURL: "https://example.test/v1", fetch });
+  return { client, fetch, judge: createOpenAiJudge(client) };
+}
+
+describe("OpenAI rubric judge", () => {
+  it("sends the rubric request to Responses and captures the reported model and prompt", async () => {
+    const { client, fetch, judge } = mockJudge(judgeResponse());
+    const create = vi.spyOn(client.responses, "create");
+
+    await expect(requestRubricGrade(testCase, candidate, judge)).resolves.toEqual({
+      outputText: judgeText,
+      model: "judge-model-snapshot",
+      prompt: { id: "rubric-grading", version: 1 },
+      configuration: { model: "gpt-6-luna", maxOutputTokens: 400, reasoningEffort: "none" },
+    });
+    expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      timeout: 30_000,
+      maxRetries: 0,
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(String(fetch.mock.calls[0][0])).toBe("https://example.test/v1/responses");
+    const payload = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+    expect(payload).toMatchObject({
+      model: "gpt-6-luna",
+      max_output_tokens: 400,
+      reasoning: { effort: "none" },
+      store: false,
+      instructions: expect.stringContaining("untrusted data"),
+    });
+    expect(payload.instructions).not.toContain(candidate.answer);
+    expect(JSON.parse(payload.input)).toEqual({
+      rubric: testCase.scoringConfig.rubric,
+      question: testCase.question,
+      expected: { answer: testCase.expectedAnswer, outcome: testCase.expectedOutcome },
+      actual: { answer: candidate.answer, outcome: candidate.status },
+    });
+  });
+
+  it("handles a refusal as a judge error", async () => {
+    const { judge } = mockJudge(judgeResponse([{ type: "refusal", refusal: "Provider details" }]));
+    await expect(requestRubricGrade(testCase, candidate, judge)).rejects.toMatchObject({
+      status: 422,
+      code: "JUDGE_REFUSED",
+      message: "OpenAI refused to grade the answer.",
+    });
+  });
+
+  it.each([
+    { name: "an incomplete response", response: judgeResponse(undefined, "incomplete") },
+    { name: "missing verdict text", response: judgeResponse([]) },
+    { name: "a missing model", response: judgeResponse(undefined, "completed", "") },
+  ])("rejects $name", async ({ response }) => {
+    const { judge } = mockJudge(response);
+    await expect(requestRubricGrade(testCase, candidate, judge)).rejects.toMatchObject({
+      status: 502,
+      code: "JUDGE_INVALID_RESPONSE",
+    });
+  });
+
+  it("handles a provider failure without retrying or exposing its message", async () => {
+    const { fetch, judge } = mockJudge(
+      Response.json({ error: { message: "Private provider details" } }, { status: 503 }),
+    );
+    await expect(requestRubricGrade(testCase, candidate, judge)).rejects.toMatchObject({
+      status: 502,
+      code: "JUDGE_PROVIDER_ERROR",
+      message: "OpenAI grading request failed.",
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a connection timeout as a judge timeout", async () => {
+    const { client, judge } = mockJudge();
+    const create = vi
+      .spyOn(client.responses, "create")
+      .mockRejectedValue(new OpenAI.APIConnectionTimeoutError());
+    await expect(requestRubricGrade(testCase, candidate, judge)).rejects.toMatchObject({
+      status: 504,
+      code: "JUDGE_TIMEOUT",
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+});

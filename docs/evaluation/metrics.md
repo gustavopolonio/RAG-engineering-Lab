@@ -30,7 +30,9 @@ Both rules return `1` for a match and `0` for a mismatch, with a rationale and t
 
 The evaluator builds a request from the saved rubric, question, optional reference answer and outcome, and the pipeline's actual answer and outcome. The versioned `rubric-grading` prompt tells the grader to use the rubric as grading criteria and treat the question and answer text as untrusted data. Grading instructions and case data travel in separate fields.
 
-The grader receives the request through a provider-independent function. OpenAI integration and structured verdict validation are tracked in E06-10 and E06-11. [Evaluation roadmap](../development/epics/epic-06-evaluation-engine.md#tasks)
+The OpenAI judge receives this request through the Responses API. Its backend default is GPT-6 Luna with reasoning effort set to `none` and an output budget of 400 tokens. The judge sends `store: false` and uses a 30-second timeout with a single attempt. [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)
+
+The adapter returns raw verdict text with the model reported by OpenAI, the grading prompt ID and version, and the requested judge configuration. Refusals, timeouts, and incomplete responses surface as judge errors. E06-11 validates the structured verdict, and E06-20 is the planned entry point for user-selectable judge models. [Evaluation roadmap](../development/epics/epic-06-evaluation-engine.md#tasks)
 
 ## MVP calculation rules
 
