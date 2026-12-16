@@ -44,16 +44,23 @@ const storedCaseText = z
   .min(1)
   .refine((question) => !question.includes("\u0000") && !/[\uD800-\uDFFF]/u.test(question));
 
+const normalizedId = resourceId.transform((id) => id.toLowerCase());
+const expectedRelevantSources = z
+  .array(normalizedId)
+  .refine((ids) => new Set(ids).size === ids.length)
+  .nullish();
+
 const versionPublicationInput = z
   .strictObject({
     baseVersionId: resourceId.optional(),
     cases: z
       .array(
         z.strictObject({
-          caseId: resourceId.transform((id) => id.toLowerCase()).optional(),
+          caseId: normalizedId.optional(),
           question: storedCaseText,
           expectedOutcome: z.enum(["answered", "insufficient_evidence"]).nullish(),
           expectedAnswer: storedCaseText.nullish(),
+          expectedRelevantSourceIds: expectedRelevantSources,
         }),
       )
       .optional(),
@@ -66,7 +73,7 @@ export function readEvaluationDatasetVersionPublication(body: unknown) {
     throw new ApiError(
       400,
       "INVALID_EVALUATION_DATASET_VERSION",
-      "Use optional baseVersionId and cases fields. Cases require nonblank questions. Supported outcomes are answered and insufficient_evidence. Reference answers must be nonblank text.",
+      "Cases require nonblank questions. Supported outcomes are answered and insufficient_evidence. Reference answers must be nonblank text. Expected relevant source IDs must be unique document version UUIDs.",
     );
   }
   return result.data;

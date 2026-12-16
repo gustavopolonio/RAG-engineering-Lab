@@ -308,7 +308,7 @@ A dataset starts with an empty version history. Each publication stores `id`, `d
 
 ### Evaluation test case API
 
-Apply migrations through [test case expectations](../../apps/api/drizzle/0016_add_evaluation_case_expectations.sql). The routes are relative to `/projects/:projectId/evaluation-datasets/:datasetId/versions/:versionId`.
+Apply migrations through [relevant source labels](../../apps/api/drizzle/0017_add_evaluation_relevant_sources.sql). The routes are relative to `/projects/:projectId/evaluation-datasets/:datasetId/versions/:versionId`.
 
 | Method and path | Result |
 | --- | --- |
@@ -325,9 +325,14 @@ Create and edit questions through `POST /projects/:projectId/evaluation-datasets
       "caseId": "<existing-case-uuid>",
       "question": "How long do I have to return an order?",
       "expectedOutcome": "answered",
-      "expectedAnswer": "30 days after delivery"
+      "expectedAnswer": "30 days after delivery",
+      "expectedRelevantSourceIds": ["<return-policy-document-version-uuid>"]
     },
-    { "question": "Do you repair bicycles?", "expectedOutcome": "insufficient_evidence" }
+    {
+      "question": "Do you repair bicycles?",
+      "expectedOutcome": "insufficient_evidence",
+      "expectedRelevantSourceIds": []
+    }
   ]
 }
 ```
@@ -335,6 +340,8 @@ Create and edit questions through `POST /projects/:projectId/evaluation-datasets
 Sending only `baseVersionId` copies all cases in their original order. Sending `cases: []` creates a version with zero cases. An empty body or `{}` still publishes an empty version. The version and its cases are saved together, and the original version remains available for comparison. Use the case record's `id` to identify the exact question snapshot and its `caseId` to align cases across versions.
 
 `expectedOutcome` accepts `answered` or `insufficient_evidence`. `expectedAnswer` accepts nonblank reference text, including strings such as `"true"` and `"false"`. Either field can be omitted for a new case and will read back as `null`. A carried-forward case inherits each omitted expectation from its base version. Send `null` to clear that field in the new version. Scoring is tracked in the [evaluation epic](epics/epic-06-evaluation-engine.md).
+
+`expectedRelevantSourceIds` reads as `null` for an unlabeled case, `[]` for a case labeled as having zero relevant sources, or an array of document version UUIDs. Omission starts a new case as unlabeled or inherits the labels for an existing case. Send `null` to clear labels or a new array to replace them. Each source in a publication must be an available document version in the same project. If a source was deleted after publication, earlier snapshots keep its UUID and a new publication needs updated labels. [Retrieval metrics](../evaluation/metrics.md#scoring-and-evidence)
 
 ### Knowledge base API
 

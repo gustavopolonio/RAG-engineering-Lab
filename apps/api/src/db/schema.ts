@@ -66,6 +66,7 @@ export const evaluationTestCases = pgTable(
     question: text("question").notNull(),
     expectedOutcome: text("expected_outcome", { enum: ["answered", "insufficient_evidence"] }),
     expectedAnswer: text("expected_answer"),
+    relevantSourcesLabeled: boolean("relevant_sources_labeled").default(false).notNull(),
     position: integer("position").notNull(),
   },
   (table) => [
@@ -234,6 +235,31 @@ export const documentVersions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [unique().on(table.documentId, table.version)],
+);
+
+export const evaluationTestCaseSources = pgTable(
+  "evaluation_test_case_sources",
+  {
+    testCaseId: uuid("test_case_id").notNull(),
+    documentVersionId: uuid("document_version_id").notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "evaluation_test_case_sources_pk",
+      columns: [table.testCaseId, table.documentVersionId],
+    }),
+    foreignKey({
+      name: "evaluation_test_case_sources_case_fk",
+      columns: [table.testCaseId],
+      foreignColumns: [evaluationTestCases.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "evaluation_test_case_sources_document_version_fk",
+      columns: [table.documentVersionId],
+      foreignColumns: [documentVersions.id],
+    }).onDelete("restrict"),
+    index("evaluation_test_case_sources_document_version_idx").on(table.documentVersionId),
+  ],
 );
 
 export const documentChunks = pgTable(

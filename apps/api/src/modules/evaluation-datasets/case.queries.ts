@@ -1,15 +1,33 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import type { QueryDatabase } from "../../db/client.ts";
-import { evaluationTestCases } from "../../db/schema.ts";
+import {
+  documents,
+  documentVersions,
+  evaluationTestCases,
+  evaluationTestCaseSources,
+  knowledgeBases,
+} from "../../db/schema.ts";
 
 export type EvaluationCaseInput = Pick<
   typeof evaluationTestCases.$inferSelect,
   "caseId" | "question" | "expectedOutcome" | "expectedAnswer"
->;
+> & { expectedRelevantSourceIds: string[] | null };
+
+const { relevantSourcesLabeled, ...caseColumns } = getTableColumns(evaluationTestCases);
+const caseFields = {
+  ...caseColumns,
+  expectedRelevantSourceIds: sql<string[] | null>`case when ${relevantSourcesLabeled}
+    then array(
+      select ${evaluationTestCaseSources.documentVersionId}
+      from ${evaluationTestCaseSources}
+      where ${evaluationTestCaseSources.testCaseId} = ${evaluationTestCases.id}
+      order by ${evaluationTestCaseSources.documentVersionId}
+    ) end`,
+};
 
 export function selectEvaluationTestCases(db: QueryDatabase, datasetVersionId: string) {
   return db
-    .select()
+    .select(caseFields)
     .from(evaluationTestCases)
     .where(eq(evaluationTestCases.datasetVersionId, datasetVersionId))
     .orderBy(asc(evaluationTestCases.position));
@@ -21,7 +39,7 @@ export async function findEvaluationTestCase(
   caseId: string,
 ) {
   const [testCase] = await db
-    .select()
+    .select(caseFields)
     .from(evaluationTestCases)
     .where(
       and(
@@ -37,13 +55,48 @@ export function insertEvaluationTestCases(
   datasetVersionId: string,
   cases: EvaluationCaseInput[],
 ) {
-  const rows = cases.map(({ caseId, question, expectedOutcome, expectedAnswer }, position) => ({
-    datasetVersionId,
-    caseId,
-    question,
-    expectedOutcome,
-    expectedAnswer,
-    position,
-  }));
-  return db.insert(evaluationTestCases).values(rows);
+  const rows = cases.map(
+    (
+      { caseId, question, expectedOutcome, expectedAnswer, expectedRelevantSourceIds },
+      position,
+    ) => ({
+      datasetVersionId,
+      caseId,
+      question,
+      expectedOutcome,
+      expectedAnswer,
+      position,
+      relevantSourcesLabeled: expectedRelevantSourceIds !== null,
+    }),
+  );
+  return db
+    .insert(evaluationTestCases)
+    .values(rows)
+    .returning({ id: evaluationTestCases.id, caseId: evaluationTestCases.caseId });
+}
+
+export function selectAvailableEvaluationSources(
+  db: QueryDatabase,
+  projectId: string,
+  documentVersionIds: string[],
+) {
+  return db
+    .select({ id: documentVersions.id })
+    .from(documentVersions)
+    .innerJoin(documents, eq(documents.id, documentVersions.documentId))
+    .innerJoin(knowledgeBases, eq(knowledgeBases.id, documents.knowledgeBaseId))
+    .where(
+      and(
+        eq(knowledgeBases.projectId, projectId),
+        inArray(documentVersions.id, documentVersionIds),
+        isNull(documentVersions.deletedAt),
+      ),
+    );
+}
+
+export function insertEvaluationTestCaseSources(
+  db: QueryDatabase,
+  sources: (typeof evaluationTestCaseSources.$inferInsert)[],
+) {
+  return db.insert(evaluationTestCaseSources).values(sources);
 }

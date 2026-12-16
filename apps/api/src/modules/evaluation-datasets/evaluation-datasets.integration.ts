@@ -3,9 +3,13 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
 import {
+  documents,
+  documentVersions,
   evaluationDatasets,
   evaluationDatasetVersions,
   evaluationTestCases,
+  evaluationTestCaseSources,
+  knowledgeBases,
   projects,
 } from "../../db/schema.ts";
 
@@ -26,6 +30,28 @@ describe("evaluation dataset management", () => {
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });
+  }
+
+  async function createSource(projectId: string, filename: string) {
+    const { db } = database;
+    const [base] = await db
+      .insert(knowledgeBases)
+      .values({ projectId, name: filename })
+      .returning();
+    const [document] = await db.insert(documents).values({ knowledgeBaseId: base.id }).returning();
+    const [version] = await db
+      .insert(documentVersions)
+      .values({
+        documentId: document.id,
+        version: 1,
+        filename,
+        mediaType: "text/plain",
+        sizeBytes: 10,
+        storageKey: randomUUID(),
+        contentHash: "fixture",
+      })
+      .returning();
+    return version.id;
   }
 
   it("creates, lists, views, renames, and deletes a dataset in its project", async () => {
@@ -247,6 +273,7 @@ describe("evaluation dataset management", () => {
       question,
       expectedOutcome: null,
       expectedAnswer: null,
+      expectedRelevantSourceIds: null,
       position: 0,
     });
     expect(shipping.position).toBe(1);
@@ -354,6 +381,137 @@ describe("evaluation dataset management", () => {
       { caseId: original[2].caseId, expectedOutcome: null, expectedAnswer: null },
     ]);
     await expect((await request(firstPath)).json()).resolves.toEqual(original);
+  });
+
+  it("stores source labels independently for each immutable case snapshot", async () => {
+    const { db } = database;
+    const [project] = await db.insert(projects).values({ name: "Source expectations" }).returning();
+    const [dataset] = await db
+      .insert(evaluationDatasets)
+      .values({ projectId: project.id, name: "Return policies" })
+      .returning();
+    const firstSource = await createSource(project.id, "returns.txt");
+    const secondSource = await createSource(project.id, "shipping.txt");
+    const item = `${project.id}/evaluation-datasets/${dataset.id}`;
+    const versions = `${item}/versions`;
+    const first = await request(versions, "POST", {
+      cases: [
+        {
+          question: "When are returns free?",
+          expectedRelevantSourceIds: [firstSource, secondSource],
+        },
+        { question: "Do you repair bicycles?", expectedRelevantSourceIds: [] },
+        { question: "What are your hours?" },
+      ],
+    });
+    expect(first.status).toBe(201);
+    const { id: firstId } = await first.json();
+    const firstPath = `${versions}/${firstId}/cases`;
+    const original = await (await request(firstPath)).json();
+    expect(original).toMatchObject([
+      { expectedRelevantSourceIds: [firstSource, secondSource].sort() },
+      { expectedRelevantSourceIds: [] },
+      { expectedRelevantSourceIds: null },
+    ]);
+    const [labeled, empty, unlabeled] = original;
+    const savedLinks = await db
+      .select()
+      .from(evaluationTestCaseSources)
+      .where(eq(evaluationTestCaseSources.testCaseId, labeled.id));
+    expect(savedLinks).toHaveLength(2);
+    await expect((await request(`${firstPath}/${labeled.caseId}`)).json()).resolves.toEqual(
+      labeled,
+    );
+
+    const copy = await request(versions, "POST", { baseVersionId: firstId });
+    expect(copy.status).toBe(201);
+    const { id: copyId } = await copy.json();
+    await expect((await request(`${versions}/${copyId}/cases`)).json()).resolves.toMatchObject([
+      { caseId: labeled.caseId, expectedRelevantSourceIds: [firstSource, secondSource].sort() },
+      { caseId: empty.caseId, expectedRelevantSourceIds: [] },
+      { caseId: unlabeled.caseId, expectedRelevantSourceIds: null },
+    ]);
+
+    const edit = await request(versions, "POST", {
+      baseVersionId: firstId,
+      cases: [
+        { caseId: labeled.caseId, question: "Which returns are free?" },
+        { caseId: empty.caseId, question: empty.question, expectedRelevantSourceIds: null },
+        { caseId: unlabeled.caseId, question: unlabeled.question, expectedRelevantSourceIds: [] },
+        { question: "When can I return a gift?", expectedRelevantSourceIds: [firstSource] },
+      ],
+    });
+    expect(edit.status).toBe(201);
+    const { id: editedId } = await edit.json();
+    await expect((await request(`${versions}/${editedId}/cases`)).json()).resolves.toMatchObject([
+      { caseId: labeled.caseId, expectedRelevantSourceIds: [firstSource, secondSource].sort() },
+      { caseId: empty.caseId, expectedRelevantSourceIds: null },
+      { caseId: unlabeled.caseId, expectedRelevantSourceIds: [] },
+      { expectedRelevantSourceIds: [firstSource] },
+    ]);
+    await expect((await request(firstPath)).json()).resolves.toEqual(original);
+    expect((await request(item, "DELETE")).status).toBe(204);
+    await expect(
+      db.$count(
+        evaluationTestCaseSources,
+        eq(evaluationTestCaseSources.documentVersionId, firstSource),
+      ),
+    ).resolves.toBe(0);
+    await expect(db.$count(documentVersions, eq(documentVersions.id, firstSource))).resolves.toBe(
+      1,
+    );
+  });
+
+  it("rejects unavailable and out-of-project source IDs without changing the saved history", async () => {
+    const { db } = database;
+    const [project, other] = await db
+      .insert(projects)
+      .values([{ name: "Source owner" }, { name: "Other source owner" }])
+      .returning();
+    const [dataset] = await db
+      .insert(evaluationDatasets)
+      .values({ projectId: project.id, name: "Policies" })
+      .returning();
+    const active = await createSource(project.id, "returns.txt");
+    const foreign = await createSource(other.id, "other.txt");
+    const versions = `${project.id}/evaluation-datasets/${dataset.id}/versions`;
+    const question = "When can I return an item?";
+    const first = await request(versions, "POST", {
+      cases: [{ question, expectedRelevantSourceIds: [active] }],
+    });
+    expect(first.status).toBe(201);
+    const firstVersion = await first.json();
+    const firstPath = `${versions}/${firstVersion.id}/cases`;
+
+    for (const ids of [[foreign], [randomUUID()]]) {
+      const response = await request(versions, "POST", {
+        cases: [{ question, expectedRelevantSourceIds: ids }],
+      });
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: "INVALID_EVALUATION_SOURCE_REFERENCE" },
+      });
+    }
+    const duplicate = await request(versions, "POST", {
+      cases: [{ question, expectedRelevantSourceIds: [active, active.toUpperCase()] }],
+    });
+    expect(duplicate.status).toBe(400);
+    await expect(duplicate.json()).resolves.toMatchObject({
+      error: { code: "INVALID_EVALUATION_DATASET_VERSION" },
+    });
+    await db
+      .update(documentVersions)
+      .set({ deletedAt: new Date() })
+      .where(eq(documentVersions.id, active));
+    const unavailable = await request(versions, "POST", { baseVersionId: firstVersion.id });
+    expect(unavailable.status).toBe(400);
+    await expect(unavailable.json()).resolves.toMatchObject({
+      error: { code: "INVALID_EVALUATION_SOURCE_REFERENCE" },
+    });
+    await expect((await request(versions)).json()).resolves.toEqual([firstVersion]);
+    await expect((await request(firstPath)).json()).resolves.toMatchObject([
+      { expectedRelevantSourceIds: [active] },
+    ]);
   });
 
   it("rejects invalid case data without adding a dataset version", async () => {
