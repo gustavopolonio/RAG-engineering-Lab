@@ -134,6 +134,13 @@
       "when": 1797446163240,
       "tag": "0018_add_evaluation_case_categories_and_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797447189606,
+      "tag": "0019_add_evaluation_case_scoring_config",
+      "breakpoints": true
     }
   ]
 }

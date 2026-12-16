@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The API supports project-scoped evaluation datasets and versioned test cases with expectations, relevant sources, categories, and tags. Scoring method configuration is next.
+**Completion status** In progress. The API supports project-scoped evaluation datasets with versioned test cases and scoring configurations. Deterministic scoring is next.
 
 ## Objective
 
@@ -24,7 +24,7 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 - [x] **E06-04** Support expected answers and outcomes.
 - [x] **E06-05** Support expected relevant sources.
 - [x] **E06-06** Support test case categories and tags.
-- [ ] **E06-07** Support configurable scoring methods.
+- [x] **E06-07** Support configurable scoring methods.
 - [ ] **E06-08** Implement deterministic scorers.
 - [ ] **E06-09** Implement rubric-based evaluation.
 - [ ] **E06-10** Implement LLM-as-a-Judge.
@@ -52,6 +52,8 @@ E06-04 stores optional expected outcomes and reference answers on each case snap
 E06-05 links case snapshots to expected document versions. Integration tests cover unlabeled and explicitly empty cases, copied and edited labels, project scope, unavailable sources, and cleanup when a dataset is deleted. [Evaluation test case API](../setup.md#evaluation-test-case-api)
 
 E06-06 stores free-form categories and tags in case snapshots. Integration tests cover publishing, copying, inheriting and clearing labels, and rejecting blank labels and duplicate tags. [Evaluation test case API](../setup.md#evaluation-test-case-api)
+
+E06-07 stores a validated deterministic rule or LLM judge rubric alongside the case's expectations. Integration tests cover copying, replacement, clearing, and compatibility with inherited expectations. The next tasks implement scorer execution. [Evaluation test case API](../setup.md#evaluation-test-case-api)
 
 ## Acceptance criteria
 

@@ -308,7 +308,7 @@ A dataset starts with an empty version history. Each publication stores `id`, `d
 
 ### Evaluation test case API
 
-Apply migrations through [case categories and tags](../../apps/api/drizzle/0018_add_evaluation_case_categories_and_tags.sql). The routes are relative to `/projects/:projectId/evaluation-datasets/:datasetId/versions/:versionId`.
+Apply migrations through [case scoring configuration](../../apps/api/drizzle/0019_add_evaluation_case_scoring_config.sql). The routes are relative to `/projects/:projectId/evaluation-datasets/:datasetId/versions/:versionId`.
 
 | Method and path | Result |
 | --- | --- |
@@ -346,6 +346,16 @@ Sending only `baseVersionId` copies all cases in their original order. Sending `
 `expectedRelevantSourceIds` reads as `null` for an unlabeled case, `[]` for a case labeled as having zero relevant sources, or an array of document version UUIDs. Omission starts a new case as unlabeled or inherits the labels for an existing case. Send `null` to clear labels or a new array to replace them. Each source in a publication must be an available document version in the same project. If a source was deleted after publication, earlier snapshots keep its UUID and a new publication needs updated labels. [Retrieval metrics](../evaluation/metrics.md#scoring-and-evidence)
 
 Set `category` to one free-form label and `tags` to a list of free-form labels. The API trims surrounding whitespace, preserves the submitted spelling, and rejects duplicate tags within a case regardless of capitalization. A new case without these fields reads back with `category: null` and `tags: []`. Existing cases inherit either omitted field from the base version. Send `category: null` or `tags: []` to clear that field. Dashboard controls, including suggestions from existing labels, are planned in E06-20.
+
+`scoringConfig` stores one answer grader for a case. Omit it to inherit a carried case's configuration or leave a new case unconfigured. Send `null` to clear it in the new version.
+
+| Configuration | Required settings |
+| --- | --- |
+| `{"method":"deterministic","rule":"exact_match","caseSensitive":false}` | Set a nonblank `expectedAnswer` on the case. `caseSensitive` defaults to `true`. |
+| `{"method":"deterministic","rule":"outcome_match"}` | Set `expectedOutcome` to `answered` or `insufficient_evidence`. |
+| `{"method":"llm_judge","rubric":"Pass if the answer states the 30-day return window."}` | Provide a nonblank rubric that defines what earns a pass. |
+
+Publication validates the configured rule against the case's expectations after applying inheritance. Execution of these configurations is covered by the following [scorer tasks](epics/epic-06-evaluation-engine.md#tasks).
 
 ### Knowledge base API
 

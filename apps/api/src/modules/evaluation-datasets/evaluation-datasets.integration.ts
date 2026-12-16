@@ -276,6 +276,7 @@ describe("evaluation dataset management", () => {
       expectedRelevantSourceIds: null,
       category: null,
       tags: [],
+      scoringConfig: null,
       position: 0,
     });
     expect(shipping.position).toBe(1);
@@ -580,6 +581,107 @@ describe("evaluation dataset management", () => {
     await expect((await request(firstPath)).json()).resolves.toEqual(cases);
   });
 
+  it("persists each scorer's configuration in the case snapshot and supports replacing or clearing it", async () => {
+    const { db } = database;
+    const [project] = await db.insert(projects).values({ name: "Case scoring" }).returning();
+    const [dataset] = await db
+      .insert(evaluationDatasets)
+      .values({ projectId: project.id, name: "Returns" })
+      .returning();
+    const versions = `${project.id}/evaluation-datasets/${dataset.id}/versions`;
+    const exactMatch = { method: "deterministic", rule: "exact_match", caseSensitive: false };
+    const outcomeMatch = { method: "deterministic", rule: "outcome_match" };
+    const rubric = "Pass if the answer says 30 days after delivery.";
+    const published = await request(versions, "POST", {
+      cases: [
+        {
+          question: "Can I return an item after 40 days?",
+          expectedAnswer: "false",
+          scoringConfig: exactMatch,
+        },
+        {
+          question: "Do you repair bicycles?",
+          expectedOutcome: "insufficient_evidence",
+          scoringConfig: outcomeMatch,
+        },
+        {
+          question: "What is the return window?",
+          scoringConfig: { method: "llm_judge", rubric: ` ${rubric} ` },
+        },
+        { question: "Where is my order?" },
+      ],
+    });
+    expect(published.status).toBe(201);
+    const first = await published.json();
+    const firstPath = `${versions}/${first.id}/cases`;
+    const original = await (await request(firstPath)).json();
+    expect(original).toMatchObject([
+      { scoringConfig: exactMatch },
+      { scoringConfig: outcomeMatch },
+      { scoringConfig: { method: "llm_judge", rubric } },
+      { scoringConfig: null },
+    ]);
+
+    const copy = await request(versions, "POST", { baseVersionId: first.id });
+    expect(copy.status).toBe(201);
+    const { id: copyId } = await copy.json();
+    await expect((await request(`${versions}/${copyId}/cases`)).json()).resolves.toEqual(
+      original.map((testCase: object) => ({
+        ...testCase,
+        id: expect.any(String),
+        datasetVersionId: copyId,
+      })),
+    );
+
+    const [exact, outcome, judged, unconfigured] = original;
+    const missingAnswer = await request(versions, "POST", {
+      baseVersionId: copyId,
+      cases: [{ caseId: exact.caseId, question: exact.question, expectedAnswer: null }],
+    });
+    expect(missingAnswer.status).toBe(400);
+    await expect(missingAnswer.json()).resolves.toMatchObject({
+      error: { code: "INVALID_EVALUATION_SCORING_EXPECTATION" },
+    });
+
+    const updatedRubric = "Pass if the answer says 45 days after delivery.";
+    const revision = await request(versions, "POST", {
+      baseVersionId: copyId,
+      cases: [
+        {
+          caseId: exact.caseId,
+          question: exact.question,
+          expectedAnswer: null,
+          scoringConfig: null,
+        },
+        { caseId: outcome.caseId, question: outcome.question },
+        {
+          caseId: judged.caseId,
+          question: judged.question,
+          scoringConfig: { method: "llm_judge", rubric: updatedRubric },
+        },
+        {
+          caseId: unconfigured.caseId,
+          question: unconfigured.question,
+          expectedAnswer: "Order status is unavailable.",
+          scoringConfig: { method: "deterministic", rule: "exact_match" },
+        },
+      ],
+    });
+    expect(revision.status).toBe(201);
+    const { id: revisionId, version } = await revision.json();
+    expect(version).toBe(3);
+    await expect((await request(`${versions}/${revisionId}/cases`)).json()).resolves.toMatchObject([
+      { caseId: exact.caseId, scoringConfig: null },
+      { caseId: outcome.caseId, scoringConfig: outcomeMatch },
+      { caseId: judged.caseId, scoringConfig: { method: "llm_judge", rubric: updatedRubric } },
+      {
+        caseId: unconfigured.caseId,
+        scoringConfig: { method: "deterministic", rule: "exact_match", caseSensitive: true },
+      },
+    ]);
+    await expect((await request(firstPath)).json()).resolves.toEqual(original);
+  });
+
   it("rejects invalid case data without adding a dataset version", async () => {
     const [project, otherProject] = await database.db
       .insert(projects)
@@ -621,6 +723,48 @@ describe("evaluation dataset management", () => {
       ],
       [{ baseVersionId: siblingVersion.id }, 404, "EVALUATION_DATASET_VERSION_NOT_FOUND"],
       [{ cases: [{ question: " \n " }] }, 400, "INVALID_EVALUATION_DATASET_VERSION"],
+      [
+        {
+          cases: [
+            { question: caseInput.question, scoringConfig: { method: "llm_judge", rubric: " " } },
+          ],
+        },
+        400,
+        "INVALID_EVALUATION_DATASET_VERSION",
+      ],
+      [
+        { cases: [{ question: caseInput.question, scoringConfig: { method: "rubric_based" } }] },
+        400,
+        "INVALID_EVALUATION_DATASET_VERSION",
+      ],
+      [
+        {
+          cases: [
+            {
+              question: caseInput.question,
+              scoringConfig: {
+                method: "deterministic",
+                rule: "outcome_match",
+                caseSensitive: false,
+              },
+            },
+          ],
+        },
+        400,
+        "INVALID_EVALUATION_DATASET_VERSION",
+      ],
+      [
+        {
+          cases: [
+            {
+              question: caseInput.question,
+              scoringConfig: { method: "deterministic", rule: "outcome_match" },
+            },
+          ],
+        },
+        400,
+        "INVALID_EVALUATION_SCORING_EXPECTATION",
+      ],
       [
         { cases: [{ question: caseInput.question, category: "  " }] },
         400,

@@ -10,7 +10,13 @@ import {
 
 export type EvaluationCaseInput = Pick<
   typeof evaluationTestCases.$inferSelect,
-  "caseId" | "question" | "expectedOutcome" | "expectedAnswer" | "category" | "tags"
+  | "caseId"
+  | "question"
+  | "expectedOutcome"
+  | "expectedAnswer"
+  | "category"
+  | "tags"
+  | "scoringConfig"
 > & { expectedRelevantSourceIds: string[] | null };
 
 const { relevantSourcesLabeled, ...caseColumns } = getTableColumns(evaluationTestCases);
@@ -65,6 +71,7 @@ export function insertEvaluationTestCases(
         expectedRelevantSourceIds,
         category,
         tags,
+        scoringConfig,
       },
       position,
     ) => ({
@@ -75,6 +82,7 @@ export function insertEvaluationTestCases(
       expectedAnswer,
       category,
       tags,
+      scoringConfig,
       position,
       relevantSourcesLabeled: expectedRelevantSourceIds !== null,
     }),

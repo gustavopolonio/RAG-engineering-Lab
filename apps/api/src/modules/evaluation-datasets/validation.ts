@@ -53,6 +53,24 @@ const caseTags = z
   .array(storedCaseText)
   .refine((tags) => new Set(tags.map((tag) => tag.toLowerCase())).size === tags.length);
 
+export const caseScoringConfig = z.union([
+  z.strictObject({
+    method: z.literal("deterministic"),
+    rule: z.literal("exact_match"),
+    caseSensitive: z.boolean().default(true),
+  }),
+  z.strictObject({
+    method: z.literal("deterministic"),
+    rule: z.literal("outcome_match"),
+  }),
+  z.strictObject({
+    method: z.literal("llm_judge"),
+    rubric: storedCaseText,
+  }),
+]);
+
+export type CaseScoringConfig = z.output<typeof caseScoringConfig>;
+
 const versionPublicationInput = z
   .strictObject({
     baseVersionId: resourceId.optional(),
@@ -66,6 +84,7 @@ const versionPublicationInput = z
           expectedRelevantSourceIds: expectedRelevantSources,
           category: storedCaseText.nullish(),
           tags: caseTags.optional(),
+          scoringConfig: caseScoringConfig.nullish(),
         }),
       )
       .optional(),
@@ -78,7 +97,7 @@ export function readEvaluationDatasetVersionPublication(body: unknown) {
     throw new ApiError(
       400,
       "INVALID_EVALUATION_DATASET_VERSION",
-      "Cases require nonblank questions. Supported outcomes are answered and insufficient_evidence. Reference answers and categories must be nonblank text. Tags and expected relevant source IDs must be unique within each case.",
+      "Provide valid cases with nonblank questions, supported expectations, unique source IDs and tags, and supported scoring configurations.",
     );
   }
   return result.data;

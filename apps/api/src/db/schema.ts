@@ -16,6 +16,7 @@ import {
   uuid,
   vector,
 } from "drizzle-orm/pg-core";
+import type { CaseScoringConfig } from "../modules/evaluation-datasets/validation.ts";
 
 export const projects = pgTable("projects", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -68,6 +69,7 @@ export const evaluationTestCases = pgTable(
     expectedAnswer: text("expected_answer"),
     relevantSourcesLabeled: boolean("relevant_sources_labeled").default(false).notNull(),
     category: text("category"),
+    scoringConfig: jsonb("scoring_config").$type<CaseScoringConfig>(),
     tags: text("tags")
       .array()
       .default(sql`ARRAY[]::text[]`)

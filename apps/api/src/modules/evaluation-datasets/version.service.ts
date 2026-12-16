@@ -68,6 +68,7 @@ function prepareCases(
       expectedRelevantSourceIds,
       category,
       tags,
+      scoringConfig,
     }) => {
       const previous = caseId ? availableCases.get(caseId) : undefined;
       if (caseId && !availableCases.delete(caseId)) {
@@ -90,9 +91,27 @@ function prepareCases(
             : expectedRelevantSourceIds,
         category: category === undefined ? (previous?.category ?? null) : category,
         tags: tags ?? previous?.tags ?? [],
+        scoringConfig:
+          scoringConfig === undefined ? (previous?.scoringConfig ?? null) : scoringConfig,
       };
     },
   );
+}
+
+function validateScoringExpectations(cases: EvaluationCaseInput[]) {
+  for (const { scoringConfig, expectedAnswer, expectedOutcome } of cases) {
+    if (scoringConfig?.method !== "deterministic") continue;
+    const requiredField =
+      scoringConfig.rule === "exact_match" ? "expectedAnswer" : "expectedOutcome";
+    const expectation = scoringConfig.rule === "exact_match" ? expectedAnswer : expectedOutcome;
+    if (expectation === null) {
+      throw new ApiError(
+        400,
+        "INVALID_EVALUATION_SCORING_EXPECTATION",
+        `The ${scoringConfig.rule} scoring rule requires ${requiredField}.`,
+      );
+    }
+  }
 }
 
 async function validateSourceLabels(
@@ -149,6 +168,7 @@ export function publishEvaluationDatasetVersion(
       baseVersionId && (await requireDatasetVersion(tx, datasetId, baseVersionId));
     const baseCases = baseVersion ? await selectEvaluationTestCases(tx, baseVersion.id) : [];
     const snapshot = prepareCases(baseCases, cases);
+    validateScoringExpectations(snapshot);
     await validateSourceLabels(tx, projectId, snapshot);
     const published = await insertNextEvaluationDatasetVersion(tx, datasetId);
     if (snapshot.length > 0) await saveSnapshotCases(tx, published.id, snapshot);
