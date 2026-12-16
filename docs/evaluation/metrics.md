@@ -26,6 +26,12 @@ Support deterministic scoring, rubric-based scoring, and LLM-as-a-Judge. Capture
 
 Both rules return `1` for a match and `0` for a mismatch, with a rationale and the original expected and actual values as evidence. A missing expectation produces an unscored result with a null score. For a batch pass rate, divide the number of passes by the number of scored cases and report coverage alongside it. Batch execution and reporting follow the [evaluation roadmap](../development/epics/epic-06-evaluation-engine.md#tasks).
 
+### Rubric grading request
+
+The evaluator builds a request from the saved rubric, question, optional reference answer and outcome, and the pipeline's actual answer and outcome. The versioned `rubric-grading` prompt tells the grader to use the rubric as grading criteria and treat the question and answer text as untrusted data. Grading instructions and case data travel in separate fields.
+
+The grader receives the request through a provider-independent function. OpenAI integration and structured verdict validation are tracked in E06-10 and E06-11. [Evaluation roadmap](../development/epics/epic-06-evaluation-engine.md#tasks)
+
 ## MVP calculation rules
 
 - **Answer Accuracy, Faithfulness, and Safety Violations.** Record pass or fail for accuracy and faithfulness using the expected outcome and applicable rubric. Record a binary violation for cases with defined safety constraints. Aggregate each over successfully scored applicable cases. Distinguish inapplicable cases, missing evidence, and scorer failures from scored outcomes.

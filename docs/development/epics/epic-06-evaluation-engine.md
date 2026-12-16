@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The API supports project-scoped evaluation datasets with versioned test cases and scoring configurations. Exact answer and outcome scorers are available to the evaluation engine. Rubric-based evaluation is next.
+**Completion status** In progress. The API supports project-scoped evaluation datasets with versioned test cases and scoring configurations. The evaluation engine has deterministic scorers and a rubric grading request. OpenAI judge integration is next.
 
 ## Objective
 
@@ -26,7 +26,7 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 - [x] **E06-06** Support test case categories and tags.
 - [x] **E06-07** Support configurable scoring methods.
 - [x] **E06-08** Implement deterministic scorers.
-- [ ] **E06-09** Implement rubric-based evaluation.
+- [x] **E06-09** Implement rubric-based evaluation.
 - [ ] **E06-10** Implement LLM-as-a-Judge.
 - [ ] **E06-11** Implement structured judge outputs.
 - [ ] **E06-12** Implement Answer Accuracy.
@@ -56,6 +56,8 @@ E06-06 stores free-form categories and tags in case snapshots. Integration tests
 E06-07 stores a validated deterministic rule or LLM judge rubric alongside the case's expectations. Integration tests cover copying, replacement, clearing, and compatibility with inherited expectations. [Evaluation test case API](../setup.md#evaluation-test-case-api)
 
 E06-08 implements exact answer and outcome matching with binary scores, rationale, and comparison evidence. Unit tests verify normalization, numeric text, status comparisons, and missing expectations. [Deterministic rules](../../evaluation/metrics.md#deterministic-rules)
+
+E06-09 assembles the versioned rubric grading request and hands it to a provider-independent grader. Unit tests with a fake grader verify the supplied question, expectations, answer, and outcome, the separation of instructions and case data, and propagation of grader errors. [Rubric grading request](../../evaluation/metrics.md#rubric-grading-request)
 
 ## Acceptance criteria
 
