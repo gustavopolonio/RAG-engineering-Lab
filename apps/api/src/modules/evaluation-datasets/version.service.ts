@@ -60,7 +60,15 @@ function prepareCases(
   if (submitted === undefined) return baseCases;
   const availableCases = new Map(baseCases.map((testCase) => [testCase.caseId, testCase]));
   return submitted.map(
-    ({ caseId, question, expectedOutcome, expectedAnswer, expectedRelevantSourceIds }) => {
+    ({
+      caseId,
+      question,
+      expectedOutcome,
+      expectedAnswer,
+      expectedRelevantSourceIds,
+      category,
+      tags,
+    }) => {
       const previous = caseId ? availableCases.get(caseId) : undefined;
       if (caseId && !availableCases.delete(caseId)) {
         throw new ApiError(
@@ -80,6 +88,8 @@ function prepareCases(
           expectedRelevantSourceIds === undefined
             ? (previous?.expectedRelevantSourceIds ?? null)
             : expectedRelevantSourceIds,
+        category: category === undefined ? (previous?.category ?? null) : category,
+        tags: tags ?? previous?.tags ?? [],
       };
     },
   );

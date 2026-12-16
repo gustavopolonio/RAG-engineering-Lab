@@ -67,6 +67,11 @@ export const evaluationTestCases = pgTable(
     expectedOutcome: text("expected_outcome", { enum: ["answered", "insufficient_evidence"] }),
     expectedAnswer: text("expected_answer"),
     relevantSourcesLabeled: boolean("relevant_sources_labeled").default(false).notNull(),
+    category: text("category"),
+    tags: text("tags")
+      .array()
+      .default(sql`ARRAY[]::text[]`)
+      .notNull(),
     position: integer("position").notNull(),
   },
   (table) => [

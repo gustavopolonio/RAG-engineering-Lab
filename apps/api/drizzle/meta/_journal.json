@@ -127,6 +127,13 @@
       "when": 1797445759282,
       "tag": "0017_add_evaluation_relevant_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797446163240,
+      "tag": "0018_add_evaluation_case_categories_and_tags",
+      "breakpoints": true
     }
   ]
 }

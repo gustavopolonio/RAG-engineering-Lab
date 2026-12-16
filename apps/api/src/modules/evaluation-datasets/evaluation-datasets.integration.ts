@@ -274,6 +274,8 @@ describe("evaluation dataset management", () => {
       expectedOutcome: null,
       expectedAnswer: null,
       expectedRelevantSourceIds: null,
+      category: null,
+      tags: [],
       position: 0,
     });
     expect(shipping.position).toBe(1);
@@ -514,6 +516,70 @@ describe("evaluation dataset management", () => {
     ]);
   });
 
+  it("preserves free-form categories and tags across copies and edits", async () => {
+    const { db } = database;
+    const [project] = await db.insert(projects).values({ name: "Labeling cases" }).returning();
+    const [dataset] = await db
+      .insert(evaluationDatasets)
+      .values({ projectId: project.id, name: "Support" })
+      .returning();
+    const versions = `${project.id}/evaluation-datasets/${dataset.id}/versions`;
+    const first = await request(versions, "POST", {
+      cases: [
+        {
+          question: "Can I return a sale item?",
+          category: " Returns ",
+          tags: [" policy ", "Sale Item"],
+        },
+        { question: "Where is my order?", category: "Shipping", tags: ["status"] },
+        { question: "Do you repair bicycles?" },
+      ],
+    });
+    expect(first.status).toBe(201);
+    const { id: firstId } = await first.json();
+    const firstPath = `${versions}/${firstId}/cases`;
+    const cases = await (await request(firstPath)).json();
+    expect(cases).toMatchObject([
+      { category: "Returns", tags: ["policy", "Sale Item"] },
+      { category: "Shipping", tags: ["status"] },
+      { category: null, tags: [] },
+    ]);
+
+    const copied = await request(versions, "POST", { baseVersionId: firstId });
+    expect(copied.status).toBe(201);
+    const { id: copyId } = await copied.json();
+    await expect((await request(`${versions}/${copyId}/cases`)).json()).resolves.toEqual(
+      cases.map((testCase: object) => ({
+        ...testCase,
+        id: expect.any(String),
+        datasetVersionId: copyId,
+      })),
+    );
+
+    const [returns, shipping, other] = cases;
+    const edit = await request(versions, "POST", {
+      baseVersionId: copyId,
+      cases: [
+        { caseId: returns.caseId, question: returns.question, tags: [] },
+        { caseId: shipping.caseId, question: shipping.question, category: null },
+        {
+          caseId: other.caseId,
+          question: other.question,
+          category: "Other",
+          tags: ["out of scope"],
+        },
+      ],
+    });
+    expect(edit.status).toBe(201);
+    const { id: editedId } = await edit.json();
+    await expect((await request(`${versions}/${editedId}/cases`)).json()).resolves.toMatchObject([
+      { caseId: returns.caseId, category: "Returns", tags: [] },
+      { caseId: shipping.caseId, category: null, tags: ["status"] },
+      { caseId: other.caseId, category: "Other", tags: ["out of scope"] },
+    ]);
+    await expect((await request(firstPath)).json()).resolves.toEqual(cases);
+  });
+
   it("rejects invalid case data without adding a dataset version", async () => {
     const [project, otherProject] = await database.db
       .insert(projects)
@@ -555,6 +621,21 @@ describe("evaluation dataset management", () => {
       ],
       [{ baseVersionId: siblingVersion.id }, 404, "EVALUATION_DATASET_VERSION_NOT_FOUND"],
       [{ cases: [{ question: " \n " }] }, 400, "INVALID_EVALUATION_DATASET_VERSION"],
+      [
+        { cases: [{ question: caseInput.question, category: "  " }] },
+        400,
+        "INVALID_EVALUATION_DATASET_VERSION",
+      ],
+      [
+        { cases: [{ question: caseInput.question, tags: ["policy", " Policy "] }] },
+        400,
+        "INVALID_EVALUATION_DATASET_VERSION",
+      ],
+      [
+        { cases: [{ question: caseInput.question, tags: [""] }] },
+        400,
+        "INVALID_EVALUATION_DATASET_VERSION",
+      ],
       [
         { cases: [{ ...caseInput, expectedOutcome: "failed" }] },
         400,

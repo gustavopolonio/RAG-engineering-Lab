@@ -10,7 +10,7 @@ import {
 
 export type EvaluationCaseInput = Pick<
   typeof evaluationTestCases.$inferSelect,
-  "caseId" | "question" | "expectedOutcome" | "expectedAnswer"
+  "caseId" | "question" | "expectedOutcome" | "expectedAnswer" | "category" | "tags"
 > & { expectedRelevantSourceIds: string[] | null };
 
 const { relevantSourcesLabeled, ...caseColumns } = getTableColumns(evaluationTestCases);
@@ -57,7 +57,15 @@ export function insertEvaluationTestCases(
 ) {
   const rows = cases.map(
     (
-      { caseId, question, expectedOutcome, expectedAnswer, expectedRelevantSourceIds },
+      {
+        caseId,
+        question,
+        expectedOutcome,
+        expectedAnswer,
+        expectedRelevantSourceIds,
+        category,
+        tags,
+      },
       position,
     ) => ({
       datasetVersionId,
@@ -65,6 +73,8 @@ export function insertEvaluationTestCases(
       question,
       expectedOutcome,
       expectedAnswer,
+      category,
+      tags,
       position,
       relevantSourcesLabeled: expectedRelevantSourceIds !== null,
     }),
