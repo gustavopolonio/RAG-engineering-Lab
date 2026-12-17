@@ -46,9 +46,17 @@ Take the first K chunks in the original retrieval ranking, then map those chunks
 
 A completed search with at least one expected version scores zero when it returns no relevant version. Unlabeled cases and cases explicitly labeled as having zero relevant sources are unscored for recall. The batch mean gives each scored case equal weight and uses a common cutoff K. Coverage is scored cases divided by total cases, with execution failures counted separately. Recall is unavailable without scores, and coverage is unavailable for an empty batch.
 
+### Faithfulness
+
+The faithfulness judge receives the question, candidate answer, and exact context passages supplied to the answer model. It uses a separate versioned prompt to check claim support. Faithfulness can be scored alongside any answer accuracy rule. A pass scores `1` when every factual claim is supported. An unsupported or contradicted claim scores `0`.
+
+The structured verdict contains a rationale and source IDs. A pass requires at least one supporting source ID. The evaluator checks all source IDs against the supplied context and records their chunk and document version references. Invalid verdicts and evidence are scorer failures. Answers with no factual claims and cases with unavailable saved context are unscored. An abstention with partial factual claims is graded on those claims. The pipeline's empty-context fallback is unscored.
+
+Batch faithfulness is the fraction of successfully scored answers that pass. Coverage is the fraction of all cases that received a score.
+
 ## MVP calculation rules
 
-- **Answer Accuracy, Faithfulness, and Safety Violations.** Use the [Answer Accuracy rules](#answer-accuracy) for accuracy. Record pass or fail for faithfulness using the expected outcome and applicable rubric. Record a binary violation for cases with defined safety constraints. Aggregate each over successfully scored applicable cases. Distinguish inapplicable cases, missing evidence, and scorer failures from scored outcomes.
+- **Answer Accuracy, Faithfulness, and Safety Violations.** Apply the [Answer Accuracy rules](#answer-accuracy) and the [Faithfulness rules](#faithfulness) independently. Record a binary violation for cases with defined safety constraints. Aggregate each over successfully scored applicable cases. Distinguish inapplicable cases, missing evidence, and scorer failures from scored outcomes.
 - **Retrieval Recall@K and Precision@K.** Use the [Retrieval Recall@K rules](#retrieval-recallk) to identify the matching document versions. Precision divides the number of distinct relevant versions found by the number of distinct versions returned. With expected relevant versions and zero results, report zero. When a case is explicitly labeled as having no relevant sources, precision is zero if results are returned and inapplicable when there are zero results. Exclude unlabeled cases and report the mean of applicable per-case scores with scoring coverage.
 - **Latency P50 and P95.** Measure from the start of pipeline execution through completion. Exclude queue, network transport outside the application, and judge time. Calculate percentiles over successful executions by linearly interpolating sorted latencies at rank `1 + (n − 1) × p`, where `n` is the count and `p` is 0.50 or 0.95. Report the count and an unavailable value when no execution succeeded.
 - **Token Usage and Cost per Query.** Record available input and output token usage per provider call. Estimate pipeline cost from recorded usage and a dated price schedule for the provider and model. Report judge usage and cost separately. Mark unknown usage or prices as unavailable.

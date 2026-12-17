@@ -1,6 +1,7 @@
 import { ApiError } from "../../http/errors.ts";
 import type { CaseScoringConfig } from "../evaluation-datasets/validation.ts";
 import type { GenerationResult } from "../generation/contracts.ts";
+import { summarizeBinaryScores, type BinaryScoreResult } from "./binary-summary.ts";
 import { scoreDeterministicCase } from "./deterministic.ts";
 import { createOpenAiJudge } from "./openai-judge.ts";
 import { requestRubricGrade } from "./rubric.ts";
@@ -104,29 +105,7 @@ export async function scoreAnswerAccuracy(
   }
 }
 
-type CaseAccuracySummaryInput =
-  | { status: "scored"; score: 0 | 1 }
-  | { status: "unscored" | "scorer_failed" | "execution_failed" };
-
-export function summarizeAnswerAccuracy(results: readonly CaseAccuracySummaryInput[]) {
-  const counts = { scored: 0, unscored: 0, scorer_failed: 0, execution_failed: 0 };
-  let passedCases = 0;
-  for (const result of results) {
-    counts[result.status]++;
-    if (result.status === "scored") passedCases += result.score;
-  }
-
-  const totalCases = results.length;
-  const scoredCases = counts.scored;
-  return {
-    accuracy: scoredCases > 0 ? passedCases / scoredCases : null,
-    coverage: totalCases > 0 ? scoredCases / totalCases : null,
-    totalCases,
-    scoredCases,
-    passedCases,
-    failedCases: scoredCases - passedCases,
-    unscoredCases: counts.unscored,
-    scorerFailures: counts.scorer_failed,
-    executionFailures: counts.execution_failed,
-  };
+export function summarizeAnswerAccuracy(results: readonly BinaryScoreResult[]) {
+  const { passRate, ...counts } = summarizeBinaryScores(results);
+  return { accuracy: passRate, ...counts };
 }

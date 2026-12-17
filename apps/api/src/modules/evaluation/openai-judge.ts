@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import { ApiError } from "../../http/errors.ts";
+import type { FaithfulnessGradingRequest } from "./faithfulness.ts";
 import type { RubricGradingRequest } from "./rubric.ts";
 
 const judgeSettings = {
@@ -15,75 +16,96 @@ const verdictSchema = z.strictObject({
   rationale: z.string(),
 });
 const verdictFormat = zodTextFormat(verdictSchema, "rubric_verdict");
+const faithfulnessSchema = z.strictObject({
+  verdict: z.enum(["pass", "fail", "no_claims"]),
+  rationale: z.string(),
+  sourceIds: z.array(z.string()),
+});
+const faithfulnessFormat = zodTextFormat(faithfulnessSchema, "faithfulness_verdict");
 
 function invalidVerdict() {
   return new ApiError(502, "JUDGE_INVALID_RESPONSE", "OpenAI returned an invalid grading verdict.");
 }
 
-function readJudgeVerdict(text: string) {
+function readJudgeVerdict<Verdict extends { rationale: string }>(
+  text: string,
+  schema: z.ZodType<Verdict>,
+) {
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
     throw invalidVerdict();
   }
-  const parsed = verdictSchema.safeParse(value);
+  const parsed = schema.safeParse(value);
   if (!parsed.success) throw invalidVerdict();
   const rationale = parsed.data.rationale.trim();
   if (!rationale || rationale.includes("\u0000") || /[\uD800-\uDFFF]/u.test(rationale)) {
     throw invalidVerdict();
   }
-  return { verdict: parsed.data.verdict, rationale };
+  return { ...parsed.data, rationale };
+}
+
+async function requestJudgeVerdict<Verdict extends { rationale: string }>(
+  client: OpenAI,
+  { prompt, input }: RubricGradingRequest | FaithfulnessGradingRequest,
+  schema: z.ZodType<Verdict>,
+  format: OpenAI.Responses.ResponseFormatTextJSONSchemaConfig,
+) {
+  const response = await client.responses
+    .create(
+      {
+        model: judgeSettings.model,
+        instructions: prompt.instructions,
+        input: JSON.stringify(input),
+        max_output_tokens: judgeSettings.maxOutputTokens,
+        reasoning: { effort: judgeSettings.reasoningEffort },
+        store: false,
+        text: { format },
+      },
+      { timeout: 30_000, maxRetries: 0 },
+    )
+    .catch((error: unknown) => {
+      if (error instanceof OpenAI.APIConnectionTimeoutError) {
+        throw new ApiError(504, "JUDGE_TIMEOUT", "The grading request timed out.", {
+          cause: error,
+        });
+      }
+      throw new ApiError(502, "JUDGE_PROVIDER_ERROR", "OpenAI grading request failed.", {
+        cause: error,
+      });
+    });
+
+  const refused = response.output.some(
+    (item) => item.type === "message" && item.content.some((content) => content.type === "refusal"),
+  );
+  if (refused) {
+    throw new ApiError(422, "JUDGE_REFUSED", "OpenAI refused to grade the answer.");
+  }
+  if (
+    response.status !== "completed" ||
+    typeof response.output_text !== "string" ||
+    !response.output_text.trim() ||
+    typeof response.model !== "string" ||
+    !response.model.trim()
+  ) {
+    throw new ApiError(502, "JUDGE_INVALID_RESPONSE", "OpenAI returned an incomplete grade.");
+  }
+
+  return {
+    ...readJudgeVerdict(response.output_text, schema),
+    model: response.model,
+    prompt: { id: prompt.id, version: prompt.version },
+    configuration: judgeSettings,
+  };
 }
 
 export function createOpenAiJudge(client = new OpenAI({ logLevel: "off" })) {
-  return async function grade({ prompt, input }: RubricGradingRequest) {
-    const response = await client.responses
-      .create(
-        {
-          model: judgeSettings.model,
-          instructions: prompt.instructions,
-          input: JSON.stringify(input),
-          max_output_tokens: judgeSettings.maxOutputTokens,
-          reasoning: { effort: judgeSettings.reasoningEffort },
-          store: false,
-          text: { format: verdictFormat },
-        },
-        { timeout: 30_000, maxRetries: 0 },
-      )
-      .catch((error: unknown) => {
-        if (error instanceof OpenAI.APIConnectionTimeoutError) {
-          throw new ApiError(504, "JUDGE_TIMEOUT", "The grading request timed out.", {
-            cause: error,
-          });
-        }
-        throw new ApiError(502, "JUDGE_PROVIDER_ERROR", "OpenAI grading request failed.", {
-          cause: error,
-        });
-      });
+  return (request: RubricGradingRequest) =>
+    requestJudgeVerdict(client, request, verdictSchema, verdictFormat);
+}
 
-    const refused = response.output.some(
-      (item) =>
-        item.type === "message" && item.content.some((content) => content.type === "refusal"),
-    );
-    if (refused) {
-      throw new ApiError(422, "JUDGE_REFUSED", "OpenAI refused to grade the answer.");
-    }
-    if (
-      response.status !== "completed" ||
-      typeof response.output_text !== "string" ||
-      !response.output_text.trim() ||
-      typeof response.model !== "string" ||
-      !response.model.trim()
-    ) {
-      throw new ApiError(502, "JUDGE_INVALID_RESPONSE", "OpenAI returned an incomplete grade.");
-    }
-
-    return {
-      ...readJudgeVerdict(response.output_text),
-      model: response.model,
-      prompt: { id: prompt.id, version: prompt.version },
-      configuration: judgeSettings,
-    };
-  };
+export function createOpenAiFaithfulnessJudge(client = new OpenAI({ logLevel: "off" })) {
+  return (request: FaithfulnessGradingRequest) =>
+    requestJudgeVerdict(client, request, faithfulnessSchema, faithfulnessFormat);
 }
