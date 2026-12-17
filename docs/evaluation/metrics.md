@@ -4,7 +4,7 @@ Evaluation is a core product capability. All metrics in this catalog are require
 
 | Metric | Definition |
 | --- | --- |
-| Answer Accuracy | Whether the generated answer satisfies the expected outcome |
+| Answer Accuracy | Proportion of scored answers that satisfy their case's expectations and grading rule |
 | Retrieval Recall@K | Proportion of expected relevant items retrieved in the Top-K results |
 | Retrieval Precision@K | Proportion of retrieved items that are relevant at cutoff K |
 | Faithfulness | Whether generated claims are supported by retrieved context |
@@ -24,7 +24,7 @@ Support deterministic scoring, rubric-based scoring, and LLM-as-a-Judge. Capture
 - **Exact answer match** trims surrounding whitespace from the reference answer and the pipeline answer, then compares the full strings. When `caseSensitive` is false, both strings are lowercased for comparison. Punctuation, internal whitespace, and number formatting remain significant. For example, `"30"` and `"30.0"` differ.
 - **Outcome match** compares the expected outcome with the pipeline's reported status, either `answered` or `insufficient_evidence`. The score depends only on that status.
 
-Both rules return `1` for a match and `0` for a mismatch, with a rationale and the original expected and actual values as evidence. A missing expectation produces an unscored result with a null score. For a batch pass rate, divide the number of passes by the number of scored cases and report coverage alongside it. Batch execution and reporting follow the [evaluation roadmap](../development/epics/epic-06-evaluation-engine.md#tasks).
+Both rules return `1` for a match and `0` for a mismatch, with a rationale and the original expected and actual values as evidence. A missing expectation produces an unscored result with a null score.
 
 ### Rubric grading request
 
@@ -34,9 +34,15 @@ The OpenAI judge receives this request through the Responses API. Its backend de
 
 The judge requests structured output with a strict JSON schema. The adapter validates the returned JSON and exposes a `pass` or `fail` verdict with a nonblank rationale. The result also includes the model reported by OpenAI, the grading prompt ID and version, and the requested configuration. Invalid verdicts, refusals, timeouts, and incomplete responses surface as judge errors. A valid `fail` verdict means the answer failed the rubric. User-selectable judge models are planned for E06-20. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses) · [Evaluation roadmap](../development/epics/epic-06-evaluation-engine.md#tasks)
 
+### Answer Accuracy
+
+For a case with a configured grader, a mismatch with the explicit expected outcome scores `0` immediately. Otherwise the evaluator applies the configured deterministic rule or rubric judge. It records `1` for a pass or `0` for a fail, with the rationale and comparison evidence. Cases without a grader or the expectation it needs are unscored. Judge errors are recorded as scorer failures.
+
+Answer Accuracy divides passing cases by successfully scored cases. Coverage divides successfully scored cases by total cases in the batch. The summary includes counts for unscored cases, scorer failures, and pipeline execution failures. With no scored cases accuracy is unavailable. Coverage is unavailable for an empty batch.
+
 ## MVP calculation rules
 
-- **Answer Accuracy, Faithfulness, and Safety Violations.** Record pass or fail for accuracy and faithfulness using the expected outcome and applicable rubric. Record a binary violation for cases with defined safety constraints. Aggregate each over successfully scored applicable cases. Distinguish inapplicable cases, missing evidence, and scorer failures from scored outcomes.
+- **Answer Accuracy, Faithfulness, and Safety Violations.** Use the [Answer Accuracy rules](#answer-accuracy) for accuracy. Record pass or fail for faithfulness using the expected outcome and applicable rubric. Record a binary violation for cases with defined safety constraints. Aggregate each over successfully scored applicable cases. Distinguish inapplicable cases, missing evidence, and scorer failures from scored outcomes.
 - **Retrieval Recall@K and Precision@K.** Take the first K ranked chunks and map them to distinct document versions. A relevant document counts once. Recall divides the number of relevant versions found by the number expected. Precision divides the same numerator by the number of distinct versions returned. With expected relevant versions and zero results, report zero for both. For a case explicitly labeled as having no relevant sources, recall is inapplicable and precision is zero if results are returned, otherwise inapplicable. Exclude unlabeled cases and report scoring coverage. Report the mean of applicable per-case scores.
 - **Latency P50 and P95.** Measure from the start of pipeline execution through completion. Exclude queue, network transport outside the application, and judge time. Calculate percentiles over successful executions by linearly interpolating sorted latencies at rank `1 + (n − 1) × p`, where `n` is the count and `p` is 0.50 or 0.95. Report the count and an unavailable value when no execution succeeded.
 - **Token Usage and Cost per Query.** Record available input and output token usage per provider call. Estimate pipeline cost from recorded usage and a dated price schedule for the provider and model. Report judge usage and cost separately. Mark unknown usage or prices as unavailable.
