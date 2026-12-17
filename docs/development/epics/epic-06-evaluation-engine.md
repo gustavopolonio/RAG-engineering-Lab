@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The API supports project-scoped evaluation datasets with versioned test cases and scoring configurations. The evaluation engine computes Answer Accuracy using deterministic scorers or validated OpenAI rubric verdicts. Retrieval Recall@K is next.
+**Completion status** In progress. The evaluation engine supports versioned test cases, Answer Accuracy, and Retrieval Recall@K. Faithfulness is next.
 
 ## Objective
 
@@ -30,7 +30,7 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 - [x] **E06-10** Implement LLM-as-a-Judge.
 - [x] **E06-11** Implement structured judge outputs.
 - [x] **E06-12** Implement Answer Accuracy.
-- [ ] **E06-13** Implement Retrieval Recall\@K.
+- [x] **E06-13** Implement Retrieval Recall\@K.
 - [ ] **E06-14** Implement Faithfulness.
 - [ ] **E06-15** Implement binary safety violation checks.
 - [ ] **E06-16** Capture latency and cost metrics.
@@ -64,6 +64,8 @@ E06-10 adds the OpenAI Responses adapter with GPT-6 Luna as the backend judge de
 E06-11 requests a strict JSON schema and validates the judge's verdict and rationale on the server. Mocked Responses tests cover valid passes and failures, malformed JSON, unknown verdicts, missing or blank rationale, and extra fields. [Rubric grading request](../../evaluation/metrics.md#rubric-grading-request)
 
 E06-12 scores each answer against its expected outcome and configured grader. The summary reports accuracy over scored cases and coverage over the batch. Unit tests cover outcome mismatches, both grader types, unscored cases, and failures excluded from the accuracy denominator. [Answer Accuracy](../../evaluation/metrics.md#answer-accuracy)
+
+E06-13 scores how many expected document versions appear in the original top K ranked chunks. Unit tests cover deduplication after the cutoff, exact document versions, zero matches, unlabeled and explicitly empty labels, and mean recall with coverage. [Retrieval Recall@K](../../evaluation/metrics.md#retrieval-recallk)
 
 ## Acceptance criteria
 
