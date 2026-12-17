@@ -1,0 +1,1 @@
+ALTER TABLE "evaluation_test_cases" ADD COLUMN "safety_constraint" text;

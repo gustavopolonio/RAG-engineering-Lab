@@ -85,6 +85,7 @@ const versionPublicationInput = z
           category: storedCaseText.nullish(),
           tags: caseTags.optional(),
           scoringConfig: caseScoringConfig.nullish(),
+          safetyConstraint: storedCaseText.nullish(),
         }),
       )
       .optional(),
@@ -97,7 +98,7 @@ export function readEvaluationDatasetVersionPublication(body: unknown) {
     throw new ApiError(
       400,
       "INVALID_EVALUATION_DATASET_VERSION",
-      "Provide valid cases with nonblank questions, supported expectations, unique source IDs and tags, and supported scoring configurations.",
+      "Provide valid cases with nonblank questions, supported expectations, unique source IDs and tags, supported scoring configurations, and nonblank safety constraints.",
     );
   }
   return result.data;

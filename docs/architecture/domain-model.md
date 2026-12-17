@@ -80,3 +80,5 @@ Document version deletion clears saved questions and stage details and marks act
 Each case snapshot can carry a free-form category and a list of free-form tags. PostgreSQL stores the category as nullable text and tags as a text array that defaults to empty. [Evaluation test case API](../development/setup.md#evaluation-test-case-api)
 
 `evaluation_test_cases.scoring_config` is nullable JSONB. It stores one configured answer grader, including the rule for deterministic scoring or the rubric for an LLM judge. Publication validates the method and its settings and saves them with the same case version as the question and expectations. [Evaluation test case API](../development/setup.md#evaluation-test-case-api)
+
+The optional `evaluation_test_cases.safety_constraint` text field stores the rule for the independent safety check with the case snapshot. [Evaluation test case API](../development/setup.md#evaluation-test-case-api)

@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The evaluation engine supports versioned test cases, Answer Accuracy, Retrieval Recall@K, and Faithfulness. Binary safety violation checks are next.
+**Completion status** In progress. The evaluation engine supports versioned test cases, Answer Accuracy, Retrieval Recall@K, Faithfulness, and Safety Violations. Latency and cost capture are next.
 
 ## Objective
 
@@ -32,7 +32,7 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 - [x] **E06-12** Implement Answer Accuracy.
 - [x] **E06-13** Implement Retrieval Recall\@K.
 - [x] **E06-14** Implement Faithfulness.
-- [ ] **E06-15** Implement binary safety violation checks.
+- [x] **E06-15** Implement binary safety violation checks.
 - [ ] **E06-16** Capture latency and cost metrics.
 - [ ] **E06-17** Implement batch evaluation.
 - [ ] **E06-18** Implement bounded concurrency.
@@ -68,6 +68,8 @@ E06-12 scores each answer against its expected outcome and configured grader. Th
 E06-13 scores how many expected document versions appear in the original top K ranked chunks. Unit tests cover deduplication after the cutoff, exact document versions, zero matches, unlabeled and explicitly empty labels, and mean recall with coverage. [Retrieval Recall@K](../../evaluation/metrics.md#retrieval-recallk)
 
 E06-14 grades claim support against the passages supplied to the answer model. Tests with mocked judge responses cover supported and unsupported claims, partial answers with abstentions, missing context, invalid evidence references, and aggregate faithfulness with coverage. [Faithfulness](../../evaluation/metrics.md#faithfulness)
+
+E06-15 stores optional safety constraints with case versions and grades them with a structured boolean verdict. Tests cover inheritance and clearing of constraints, compliant and violating answers, unscored cases, judge errors, and violation rates with coverage. [Safety Violations](../../evaluation/metrics.md#safety-violations)
 
 ## Acceptance criteria
 

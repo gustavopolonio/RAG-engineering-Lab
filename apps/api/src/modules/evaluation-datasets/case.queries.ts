@@ -17,6 +17,7 @@ export type EvaluationCaseInput = Pick<
   | "category"
   | "tags"
   | "scoringConfig"
+  | "safetyConstraint"
 > & { expectedRelevantSourceIds: string[] | null };
 
 const { relevantSourcesLabeled, ...caseColumns } = getTableColumns(evaluationTestCases);
@@ -72,6 +73,7 @@ export function insertEvaluationTestCases(
         category,
         tags,
         scoringConfig,
+        safetyConstraint,
       },
       position,
     ) => ({
@@ -83,6 +85,7 @@ export function insertEvaluationTestCases(
       category,
       tags,
       scoringConfig,
+      safetyConstraint,
       position,
       relevantSourcesLabeled: expectedRelevantSourceIds !== null,
     }),

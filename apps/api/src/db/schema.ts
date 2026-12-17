@@ -70,6 +70,7 @@ export const evaluationTestCases = pgTable(
     relevantSourcesLabeled: boolean("relevant_sources_labeled").default(false).notNull(),
     category: text("category"),
     scoringConfig: jsonb("scoring_config").$type<CaseScoringConfig>(),
+    safetyConstraint: text("safety_constraint"),
     tags: text("tags")
       .array()
       .default(sql`ARRAY[]::text[]`)

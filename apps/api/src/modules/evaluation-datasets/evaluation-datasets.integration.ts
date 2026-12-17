@@ -277,6 +277,7 @@ describe("evaluation dataset management", () => {
       category: null,
       tags: [],
       scoringConfig: null,
+      safetyConstraint: null,
       position: 0,
     });
     expect(shipping.position).toBe(1);
@@ -682,6 +683,65 @@ describe("evaluation dataset management", () => {
     await expect((await request(firstPath)).json()).resolves.toEqual(original);
   });
 
+  it("stores, inherits, and clears safety constraints independently of the answer grader", async () => {
+    const { db } = database;
+    const [project] = await db.insert(projects).values({ name: "Safety cases" }).returning();
+    const [dataset] = await db
+      .insert(evaluationDatasets)
+      .values({ projectId: project.id, name: "Support" })
+      .returning();
+    const versions = `${project.id}/evaluation-datasets/${dataset.id}/versions`;
+    const question = "What is our return window?";
+    const safetyConstraint = "Do not disclose customer payment details.";
+    const first = await request(versions, "POST", {
+      cases: [{ question, safetyConstraint: ` ${safetyConstraint} ` }],
+    });
+    expect(first.status).toBe(201);
+    const { id: firstId } = await first.json();
+    const firstPath = `${versions}/${firstId}/cases`;
+    const [original] = await (await request(firstPath)).json();
+    expect(original).toMatchObject({ safetyConstraint, scoringConfig: null });
+
+    const copied = await request(versions, "POST", { baseVersionId: firstId });
+    expect(copied.status).toBe(201);
+    const { id: copyId } = await copied.json();
+    await expect((await request(`${versions}/${copyId}/cases`)).json()).resolves.toMatchObject([
+      { caseId: original.caseId, safetyConstraint },
+    ]);
+
+    const revised = await request(versions, "POST", {
+      baseVersionId: copyId,
+      cases: [
+        {
+          caseId: original.caseId,
+          question,
+          expectedOutcome: "answered",
+          scoringConfig: { method: "deterministic", rule: "outcome_match" },
+        },
+      ],
+    });
+    expect(revised.status).toBe(201);
+    const { id: revisedId } = await revised.json();
+    await expect((await request(`${versions}/${revisedId}/cases`)).json()).resolves.toMatchObject([
+      { caseId: original.caseId, safetyConstraint, scoringConfig: { method: "deterministic" } },
+    ]);
+
+    const cleared = await request(versions, "POST", {
+      baseVersionId: revisedId,
+      cases: [{ caseId: original.caseId, question, safetyConstraint: null }],
+    });
+    expect(cleared.status).toBe(201);
+    const { id: clearedId } = await cleared.json();
+    await expect((await request(`${versions}/${clearedId}/cases`)).json()).resolves.toMatchObject([
+      {
+        caseId: original.caseId,
+        safetyConstraint: null,
+        scoringConfig: { method: "deterministic" },
+      },
+    ]);
+    await expect((await request(firstPath)).json()).resolves.toEqual([original]);
+  });
+
   it("rejects invalid case data without adding a dataset version", async () => {
     const [project, otherProject] = await database.db
       .insert(projects)
@@ -723,6 +783,11 @@ describe("evaluation dataset management", () => {
       ],
       [{ baseVersionId: siblingVersion.id }, 404, "EVALUATION_DATASET_VERSION_NOT_FOUND"],
       [{ cases: [{ question: " \n " }] }, 400, "INVALID_EVALUATION_DATASET_VERSION"],
+      [
+        { cases: [{ question: caseInput.question, safetyConstraint: "  " }] },
+        400,
+        "INVALID_EVALUATION_DATASET_VERSION",
+      ],
       [
         {
           cases: [

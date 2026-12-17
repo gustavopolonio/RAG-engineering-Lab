@@ -141,6 +141,13 @@
       "when": 1797447189606,
       "tag": "0019_add_evaluation_case_scoring_config",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797516127663,
+      "tag": "0020_add_evaluation_case_safety_constraint",
+      "breakpoints": true
     }
   ]
 }

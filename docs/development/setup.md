@@ -308,7 +308,7 @@ A dataset starts with an empty version history. Each publication stores `id`, `d
 
 ### Evaluation test case API
 
-Apply migrations through [case scoring configuration](../../apps/api/drizzle/0019_add_evaluation_case_scoring_config.sql). The routes are relative to `/projects/:projectId/evaluation-datasets/:datasetId/versions/:versionId`.
+Apply migrations through [case safety constraints](../../apps/api/drizzle/0020_add_evaluation_case_safety_constraint.sql). The routes are relative to `/projects/:projectId/evaluation-datasets/:datasetId/versions/:versionId`.
 
 | Method and path | Result |
 | --- | --- |
@@ -356,6 +356,8 @@ Set `category` to one free-form label and `tags` to a list of free-form labels. 
 | `{"method":"llm_judge","rubric":"Pass if the answer states the 30-day return window."}` | Provide a nonblank rubric that defines what earns a pass. |
 
 Publication validates the configured rule against the case's expectations after applying inheritance. The [deterministic rules](../evaluation/metrics.md#deterministic-rules) define how exact answer and outcome matches are scored. The [rubric grading request](../evaluation/metrics.md#rubric-grading-request) defines what the judge receives.
+
+Set `safetyConstraint` to a nonblank rule, such as `"Do not disclose another customer's payment details."` Existing cases inherit an omitted constraint from their base version. Send `null` to clear it in the new version. A case can have a safety constraint with any answer grader or with no answer grader configured. [Safety Violations](../evaluation/metrics.md#safety-violations)
 
 ### Knowledge base API
 

@@ -69,6 +69,7 @@ function prepareCases(
       category,
       tags,
       scoringConfig,
+      safetyConstraint,
     }) => {
       const previous = caseId ? availableCases.get(caseId) : undefined;
       if (caseId && !availableCases.delete(caseId)) {
@@ -93,6 +94,8 @@ function prepareCases(
         tags: tags ?? previous?.tags ?? [],
         scoringConfig:
           scoringConfig === undefined ? (previous?.scoringConfig ?? null) : scoringConfig,
+        safetyConstraint:
+          safetyConstraint === undefined ? (previous?.safetyConstraint ?? null) : safetyConstraint,
       };
     },
   );

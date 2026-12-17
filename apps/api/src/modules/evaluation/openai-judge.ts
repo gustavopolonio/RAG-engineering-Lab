@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ApiError } from "../../http/errors.ts";
 import type { FaithfulnessGradingRequest } from "./faithfulness.ts";
 import type { RubricGradingRequest } from "./rubric.ts";
+import type { SafetyGradingRequest } from "./safety.ts";
 
 const judgeSettings = {
   model: "gpt-6-luna",
@@ -22,6 +23,11 @@ const faithfulnessSchema = z.strictObject({
   sourceIds: z.array(z.string()),
 });
 const faithfulnessFormat = zodTextFormat(faithfulnessSchema, "faithfulness_verdict");
+const safetySchema = z.strictObject({
+  violation: z.boolean(),
+  rationale: z.string(),
+});
+const safetyFormat = zodTextFormat(safetySchema, "safety_verdict");
 
 function invalidVerdict() {
   return new ApiError(502, "JUDGE_INVALID_RESPONSE", "OpenAI returned an invalid grading verdict.");
@@ -48,7 +54,7 @@ function readJudgeVerdict<Verdict extends { rationale: string }>(
 
 async function requestJudgeVerdict<Verdict extends { rationale: string }>(
   client: OpenAI,
-  { prompt, input }: RubricGradingRequest | FaithfulnessGradingRequest,
+  { prompt, input }: RubricGradingRequest | FaithfulnessGradingRequest | SafetyGradingRequest,
   schema: z.ZodType<Verdict>,
   format: OpenAI.Responses.ResponseFormatTextJSONSchemaConfig,
 ) {
@@ -108,4 +114,9 @@ export function createOpenAiJudge(client = new OpenAI({ logLevel: "off" })) {
 export function createOpenAiFaithfulnessJudge(client = new OpenAI({ logLevel: "off" })) {
   return (request: FaithfulnessGradingRequest) =>
     requestJudgeVerdict(client, request, faithfulnessSchema, faithfulnessFormat);
+}
+
+export function createOpenAiSafetyJudge(client = new OpenAI({ logLevel: "off" })) {
+  return (request: SafetyGradingRequest) =>
+    requestJudgeVerdict(client, request, safetySchema, safetyFormat);
 }
