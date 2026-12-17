@@ -1,6 +1,8 @@
 import type OpenAI from "openai";
+import type { ProviderCall } from "../../ai/telemetry.ts";
 import type { Database, QueryDatabase } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
+import type { PipelineProviderStage } from "../generation/contracts.ts";
 import { createGroundedAnswerService } from "../generation/service.ts";
 import { findKnowledgeBase } from "../knowledge-bases/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
@@ -119,6 +121,7 @@ export function createPipelineRunService(db: Database, client?: OpenAI) {
     { projectId, pipelineId, versionId }: RunParams,
     body: unknown,
     onRunCreated: (runId: string) => void,
+    recordProviderCall?: (stage: PipelineProviderStage, call: ProviderCall) => void,
   ) {
     const { query } = readPipelineRunInput(body);
     validateEmbeddingQuery(query);
@@ -152,6 +155,7 @@ export function createPipelineRunService(db: Database, client?: OpenAI) {
         { projectId, indexVersionId: index.id, query, ...configuration.retrieval },
         configuration,
         (event) => db.transaction((tx) => recordPipelineRunStage(tx, runId, event)),
+        recordProviderCall,
       );
       if (
         !(await finishPipelineRun(db, runId, {

@@ -26,11 +26,14 @@ function judgeResponse(
   content: object[] = textOutput(JSON.stringify(verdict)),
   status = "completed",
   model = "judge-model-snapshot",
+  usage?: unknown,
 ) {
   return Response.json({
     object: "response",
     status,
     model,
+    created_at: Date.parse("2026-12-17T10:00:00Z") / 1_000,
+    usage,
     output: [{ type: "message", role: "assistant", content }],
   });
 }
@@ -50,6 +53,7 @@ describe("OpenAI rubric judge", () => {
     await expect(requestRubricGrade(testCase, candidate, judge)).resolves.toEqual({
       ...verdict,
       model: "judge-model-snapshot",
+      telemetry: { model: "judge-model-snapshot", latencyMs: expect.any(Number) },
       prompt: { id: "rubric-grading", version: 2 },
       configuration: { model: "gpt-6-luna", maxOutputTokens: 400, reasoningEffort: "none" },
     });
@@ -117,6 +121,35 @@ describe("OpenAI rubric judge", () => {
       status: 502,
       code: "JUDGE_INVALID_RESPONSE",
       message: "OpenAI returned an invalid grading verdict.",
+    });
+  });
+
+  it("records judge usage even when the returned verdict is malformed", async () => {
+    const { client } = mockJudge(
+      judgeResponse(textOutput("invalid"), "completed", "gpt-6-luna", {
+        input_tokens: 200,
+        output_tokens: 20,
+      }),
+    );
+    const recordCall = vi.fn();
+    await expect(
+      requestRubricGrade(testCase, candidate, createOpenAiJudge(client, recordCall)),
+    ).rejects.toMatchObject({
+      code: "JUDGE_INVALID_RESPONSE",
+    });
+    expect(recordCall).toHaveBeenCalledExactlyOnceWith({
+      status: "completed",
+      telemetry: {
+        model: "gpt-6-luna",
+        latencyMs: expect.any(Number),
+        inputTokens: 200,
+        outputTokens: 20,
+        estimatedCost: {
+          amount: expect.closeTo(0.00003, 12),
+          currency: "USD",
+          pricingVersion: "openai-standard-gpt-6-luna-2026-12-08",
+        },
+      },
     });
   });
 

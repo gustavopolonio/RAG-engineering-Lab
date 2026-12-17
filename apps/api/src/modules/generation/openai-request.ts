@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import OpenAI, { APIError } from "openai";
+import { readOpenAiTextTelemetry, type RecordProviderCall } from "../../ai/telemetry.ts";
 import { ApiError } from "../../http/errors.ts";
 
 const deadlineMs = 30_000;
@@ -86,18 +87,36 @@ function requestError(error: unknown, signal: AbortSignal) {
 
 export async function requestGenerationResponse(
   client: OpenAI,
-  request: OpenAI.Responses.ResponseCreateParamsNonStreaming,
+  request: OpenAI.Responses.ResponseCreateParamsNonStreaming & { model: string },
+  recordCall?: RecordProviderCall,
 ) {
   const deadlineAt = performance.now() + deadlineMs;
   const signal = AbortSignal.timeout(deadlineMs);
   const options = { signal, maxRetries: 0 };
 
   for (let attempt = 0; ; attempt++) {
+    let startedAt: number | undefined;
     try {
       signal.throwIfAborted();
       if (performance.now() >= deadlineAt) throw new OpenAI.APIConnectionTimeoutError();
-      return await client.responses.create(request, options);
+      startedAt = performance.now();
+      const response = await client.responses.create(request, options);
+      recordCall?.({
+        status: response.status === "completed" ? "completed" : "failed",
+        telemetry: readOpenAiTextTelemetry(
+          response,
+          Math.round(performance.now() - startedAt),
+          request.model,
+        ),
+      });
+      return response;
     } catch (error) {
+      if (startedAt !== undefined) {
+        recordCall?.({
+          status: "failed",
+          telemetry: { model: request.model, latencyMs: Math.round(performance.now() - startedAt) },
+        });
+      }
       const waitMs = attempt === 0 && !signal.aborted ? retryDelay(error) : undefined;
       if (waitMs === undefined || performance.now() + waitMs >= deadlineAt) {
         throw requestError(error, signal);

@@ -1,3 +1,5 @@
+import type { RecordProviderCall } from "../../ai/telemetry.ts";
+
 export type RetrievalRequest = {
   projectId: string;
   indexVersionId: string;
@@ -30,5 +32,8 @@ export type RetrievalResult = {
 };
 
 export interface Retriever {
-  retrieve(request: RetrievalRequest): Promise<RetrievalResult>;
+  retrieve(
+    request: RetrievalRequest,
+    recordEmbedding?: RecordProviderCall,
+  ): Promise<RetrievalResult>;
 }

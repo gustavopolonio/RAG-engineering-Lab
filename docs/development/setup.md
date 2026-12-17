@@ -266,6 +266,8 @@ curl --json '{"query":"What is the return window?"}' \
 
 The route reads the index, retrieval settings, generation model, token budgets, and prompt from the version. The request body accepts only a nonblank `query` of up to 8,191 tokens. A completed execution returns `200`, with `runId`, `pipelineId`, `pipelineVersionId`, `indexVersionId`, prompt metadata, ranked `matches`, the budgeted `sources` sent to the model, and `generation` with the answer, citations, and available telemetry. If the budgeted context is empty, the API returns `insufficient_evidence` and skips generation.
 
+The execution response also includes `pipelineTelemetry.latencyMs` and the recorded provider attempts under `pipelineTelemetry.calls.queryEmbedding` and `pipelineTelemetry.calls.generation`. The latency covers retrieval through generation or the empty-context fallback. [Evaluation telemetry](../evaluation/metrics.md#evaluation-latency-usage-and-cost)
+
 A version outside the specified project or pipeline returns `404`. A legacy version with no index returns `409 PIPELINE_VERSION_UNBOUND`. A snapshot with unsupported execution settings returns `409 PIPELINE_VERSION_CONFIGURATION_INVALID`. Index availability and provider errors follow the existing [grounded answer API](#grounded-answer-api).
 
 Once the execution has a saved run, the POST response includes its ID in the `Pipeline-Run-Id` header. Clients can use that ID to read the saved trace after an execution error. Requests rejected before run creation have no run ID.

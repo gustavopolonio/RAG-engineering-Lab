@@ -338,6 +338,33 @@ describe("project-scoped grounded generation", () => {
       prompt: { id: groundedAnswerPrompt.id, version: groundedAnswerPrompt.version },
       matches: [{ filename: "returns.txt", similarity: 1 }],
       sources: [{ sourceId: "S1", filename: "returns.txt", content: returnsText }],
+      pipelineTelemetry: {
+        latencyMs: expect.any(Number),
+        calls: {
+          queryEmbedding: [
+            {
+              status: "completed",
+              telemetry: {
+                model: embeddingModel,
+                latencyMs: expect.any(Number),
+                inputTokens: 1,
+                outputTokens: 0,
+              },
+            },
+          ],
+          generation: [
+            {
+              status: "completed",
+              telemetry: {
+                model,
+                latencyMs: expect.any(Number),
+                inputTokens: 145,
+                outputTokens: 36,
+              },
+            },
+          ],
+        },
+      },
       generation: {
         status: "answered",
         citations: [{ sourceId: "S1", filename: "returns.txt" }],
@@ -441,6 +468,10 @@ describe("project-scoped grounded generation", () => {
       matches: [],
       sources: [],
       generation: { status: "insufficient_evidence", citations: [] },
+      pipelineTelemetry: {
+        latencyMs: expect.any(Number),
+        calls: { queryEmbedding: [{ status: "completed" }], generation: [] },
+      },
     });
     const emptyHistory = await readRun(emptyResult.runId);
     expect(emptyHistory.status).toBe(200);

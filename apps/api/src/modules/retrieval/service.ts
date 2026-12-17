@@ -170,12 +170,15 @@ export async function requireSearchableIndex(
 
 export function createRetriever(db: Database, client?: OpenAI): Retriever {
   return {
-    async retrieve({ projectId: project, indexVersionId: version, query, topK, minSimilarity }) {
+    async retrieve(
+      { projectId: project, indexVersionId: version, query, topK, minSimilarity },
+      recordEmbedding,
+    ) {
       const projectId = readProjectId(project);
       const indexVersionId = readIndexVersionId(version);
       validateRankingOptions(topK, minSimilarity);
       const index = await requireSearchableIndex(db, projectId, indexVersionId);
-      const embedding = await embedQuery(query, client, index.embedding);
+      const embedding = await embedQuery(query, client, index.embedding, recordEmbedding);
 
       return db.transaction(async (tx) => {
         // Recheck after the provider call and keep deletion from changing membership during ranking.

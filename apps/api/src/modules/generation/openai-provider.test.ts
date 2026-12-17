@@ -207,7 +207,14 @@ describe("OpenAI generation provider", () => {
         ),
       );
 
-      await expect(provider.generate(request)).resolves.toMatchObject({ status: "answered" });
+      const recordCall = vi.fn();
+      await expect(provider.generate(request, recordCall)).resolves.toMatchObject({
+        status: "answered",
+      });
+      expect(recordCall.mock.calls).toEqual([
+        [{ status: "failed", telemetry: { model: request.model, latencyMs: expect.any(Number) } }],
+        [{ status: "completed", telemetry: { model: actualModel, latencyMs: expect.any(Number) } }],
+      ]);
       expect(fetch).toHaveBeenCalledTimes(2);
       expect(fetch.mock.calls[1][1]?.body).toBe(fetch.mock.calls[0][1]?.body);
       expect(create.mock.calls[0][1]?.signal).toBeDefined();

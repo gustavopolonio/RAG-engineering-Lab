@@ -60,10 +60,18 @@ A case can store an optional safety constraint. The safety judge receives the qu
 
 Cases without a safety constraint are unscored. Invalid verdicts are scorer failures. Both have a null violation result. The batch violation rate divides violations by successfully scored cases, and coverage divides scored cases by total cases. The rate is unavailable when no case receives a score.
 
+### Evaluation latency, usage, and cost
+
+Pipeline latency measures elapsed wall-clock time from retrieval through generation. It includes question embedding, pgvector search, and context preparation. Judge provider time is tracked separately as the sum of recorded judge call durations.
+
+Per-case telemetry groups provider attempts under query embedding, answer generation, and the accuracy, faithfulness, and safety judges. Each attempt records its model and duration, along with reported token counts and an estimate when a dated rate applies. The summary shows pipeline cost, judge cost, and their combined cost when both are available. A skipped call contributes zero. An attempted call without pricing or usage makes its cost total unavailable while the individual estimates remain visible.
+
+Text calls use the reported model and response creation time. Query embeddings use the validated embedding model and the observed request date. The embedding catalog starts with Standard input rates verified on 2026-12-17. These query estimates cover provider calls made for the case. [Pricing catalog](../../apps/api/src/ai/pricing.ts) · [OpenAI small embedding price](https://developers.openai.com/api/docs/models/text-embedding-3-small#pricing) · [OpenAI large embedding price](https://developers.openai.com/api/docs/models/text-embedding-3-large#pricing)
+
 ## MVP calculation rules
 
 - **Answer Accuracy, Faithfulness, and Safety Violations.** Apply the [Answer Accuracy rules](#answer-accuracy), [Faithfulness rules](#faithfulness), and [Safety Violations rules](#safety-violations) independently. Aggregate each over successfully scored applicable cases. Distinguish inapplicable cases, missing evidence, and scorer failures from scored outcomes.
 - **Retrieval Recall@K and Precision@K.** Use the [Retrieval Recall@K rules](#retrieval-recallk) to identify the matching document versions. Precision divides the number of distinct relevant versions found by the number of distinct versions returned. With expected relevant versions and zero results, report zero. When a case is explicitly labeled as having no relevant sources, precision is zero if results are returned and inapplicable when there are zero results. Exclude unlabeled cases and report the mean of applicable per-case scores with scoring coverage.
 - **Latency P50 and P95.** Measure from the start of pipeline execution through completion. Exclude queue, network transport outside the application, and judge time. Calculate percentiles over successful executions by linearly interpolating sorted latencies at rank `1 + (n − 1) × p`, where `n` is the count and `p` is 0.50 or 0.95. Report the count and an unavailable value when no execution succeeded.
-- **Token Usage and Cost per Query.** Record available input and output token usage per provider call. Estimate pipeline cost from recorded usage and a dated price schedule for the provider and model. Report judge usage and cost separately. Mark unknown usage or prices as unavailable.
+- **Token Usage and Cost per Query.** Apply the [evaluation telemetry rules](#evaluation-latency-usage-and-cost) to provider calls and case totals.
 - **Error Rate.** Divide failed pipeline executions, including timeouts, by successful plus failed executions. Report cancellations and scorer failures separately. Include denominators and coverage in aggregate output.

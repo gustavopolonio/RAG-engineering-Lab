@@ -49,7 +49,7 @@ E04-08 verifies the existing citation resolver through the answer endpoint. Test
 
 E04-09 captures the Responses API's input and output token counts. Unit and HTTP integration tests verified valid usage, unavailable or malformed usage, and the absence of generation telemetry on the empty-context fallback. [Grounded answer API](../setup.md#grounded-answer-api)
 
-E04-10 estimates the generation call's USD cost with dated Standard text rates for the reported model. Tests verified uncached input, cache reads and writes, output, unknown rates, and pricing version in the HTTP response. [Generation pricing](../../apps/api/src/modules/generation/pricing.ts)
+E04-10 estimates the generation call's USD cost with dated Standard text rates for the reported model. Tests verified uncached input, cache reads and writes, output, unknown rates, and pricing version in the HTTP response. [Generation pricing](../../apps/api/src/ai/pricing.ts)
 
 E04-11 measures elapsed time around the Responses API call using a monotonic clock. Tests verified elapsed milliseconds, the HTTP telemetry field, and its absence when generation is skipped. [Grounded answer API](../setup.md#grounded-answer-api)
 

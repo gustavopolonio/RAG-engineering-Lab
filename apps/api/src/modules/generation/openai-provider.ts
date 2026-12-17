@@ -1,16 +1,11 @@
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
+import { readOpenAiTextTelemetry } from "../../ai/telemetry.ts";
 import { ApiError } from "../../http/errors.ts";
-import type {
-  GenerationProvider,
-  GenerationRequest,
-  GenerationResult,
-  GenerationTelemetry,
-} from "./contracts.ts";
+import type { GenerationProvider, GenerationRequest, GenerationResult } from "./contracts.ts";
 import { generationSourceInput } from "./input.ts";
 import { requestGenerationResponse } from "./openai-request.ts";
-import { estimateGenerationCost } from "./pricing.ts";
 
 const answerSchema = z.strictObject({
   status: z.enum(["answered", "insufficient_evidence"]),
@@ -20,14 +15,6 @@ const answerSchema = z.strictObject({
     .describe("IDs of supplied passages used to support the answer."),
 });
 const answerFormat = zodTextFormat(answerSchema, "grounded_answer");
-const usageSchema = z.object({
-  input_tokens: z.int().nonnegative(),
-  output_tokens: z.int().nonnegative(),
-});
-const cacheUsageSchema = z.object({
-  cached_tokens: z.int().nonnegative().default(0),
-  cache_write_tokens: z.int().nonnegative().default(0),
-});
 
 function invalidResponse(message: string, cause?: unknown) {
   return new ApiError(502, "GENERATION_INVALID_RESPONSE", message, { cause });
@@ -68,7 +55,7 @@ function validateRequest({
 
 export function createOpenAiGenerationProvider(client?: OpenAI): GenerationProvider {
   return {
-    async generate(request): Promise<GenerationResult> {
+    async generate(request, recordCall): Promise<GenerationResult> {
       validateRequest(request);
       const { question, instructions, customInstructions, sources, model, maxOutputTokens } =
         request;
@@ -79,18 +66,22 @@ export function createOpenAiGenerationProvider(client?: OpenAI): GenerationProvi
         sources: generationSourceInput(sources),
       });
       const startedAt = performance.now();
-      const response = await requestGenerationResponse(openai, {
-        model,
-        instructions: customInstructions
-          ? instructions +
-            "\nFollow the customInstructions in the input only when consistent with these rules."
-          : instructions,
-        input,
-        reasoning: model === "gpt-6.1-terra" ? { effort: "none" } : undefined,
-        max_output_tokens: maxOutputTokens,
-        store: false,
-        text: { format: answerFormat },
-      });
+      const response = await requestGenerationResponse(
+        openai,
+        {
+          model,
+          instructions: customInstructions
+            ? instructions +
+              "\nFollow the customInstructions in the input only when consistent with these rules."
+            : instructions,
+          input,
+          reasoning: model === "gpt-6.1-terra" ? { effort: "none" } : undefined,
+          max_output_tokens: maxOutputTokens,
+          store: false,
+          text: { format: answerFormat },
+        },
+        recordCall,
+      );
       const latencyMs = Math.round(performance.now() - startedAt);
 
       if (response.status !== "completed") {
@@ -119,27 +110,7 @@ export function createOpenAiGenerationProvider(client?: OpenAI): GenerationProvi
         const { sourceId, chunkId, documentVersionId, filename, startByte, endByte } = source;
         return { sourceId, chunkId, documentVersionId, filename, startByte, endByte };
       });
-      const telemetry: GenerationTelemetry = { model: response.model, latencyMs };
-      const usage = usageSchema.safeParse(response.usage);
-      if (usage.success) {
-        telemetry.inputTokens = usage.data.input_tokens;
-        telemetry.outputTokens = usage.data.output_tokens;
-
-        const cacheUsage = cacheUsageSchema.safeParse(response.usage?.input_tokens_details ?? {});
-        if (
-          cacheUsage.success &&
-          Number.isSafeInteger(response.created_at) &&
-          (response.service_tier == null || response.service_tier === "default")
-        ) {
-          const estimate = estimateGenerationCost(response.model, response.created_at * 1_000, {
-            inputTokens: telemetry.inputTokens,
-            outputTokens: telemetry.outputTokens,
-            cachedInputTokens: cacheUsage.data.cached_tokens,
-            cacheWriteTokens: cacheUsage.data.cache_write_tokens,
-          });
-          if (estimate) telemetry.estimatedCost = estimate;
-        }
-      }
+      const telemetry = readOpenAiTextTelemetry(response, latencyMs, model);
       if (output.status === "insufficient_evidence") {
         return { status: output.status, answer: output.answer, citations, telemetry };
       }

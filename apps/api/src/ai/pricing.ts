@@ -1,4 +1,4 @@
-import type { GenerationTelemetry } from "./contracts.ts";
+export type CostEstimate = { amount: number; currency: string; pricingVersion: string };
 
 const standardTextPrices = [
   {
@@ -21,18 +21,18 @@ const standardTextPrices = [
   },
 ] as const;
 
-type GenerationUsage = {
+type TextUsage = {
   inputTokens: number;
   outputTokens: number;
   cachedInputTokens: number;
   cacheWriteTokens: number;
 };
 
-export function estimateGenerationCost(
+export function estimateTextCost(
   model: string,
   createdAtMs: number,
-  { inputTokens, outputTokens, cachedInputTokens, cacheWriteTokens }: GenerationUsage,
-): GenerationTelemetry["estimatedCost"] {
+  { inputTokens, outputTokens, cachedInputTokens, cacheWriteTokens }: TextUsage,
+): CostEstimate | undefined {
   const price = standardTextPrices
     .filter((entry) => entry.model === model && Date.parse(entry.effectiveFrom) <= createdAtMs)
     .sort((left, right) => right.effectiveFrom.localeCompare(left.effectiveFrom))[0];
@@ -49,4 +49,35 @@ export function estimateGenerationCost(
       outputTokens * output) /
     1_000_000;
   return { amount, currency: price.currency, pricingVersion: price.version };
+}
+
+const embeddingRates = [
+  {
+    model: "text-embedding-3-small",
+    effectiveFrom: "2026-12-17",
+    perMillion: 0.02,
+    source: "https://developers.openai.com/api/docs/models/text-embedding-3-small#pricing",
+  },
+  {
+    model: "text-embedding-3-large",
+    effectiveFrom: "2026-12-17",
+    perMillion: 0.13,
+    source: "https://developers.openai.com/api/docs/models/text-embedding-3-large#pricing",
+  },
+] as const;
+
+export function estimateEmbeddingCost(
+  model: string,
+  observedAtMs: number,
+  inputTokens: number,
+): CostEstimate | undefined {
+  const price = embeddingRates
+    .filter((entry) => entry.model === model && Date.parse(entry.effectiveFrom) <= observedAtMs)
+    .sort((left, right) => right.effectiveFrom.localeCompare(left.effectiveFrom))[0];
+  if (!price) return undefined;
+  return {
+    amount: (inputTokens * price.perMillion) / 1_000_000,
+    currency: "USD",
+    pricingVersion: `openai-standard-${model}-${price.effectiveFrom}`,
+  };
 }

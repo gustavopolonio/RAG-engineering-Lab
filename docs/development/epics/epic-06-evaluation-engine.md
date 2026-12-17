@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The evaluation engine supports versioned test cases, Answer Accuracy, Retrieval Recall@K, Faithfulness, and Safety Violations. Latency and cost capture are next.
+**Completion status** In progress. The evaluation engine supports versioned cases, per-case scoring, and pipeline and judge telemetry. Batch execution is next.
 
 ## Objective
 
@@ -33,7 +33,7 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 - [x] **E06-13** Implement Retrieval Recall\@K.
 - [x] **E06-14** Implement Faithfulness.
 - [x] **E06-15** Implement binary safety violation checks.
-- [ ] **E06-16** Capture latency and cost metrics.
+- [x] **E06-16** Capture latency and cost metrics.
 - [ ] **E06-17** Implement batch evaluation.
 - [ ] **E06-18** Implement bounded concurrency.
 - [ ] **E06-19** Persist individual evaluation results.
@@ -70,6 +70,8 @@ E06-13 scores how many expected document versions appear in the original top K r
 E06-14 grades claim support against the passages supplied to the answer model. Tests with mocked judge responses cover supported and unsupported claims, partial answers with abstentions, missing context, invalid evidence references, and aggregate faithfulness with coverage. [Faithfulness](../../evaluation/metrics.md#faithfulness)
 
 E06-15 stores optional safety constraints with case versions and grades them with a structured boolean verdict. Tests cover inheritance and clearing of constraints, compliant and violating answers, unscored cases, judge errors, and violation rates with coverage. [Safety Violations](../../evaluation/metrics.md#safety-violations)
+
+E06-16 records pipeline latency and separates query embedding, generation, and judge attempts in the evaluation telemetry summary. Tests cover per-call usage, generation retries, skipped calls, malformed judge verdicts with reported usage, and unavailable cost totals. [Evaluation telemetry](../../evaluation/metrics.md#evaluation-latency-usage-and-cost)
 
 ## Acceptance criteria
 

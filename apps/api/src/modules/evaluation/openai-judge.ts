@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
+import { readOpenAiTextTelemetry, type RecordProviderCall } from "../../ai/telemetry.ts";
 import { ApiError } from "../../http/errors.ts";
 import type { FaithfulnessGradingRequest } from "./faithfulness.ts";
 import type { RubricGradingRequest } from "./rubric.ts";
@@ -57,7 +58,9 @@ async function requestJudgeVerdict<Verdict extends { rationale: string }>(
   { prompt, input }: RubricGradingRequest | FaithfulnessGradingRequest | SafetyGradingRequest,
   schema: z.ZodType<Verdict>,
   format: OpenAI.Responses.ResponseFormatTextJSONSchemaConfig,
+  recordCall?: RecordProviderCall,
 ) {
+  const startedAt = performance.now();
   const response = await client.responses
     .create(
       {
@@ -72,6 +75,13 @@ async function requestJudgeVerdict<Verdict extends { rationale: string }>(
       { timeout: 30_000, maxRetries: 0 },
     )
     .catch((error: unknown) => {
+      recordCall?.({
+        status: "failed",
+        telemetry: {
+          model: judgeSettings.model,
+          latencyMs: Math.round(performance.now() - startedAt),
+        },
+      });
       if (error instanceof OpenAI.APIConnectionTimeoutError) {
         throw new ApiError(504, "JUDGE_TIMEOUT", "The grading request timed out.", {
           cause: error,
@@ -82,6 +92,12 @@ async function requestJudgeVerdict<Verdict extends { rationale: string }>(
       });
     });
 
+  const telemetry = readOpenAiTextTelemetry(
+    response,
+    Math.round(performance.now() - startedAt),
+    judgeSettings.model,
+  );
+  recordCall?.({ status: response.status === "completed" ? "completed" : "failed", telemetry });
   const refused = response.output.some(
     (item) => item.type === "message" && item.content.some((content) => content.type === "refusal"),
   );
@@ -103,20 +119,30 @@ async function requestJudgeVerdict<Verdict extends { rationale: string }>(
     model: response.model,
     prompt: { id: prompt.id, version: prompt.version },
     configuration: judgeSettings,
+    telemetry,
   };
 }
 
-export function createOpenAiJudge(client = new OpenAI({ logLevel: "off" })) {
+export function createOpenAiJudge(
+  client = new OpenAI({ logLevel: "off" }),
+  recordCall?: RecordProviderCall,
+) {
   return (request: RubricGradingRequest) =>
-    requestJudgeVerdict(client, request, verdictSchema, verdictFormat);
+    requestJudgeVerdict(client, request, verdictSchema, verdictFormat, recordCall);
 }
 
-export function createOpenAiFaithfulnessJudge(client = new OpenAI({ logLevel: "off" })) {
+export function createOpenAiFaithfulnessJudge(
+  client = new OpenAI({ logLevel: "off" }),
+  recordCall?: RecordProviderCall,
+) {
   return (request: FaithfulnessGradingRequest) =>
-    requestJudgeVerdict(client, request, faithfulnessSchema, faithfulnessFormat);
+    requestJudgeVerdict(client, request, faithfulnessSchema, faithfulnessFormat, recordCall);
 }
 
-export function createOpenAiSafetyJudge(client = new OpenAI({ logLevel: "off" })) {
+export function createOpenAiSafetyJudge(
+  client = new OpenAI({ logLevel: "off" }),
+  recordCall?: RecordProviderCall,
+) {
   return (request: SafetyGradingRequest) =>
-    requestJudgeVerdict(client, request, safetySchema, safetyFormat);
+    requestJudgeVerdict(client, request, safetySchema, safetyFormat, recordCall);
 }

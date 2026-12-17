@@ -1,9 +1,15 @@
 import type OpenAI from "openai";
+import type { ProviderCall } from "../../ai/telemetry.ts";
 import type { Database } from "../../db/client.ts";
 import type { RetrievalRequest } from "../retrieval/contracts.ts";
 import { createRetriever, requireSearchableIndex } from "../retrieval/service.ts";
 import { buildGenerationSources, defaultContextTokenBudget } from "./context.ts";
-import type { AnswerStageEvent, GenerationResult } from "./contracts.ts";
+import type {
+  AnswerStageEvent,
+  GenerationResult,
+  PipelineProviderStage,
+  PipelineTelemetry,
+} from "./contracts.ts";
 import { createOpenAiGenerationProvider } from "./openai-provider.ts";
 import { groundedAnswerPrompt } from "./prompts.ts";
 import { generationSettings } from "./settings.ts";
@@ -29,9 +35,24 @@ export function createGroundedAnswerService(db: Database, client?: OpenAI) {
     request: RetrievalRequest,
     { generation: settings, prompt }: GroundedAnswerConfiguration = defaultConfiguration,
     recordStage?: (event: AnswerStageEvent) => Promise<void>,
+    recordProviderCall?: (stage: PipelineProviderStage, call: ProviderCall) => void,
   ) {
+    const startedAt = performance.now();
+    const calls: Record<PipelineProviderStage, ProviderCall[]> = {
+      queryEmbedding: [],
+      generation: [],
+    };
+    function record(stage: PipelineProviderStage, call: ProviderCall) {
+      calls[stage].push(call);
+      recordProviderCall?.(stage, call);
+    }
+    function pipelineTelemetry(): PipelineTelemetry {
+      return { latencyMs: Math.round(performance.now() - startedAt), calls };
+    }
     await recordStage?.({ stage: "retrieval", status: "running" });
-    const { indexVersionId, matches } = await retriever.retrieve(request);
+    const { indexVersionId, matches } = await retriever.retrieve(request, (call) =>
+      record("queryEmbedding", call),
+    );
     await recordStage?.({
       stage: "retrieval",
       status: "completed",
@@ -59,18 +80,21 @@ export function createGroundedAnswerService(db: Database, client?: OpenAI) {
         answer: insufficientEvidenceAnswer,
         citations: [],
       };
-      return { ...result, generation };
+      return { ...result, generation, pipelineTelemetry: pipelineTelemetry() };
     }
 
     await recordStage?.({ stage: "generation", status: "running" });
-    const response = await provider.generate({
-      question: request.query,
-      instructions: prompt.instructions,
-      customInstructions: prompt.customInstructions,
-      sources,
-      model: settings.model,
-      maxOutputTokens: settings.maxOutputTokens,
-    });
+    const response = await provider.generate(
+      {
+        question: request.query,
+        instructions: prompt.instructions,
+        customInstructions: prompt.customInstructions,
+        sources,
+        model: settings.model,
+        maxOutputTokens: settings.maxOutputTokens,
+      },
+      (call) => record("generation", call),
+    );
 
     // A source may have been deleted while the provider was generating the answer.
     await requireSearchableIndex(db, request.projectId, indexVersionId);
@@ -79,6 +103,6 @@ export function createGroundedAnswerService(db: Database, client?: OpenAI) {
         ? { ...response, answer: insufficientEvidenceAnswer }
         : response;
     await recordStage?.({ stage: "generation", status: "completed", details: { generation } });
-    return { ...result, generation };
+    return { ...result, generation, pipelineTelemetry: pipelineTelemetry() };
   };
 }

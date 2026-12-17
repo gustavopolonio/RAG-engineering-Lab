@@ -1,3 +1,4 @@
+import type { ProviderCall, ProviderTelemetry, RecordProviderCall } from "../../ai/telemetry.ts";
 import type { RetrievedChunk } from "../retrieval/contracts.ts";
 
 export type GenerationCitation = {
@@ -29,12 +30,12 @@ export type GenerationRequest = {
   maxOutputTokens: number;
 };
 
-export type GenerationTelemetry = {
-  model: string;
-  inputTokens?: number;
-  outputTokens?: number;
-  latencyMs?: number;
-  estimatedCost?: { amount: number; currency: string; pricingVersion: string };
+export type GenerationTelemetry = ProviderTelemetry;
+
+export type PipelineProviderStage = "queryEmbedding" | "generation";
+export type PipelineTelemetry = {
+  latencyMs: number;
+  calls: Record<PipelineProviderStage, readonly ProviderCall[]>;
 };
 
 export type GenerationResult = {
@@ -47,7 +48,7 @@ export type GenerationResult = {
 );
 
 export interface GenerationProvider {
-  generate(request: GenerationRequest): Promise<GenerationResult>;
+  generate(request: GenerationRequest, recordCall?: RecordProviderCall): Promise<GenerationResult>;
 }
 export const answerStages = ["retrieval", "context", "generation"] as const;
 

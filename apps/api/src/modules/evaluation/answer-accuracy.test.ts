@@ -16,6 +16,7 @@ const rubric = {
 const correctAnswer = { answer: " 30 days after Delivery. ", status: "answered" } as const;
 const judgeMetadata = {
   model: "judge-model-snapshot",
+  telemetry: { model: "judge-model-snapshot", latencyMs: 10 },
   prompt: { id: "rubric-grading", version: 2 },
   configuration: { model: "gpt-6-luna", maxOutputTokens: 400, reasoningEffort: "none" },
 } as const;
