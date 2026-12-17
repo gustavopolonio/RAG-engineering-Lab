@@ -25,7 +25,7 @@ describe("rubric grading handoff", () => {
     );
 
     expect(grade).toHaveBeenCalledExactlyOnceWith({
-      prompt: { id: "rubric-grading", version: 1, instructions: expect.any(String) },
+      prompt: { id: "rubric-grading", version: 2, instructions: expect.any(String) },
       input: {
         rubric: testCase.scoringConfig.rubric,
         question: testCase.question,

@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The API supports project-scoped evaluation datasets with versioned test cases and scoring configurations. The evaluation engine has deterministic scorers and an OpenAI rubric judge. Structured verdict validation is next.
+**Completion status** In progress. The API supports project-scoped evaluation datasets with versioned test cases and scoring configurations. The evaluation engine has deterministic scorers and an OpenAI rubric judge with validated verdicts. Answer Accuracy is next.
 
 ## Objective
 
@@ -28,7 +28,7 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 - [x] **E06-08** Implement deterministic scorers.
 - [x] **E06-09** Implement rubric-based evaluation.
 - [x] **E06-10** Implement LLM-as-a-Judge.
-- [ ] **E06-11** Implement structured judge outputs.
+- [x] **E06-11** Implement structured judge outputs.
 - [ ] **E06-12** Implement Answer Accuracy.
 - [ ] **E06-13** Implement Retrieval Recall\@K.
 - [ ] **E06-14** Implement Faithfulness.
@@ -60,6 +60,8 @@ E06-08 implements exact answer and outcome matching with binary scores, rational
 E06-09 assembles the versioned rubric grading request and hands it to a provider-independent grader. Unit tests with a fake grader verify the supplied question, expectations, answer, and outcome, the separation of instructions and case data, and propagation of grader errors. [Rubric grading request](../../evaluation/metrics.md#rubric-grading-request)
 
 E06-10 adds the OpenAI Responses adapter with GPT-6 Luna as the backend judge default. It returns the raw grade with the reported model, prompt version, and requested configuration. Tests with mocked OpenAI HTTP responses cover the rubric handoff and refusal, timeout, incomplete response, and provider failure. [Rubric grading request](../../evaluation/metrics.md#rubric-grading-request)
+
+E06-11 requests a strict JSON schema and validates the judge's verdict and rationale on the server. Mocked Responses tests cover valid passes and failures, malformed JSON, unknown verdicts, missing or blank rationale, and extra fields. [Rubric grading request](../../evaluation/metrics.md#rubric-grading-request)
 
 ## Acceptance criteria
 

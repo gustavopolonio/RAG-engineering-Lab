@@ -32,7 +32,7 @@ The evaluator builds a request from the saved rubric, question, optional referen
 
 The OpenAI judge receives this request through the Responses API. Its backend default is GPT-6 Luna with reasoning effort set to `none` and an output budget of 400 tokens. The judge sends `store: false` and uses a 30-second timeout with a single attempt. [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)
 
-The adapter returns raw verdict text with the model reported by OpenAI, the grading prompt ID and version, and the requested judge configuration. Refusals, timeouts, and incomplete responses surface as judge errors. E06-11 validates the structured verdict, and E06-20 is the planned entry point for user-selectable judge models. [Evaluation roadmap](../development/epics/epic-06-evaluation-engine.md#tasks)
+The judge requests structured output with a strict JSON schema. The adapter validates the returned JSON and exposes a `pass` or `fail` verdict with a nonblank rationale. The result also includes the model reported by OpenAI, the grading prompt ID and version, and the requested configuration. Invalid verdicts, refusals, timeouts, and incomplete responses surface as judge errors. A valid `fail` verdict means the answer failed the rubric. User-selectable judge models are planned for E06-20. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses) · [Evaluation roadmap](../development/epics/epic-06-evaluation-engine.md#tasks)
 
 ## MVP calculation rules
 

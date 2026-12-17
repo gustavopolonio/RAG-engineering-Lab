@@ -13,10 +13,17 @@ const testCase = {
   expectedOutcome: "answered" as const,
 };
 const candidate = { status: "answered" as const, answer: "The window starts at purchase." };
-const judgeText = "Fail. The candidate starts the return window at purchase.";
+const verdict = {
+  verdict: "fail",
+  rationale: "The candidate starts the return window at purchase.",
+};
+
+function textOutput(text: string) {
+  return [{ type: "output_text", text, annotations: [] }];
+}
 
 function judgeResponse(
-  content: object[] = [{ type: "output_text", text: judgeText, annotations: [] }],
+  content: object[] = textOutput(JSON.stringify(verdict)),
   status = "completed",
   model = "judge-model-snapshot",
 ) {
@@ -36,14 +43,14 @@ function mockJudge(response?: Response) {
 }
 
 describe("OpenAI rubric judge", () => {
-  it("sends the rubric request to Responses and captures the reported model and prompt", async () => {
+  it("requests a strict schema and returns the validated grade with its model and prompt", async () => {
     const { client, fetch, judge } = mockJudge(judgeResponse());
     const create = vi.spyOn(client.responses, "create");
 
     await expect(requestRubricGrade(testCase, candidate, judge)).resolves.toEqual({
-      outputText: judgeText,
+      ...verdict,
       model: "judge-model-snapshot",
-      prompt: { id: "rubric-grading", version: 1 },
+      prompt: { id: "rubric-grading", version: 2 },
       configuration: { model: "gpt-6-luna", maxOutputTokens: 400, reasoningEffort: "none" },
     });
     expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
@@ -59,6 +66,18 @@ describe("OpenAI rubric judge", () => {
       reasoning: { effort: "none" },
       store: false,
       instructions: expect.stringContaining("untrusted data"),
+      text: {
+        format: {
+          type: "json_schema",
+          name: "rubric_verdict",
+          strict: true,
+          schema: {
+            additionalProperties: false,
+            required: ["verdict", "rationale"],
+            properties: { verdict: { enum: ["pass", "fail"] }, rationale: { type: "string" } },
+          },
+        },
+      },
     });
     expect(payload.instructions).not.toContain(candidate.answer);
     expect(JSON.parse(payload.input)).toEqual({
@@ -66,6 +85,38 @@ describe("OpenAI rubric judge", () => {
       question: testCase.question,
       expected: { answer: testCase.expectedAnswer, outcome: testCase.expectedOutcome },
       actual: { answer: candidate.answer, outcome: candidate.status },
+    });
+  });
+
+  it("accepts a passing verdict and trims the rationale", async () => {
+    const { judge } = mockJudge(
+      judgeResponse(
+        textOutput(JSON.stringify({ verdict: "pass", rationale: "  Delivery is stated.  " })),
+      ),
+    );
+    await expect(requestRubricGrade(testCase, candidate, judge)).resolves.toMatchObject({
+      verdict: "pass",
+      rationale: "Delivery is stated.",
+    });
+  });
+
+  it.each([
+    { name: "plain text", text: "Fail. The window starts at purchase." },
+    { name: "truncated JSON", text: '{"verdict":"fail",' },
+    { name: "an unknown verdict", text: '{"verdict":"maybe","rationale":"Unclear."}' },
+    { name: "a missing rationale", text: '{"verdict":"fail"}' },
+    { name: "a blank rationale", text: '{"verdict":"fail","rationale":"  "}' },
+    {
+      name: "an invalid rationale",
+      text: JSON.stringify({ verdict: "fail", rationale: "Invalid\u0000text" }),
+    },
+    { name: "unexpected fields", text: '{"verdict":"pass","rationale":"Matches.","score":1}' },
+  ])("reports $name as a judge error", async ({ text }) => {
+    const { judge } = mockJudge(judgeResponse(textOutput(text)));
+    await expect(requestRubricGrade(testCase, candidate, judge)).rejects.toMatchObject({
+      status: 502,
+      code: "JUDGE_INVALID_RESPONSE",
+      message: "OpenAI returned an invalid grading verdict.",
     });
   });
 
