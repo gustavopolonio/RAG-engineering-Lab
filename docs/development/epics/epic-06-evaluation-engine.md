@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The evaluation engine supports versioned cases, per-case scoring, pipeline and judge telemetry, bounded concurrent batch execution, and persisted evaluation history. The evaluation dataset interface is next.
+**Completion status** In progress. The evaluation engine supports versioned cases, per-case scoring, pipeline and judge telemetry, bounded concurrent batch execution, persisted evaluation history, and the evaluation dataset workspace. The initial e-commerce dataset is next.
 
 ## Objective
 
@@ -37,7 +37,7 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 - [x] **E06-17** Implement batch evaluation.
 - [x] **E06-18** Implement bounded concurrency.
 - [x] **E06-19** Persist individual evaluation results.
-- [ ] **E06-20** Create the evaluation dataset interface.
+- [x] **E06-20** Create the evaluation dataset interface.
 - [ ] **E06-21** Create the initial e-commerce evaluation dataset.
 - [ ] **E06-22** Implement Retrieval Precision@K.
 
@@ -78,6 +78,8 @@ E06-17 executes a selected pipeline version against a dataset version in case or
 E06-18 runs up to four case evaluations simultaneously in a single request-scoped worker pool. The request may select a lower concurrency. A worker claims the next case synchronously, and results are returned in dataset order. A ten-minute admission deadline stops new cases from starting and allows active cases to finish within their existing provider timeouts. Unstarted cases have a separate status and count toward the coverage denominator. The process-wide batch guard remains held until every worker settles. Tests verify the concurrency limit, immediate slot refill, unique case assignment, ordered results, and deadline behavior. [Batch evaluation API](../setup.md#batch-evaluation-api)
 
 E06-19 stores an evaluation run and its pending case rows before execution, links pipeline runs, and commits each individual result as its case finishes. History routes expose progress and saved results. Expired runs preserve completed cases and close unfinished cases as interrupted. A fresh batch explicitly retries the selected versions and preserves previous results. Document deletion clears derived results and prevents late judge responses from restoring them. Integration tests cover history scope, repeated evaluations, partial progress, interruption, source deletion, late writes, and dataset deletion. [Evaluation persistence](../../architecture/domain-model.md#implemented-evaluation-run-persistence)
+
+E06-20 adds the Evaluation datasets workspace for managing datasets and publishing immutable case snapshots with configurable expectations, source labels, scoring rules, safety constraints, categories, and tags. The Evaluate view runs a selected dataset and pipeline version, selects a supported judge model and concurrency, and displays saved case results and batch summaries. The selected judge model is persisted and used consistently across the accuracy, faithfulness, and safety judges. Multiple-pipeline comparison and detailed experiment inspection remain in [E07](epic-07-experiments-comparison.md). The API integration suite verifies judge-model selection and history. The isolated web production build and API proxy smoke test verify the frontend integration. [Web app](../setup.md#web-app)
 
 ## Acceptance criteria
 

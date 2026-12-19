@@ -18,6 +18,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { CaseScoringConfig } from "../modules/evaluation-datasets/validation.ts";
 import type { EvaluationMetrics, EvaluationTelemetry } from "../modules/evaluation/contracts.ts";
+import { judgeModels, judgeSettings } from "../modules/evaluation/judge-settings.ts";
 import type { GenerationResult } from "../modules/generation/contracts.ts";
 
 export const projects = pgTable("projects", {
@@ -209,6 +210,7 @@ export const evaluationRuns = pgTable(
       .notNull()
       .references(() => indexVersions.id, { onDelete: "cascade" }),
     concurrency: integer("concurrency").notNull(),
+    judgeModel: text("judge_model", { enum: judgeModels }).default(judgeSettings.model).notNull(),
     topK: integer("top_k").notNull(),
     status: text("status", { enum: ["running", "completed", "failed"] }).notNull(),
     failureCode: text("failure_code"),

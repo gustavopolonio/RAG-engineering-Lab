@@ -235,6 +235,7 @@ select:disabled {
 }
 .workspace-views {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-top: 12px;
 }
@@ -911,6 +912,290 @@ select:disabled {
 }
 .chunk-detail {
   min-width: 0;
+}
+
+.evaluation-tabs {
+  margin: 0;
+}
+.evaluation-start-button {
+  justify-self: start;
+}
+.evaluation-draft .section-heading,
+.evaluation-run-panel .section-heading {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.evaluation-draft .section-heading p,
+.evaluation-run-panel .section-heading p,
+.evaluation-published-cases .muted {
+  font-size: 13px;
+}
+.evaluation-draft-fields {
+  min-width: 0;
+}
+.evaluation-draft-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.55fr);
+  align-items: start;
+  gap: 16px;
+}
+.evaluation-case-picker,
+.evaluation-case-form {
+  min-width: 0;
+}
+.evaluation-case-picker {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+}
+.evaluation-case-picker h4,
+.evaluation-case-form h4 {
+  font-size: 14px;
+  font-weight: 700;
+}
+.evaluation-draft-list {
+  max-height: 440px;
+  overflow: auto;
+}
+.evaluation-draft-list button {
+  align-items: flex-start;
+  font-size: 13px;
+}
+.evaluation-draft-list small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+}
+.evaluation-case-number {
+  flex: 0 0 27px;
+  width: 27px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.evaluation-case-form .button {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.evaluation-checkbox {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+}
+.evaluation-checkbox input {
+  flex-shrink: 0;
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.evaluation-source-labels {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px;
+}
+.evaluation-source-heading {
+  margin-bottom: 0;
+  font-size: 12px;
+}
+.evaluation-source-options {
+  max-height: 195px;
+  overflow: auto;
+  display: grid;
+  gap: 4px;
+}
+.evaluation-source-options label {
+  padding: 5px;
+  overflow-wrap: anywhere;
+}
+.evaluation-source-options label:hover {
+  background: var(--background);
+}
+.evaluation-unavailable-sources {
+  font-size: 12px;
+  color: var(--danger);
+}
+.evaluation-unavailable-sources li {
+  padding: 7px 0;
+  overflow-wrap: anywhere;
+}
+.evaluation-unavailable-sources button {
+  display: block;
+}
+.evaluation-tag-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.evaluation-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.evaluation-tag {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 12px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.evaluation-form-hint {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.evaluation-published-cases {
+  display: grid;
+  gap: 8px;
+}
+.evaluation-published-case {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.evaluation-published-case summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+}
+.evaluation-published-case summary::-webkit-details-marker {
+  display: none;
+}
+.evaluation-published-case > summary::after {
+  content: "›";
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+}
+.evaluation-published-case[open] > summary::after {
+  transform: rotate(90deg);
+}
+.evaluation-published-case > summary:hover {
+  background: var(--background);
+}
+.evaluation-case-title {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.evaluation-case-title small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 450;
+}
+.evaluation-case-body {
+  border-top: 1px solid var(--border);
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.evaluation-case-details {
+  display: grid;
+  gap: 11px;
+}
+.evaluation-case-details dt {
+  font-weight: 680;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+.evaluation-case-details dd {
+  white-space: pre-wrap;
+}
+.evaluation-run-panel,
+.evaluation-run-results {
+  display: grid;
+  gap: 14px;
+}
+.evaluation-run-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 12px;
+}
+.evaluation-count-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.evaluation-count-strip strong {
+  color: var(--ink);
+}
+.evaluation-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 8px;
+}
+.evaluation-metric {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.evaluation-metric span,
+.evaluation-metric small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.evaluation-metric strong {
+  font-size: 20px;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+.evaluation-score-row {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.evaluation-score-row .section-heading {
+  margin-bottom: 4px;
+}
+.evaluation-spinner {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: evaluation-spin 0.8s linear infinite;
+}
+@keyframes evaluation-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .evaluation-spinner {
+    animation: none;
+  }
+}
+@media (max-width: 1000px) {
+  .evaluation-draft-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .evaluation-draft-list {
+    max-height: 180px;
+  }
 }
 
 @media (max-width: 640px) {

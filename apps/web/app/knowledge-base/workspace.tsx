@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
+import { EvaluationWorkspace } from "../evaluation/workspace";
 import { PipelineWorkspace } from "../pipelines/workspace";
 import { RetrievalPanel } from "../retrieval/panel";
 import { jsonRequest, projectsPath, request, type KnowledgeBase, type Project } from "./api";
@@ -13,7 +14,9 @@ export function KnowledgeBaseWorkspace() {
   const { collection, refresh } = useCollection<Project>(projectsPath);
   const [selectedId, setSelectedId] = useState("");
   const [creating, setCreating] = useState(false);
-  const [workspace, setWorkspace] = useState<"knowledge-bases" | "pipelines">("knowledge-bases");
+  const [workspace, setWorkspace] = useState<"knowledge-bases" | "pipelines" | "evaluation">(
+    "knowledge-bases",
+  );
   const action = useAction();
   const projects = collection?.items ?? [];
   const project = projects.find(({ id }) => id === selectedId) ?? projects[0];
@@ -79,11 +82,19 @@ export function KnowledgeBaseWorkspace() {
       </header>
       <main className="dashboard">
         <div className="page-heading">
-          <h1>{workspace === "pipelines" ? "Pipelines" : "Knowledge bases"}</h1>
+          <h1>
+            {workspace === "pipelines"
+              ? "Pipelines"
+              : workspace === "evaluation"
+                ? "Evaluation datasets"
+                : "Knowledge bases"}
+          </h1>
           <p>
             {workspace === "pipelines"
               ? "Configure a pipeline and publish versions for your experiments."
-              : "Manage the source files your RAG pipelines can use."}
+              : workspace === "evaluation"
+                ? "Define test cases and evaluate your published pipeline versions."
+                : "Manage the source files your RAG pipelines can use."}
           </p>
         </div>
         <nav className="workspace-views workspace-navigation" aria-label="Workspace">
@@ -101,11 +112,24 @@ export function KnowledgeBaseWorkspace() {
           >
             Pipelines
           </button>
+          <button
+            type="button"
+            aria-pressed={workspace === "evaluation"}
+            onClick={() => setWorkspace("evaluation")}
+          >
+            Evaluation datasets
+          </button>
         </nav>
         <div className="workspace-grid">
           {project ? (
             workspace === "pipelines" ? (
               <PipelineWorkspace key={project.id} project={project} projectPicker={projectPicker} />
+            ) : workspace === "evaluation" ? (
+              <EvaluationWorkspace
+                key={project.id}
+                project={project}
+                projectPicker={projectPicker}
+              />
             ) : (
               <ProjectKnowledgeBases
                 key={project.id}

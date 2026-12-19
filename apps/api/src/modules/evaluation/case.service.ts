@@ -7,6 +7,7 @@ import type { PipelineProviderStage } from "../generation/contracts.ts";
 import { createPipelineRunService } from "../pipelines/run.service.ts";
 import { scoreAnswerAccuracy } from "./answer-accuracy.ts";
 import { scoreFaithfulness } from "./faithfulness.ts";
+import type { JudgeModel } from "./judge-settings.ts";
 import {
   createOpenAiFaithfulnessJudge,
   createOpenAiJudge,
@@ -26,6 +27,7 @@ export function createEvaluationCaseService(db: Database, client?: OpenAI) {
     scope: PipelineScope,
     testCase: TestCase,
     topK: number,
+    judgeModel: JudgeModel,
     lifecycle: {
       onPipelineRunCreated: (runId: string) => Promise<void>;
       assertActive: () => Promise<void>;
@@ -69,7 +71,7 @@ export function createEvaluationCaseService(db: Database, client?: OpenAI) {
     const { generation, matches, sources, pipelineTelemetry } = result;
     await lifecycle.assertActive();
     const accuracy = await scoreAnswerAccuracy(testCase, generation, (request) =>
-      createOpenAiJudge(client, (call) => judges.accuracy.push(call))(request),
+      createOpenAiJudge(client, (call) => judges.accuracy.push(call), judgeModel)(request),
     );
     const recall = scoreRetrievalRecallAtK(testCase.expectedRelevantSourceIds, matches, topK);
     await lifecycle.assertActive();
@@ -78,11 +80,15 @@ export function createEvaluationCaseService(db: Database, client?: OpenAI) {
       generation,
       sources,
       (request) =>
-        createOpenAiFaithfulnessJudge(client, (call) => judges.faithfulness.push(call))(request),
+        createOpenAiFaithfulnessJudge(
+          client,
+          (call) => judges.faithfulness.push(call),
+          judgeModel,
+        )(request),
     );
     await lifecycle.assertActive();
     const safety = await scoreSafetyViolation(testCase, generation, (request) =>
-      createOpenAiSafetyJudge(client, (call) => judges.safety.push(call))(request),
+      createOpenAiSafetyJudge(client, (call) => judges.safety.push(call), judgeModel)(request),
     );
 
     return {

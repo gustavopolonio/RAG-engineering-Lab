@@ -10,9 +10,10 @@
 
 ## Evaluate and compare
 
-1. In **Evaluation Datasets**, create a dataset and add test cases with questions, expected answers or outcomes, relevant sources, and scoring methods. Use categories and tags to organize cases.
-2. In **Experiments**, select one or more pipeline versions and a dataset version. Execute automated evaluations and compare aggregate metrics.
-3. Open individual results to review evidence, context, and responses. Investigate failures, adjust pipeline configurations, and repeat the comparison using the same dataset. Export results as JSON or CSV when needed.
+1. In **Evaluation datasets**, create a dataset and publish a version with test questions, expected answers or outcomes, relevant sources, scoring methods, and optional safety constraints. Use categories and tags to organize cases. Select any published snapshot and use **Edit in new version** to revise its cases while preserving their stable identities.
+2. In the dataset's **Evaluate** view, select a published pipeline version, judge model, and concurrency. Execute the dataset version and review its saved metrics, individual case results, and run history.
+3. In **Experiments** (planned in E07), select pipeline versions and a dataset version. Execute automated evaluations and compare aggregate metrics.
+4. Open individual results to review evidence, context, and responses. Investigate failures, adjust pipeline configurations, and repeat the comparison using the same dataset. Export results as JSON or CSV when needed.
 
 The initial interface prioritizes functionality, usability, and clear visibility into pipeline behavior. The [PRD](prd.md) owns scope and the [roadmap](../development/roadmap.md) owns delivery order.
 

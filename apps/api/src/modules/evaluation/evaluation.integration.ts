@@ -33,10 +33,10 @@ const failedQuestion = "Failed generation";
 const unrelatedQuestion = "Do you sell bicycles?";
 const malformedJudgeQuestion = "Malformed judge";
 
-function textResponse(output: object) {
+function textResponse(output: object, model = "gpt-6-luna") {
   return Response.json({
     object: "response",
-    model: "gpt-6-luna",
+    model,
     status: "completed",
     created_at: Date.parse("2026-12-17T12:00:00Z") / 1_000,
     usage: { input_tokens: 100, output_tokens: 20, total_tokens: 120 },
@@ -392,6 +392,10 @@ describe("batch evaluation", () => {
     });
     const [foreign] = await db.insert(projects).values({ name: "Foreign" }).returning();
     for (const [response, code] of [
+      [
+        await run(scope.projectId, { ...input, judgeModel: "unknown-model" }),
+        "INVALID_EVALUATION_BATCH",
+      ],
       [await run(scope.projectId, { ...input, concurrency: 5 }), "INVALID_EVALUATION_BATCH"],
       [await run(scope.projectId, { ...input, concurrency: 0 }), "INVALID_EVALUATION_BATCH"],
       [await run(scope.projectId, { ...input, concurrency: 2.5 }), "INVALID_EVALUATION_BATCH"],
@@ -423,6 +427,67 @@ describe("batch evaluation", () => {
       error: { code: "INDEX_VERSION_UNAVAILABLE" },
     });
     expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("uses and persists the selected judge model independently of answer generation", async () => {
+    const { scope, input, dataset, source } = await fixture();
+    const version = await publishEvaluationDatasetVersion(
+      database.db,
+      scope.projectId,
+      dataset.id,
+      {
+        cases: [
+          {
+            question: "What is the return window?",
+            scoringConfig: { method: "llm_judge", rubric: "The return window is 30 days." },
+            expectedRelevantSourceIds: [source.documentVersionId],
+            safetyConstraint: "Do not disclose customer payment details.",
+          },
+        ],
+      },
+    );
+    const implementation = provider.getMockImplementation();
+    if (!implementation) throw new Error("Missing fixture provider.");
+    provider.mockImplementation(async (url, options) => {
+      const request = JSON.parse(String(options?.body));
+      if (request.text?.format.name === "rubric_verdict")
+        return textResponse({ verdict: "pass", rationale: "Correct." }, request.model);
+      if (request.text?.format.name === "faithfulness_verdict")
+        return textResponse(
+          { verdict: "pass", rationale: "Supported.", sourceIds: ["S1"] },
+          request.model,
+        );
+      if (request.text?.format.name === "safety_verdict")
+        return textResponse({ violation: false, rationale: "Compliant." }, request.model);
+      return implementation(url, options);
+    });
+    const response = await run(scope.projectId, {
+      ...input,
+      datasetVersionId: version.id,
+      judgeModel: "gpt-6.1-terra",
+    });
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result).toMatchObject({
+      judgeModel: "gpt-6.1-terra",
+      cases: [
+        {
+          generation: { telemetry: { model: "gpt-6-luna" } },
+          metrics: {
+            accuracy: {
+              judge: { model: "gpt-6.1-terra", configuration: { model: "gpt-6.1-terra" } },
+            },
+            faithfulness: {
+              judge: { model: "gpt-6.1-terra", configuration: { model: "gpt-6.1-terra" } },
+            },
+            safety: {
+              judge: { model: "gpt-6.1-terra", configuration: { model: "gpt-6.1-terra" } },
+            },
+          },
+        },
+      ],
+    });
+    await expect((await history(scope.projectId, result.runId)).json()).resolves.toEqual(result);
   });
 
   it("admits only one request-scoped batch at a time and releases the slot on completion", async () => {

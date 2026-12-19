@@ -85,7 +85,7 @@ The optional `evaluation_test_cases.safety_constraint` text field stores the rul
 
 ## Implemented evaluation run persistence
 
-`evaluation_runs` stores one attempt against a specific pipeline, index, and dataset version within a project. It records the concurrency and retrieval cutoff used, execution status, timestamps, and safe failure code. The initial admission deadline remains ten minutes. An evaluation run expires after thirteen minutes, allowing three additional minutes for active cases to finish.
+`evaluation_runs` stores one attempt against a specific pipeline, index, and dataset version within a project. It records the concurrency, retrieval cutoff, selected judge model, execution status, timestamps, and safe failure code. Migration 0022 initializes previous runs to GPT-6 Luna, the original judge model. The initial admission deadline remains ten minutes. An evaluation run expires after thirteen minutes, allowing three additional minutes for active cases to finish.
 
 `evaluation_results` stores one record per test case snapshot per evaluation run. The unique pair of run ID and test case ID prevents duplicate results for the same attempt. Result rows are created as pending within the same transaction as the run. Workers mark each case running, link its pipeline run when created, and commit the result independently. Each row stores its execution status, timestamps, failure code, generated response, metric scores and evidence, judge metadata, and provider telemetry. The structured payloads use PostgreSQL JSON, consistent with the pipeline stage payloads. The pipeline run reference links back to the full retrieval and context trace.
 

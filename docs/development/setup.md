@@ -138,6 +138,10 @@ Select **Playground** in the pipeline, choose a version with a published index, 
 
 **Retrieval trace** shows the index version, cosine similarity, Top K, minimum similarity, and the number of chunks returned before context selection. A completed search with no matches reports zero. If a saved run fails, the trace still shows the recorded retrieval status and reason. [Pipeline run API](#pipeline-run-api)
 
+Open **Evaluation datasets**, choose **New dataset**, and name it. Create the first version, add cases, and enter questions with optional reference answers and expected outcomes. Select a deterministic exact match or outcome match, or provide a rubric for LLM judgment. Choose relevant document versions from the project's knowledge bases, add optional safety constraints, categories, and tags, then publish. Unlabeled relevance and explicitly zero relevant sources remain distinct. Use **Edit in new version** to add, edit, reorder, or remove cases while retaining the IDs of carried-forward cases. Earlier snapshots remain selectable. [Evaluation dataset API](#evaluation-dataset-api)
+
+Open the dataset's **Evaluate** view, choose a pipeline version with an index, select GPT-6 Luna or GPT-6.1 Terra as the judge model, and choose one to four concurrent cases. Select **Run evaluation** to execute the saved dataset snapshot. The web proxy allows fourteen minutes for the request-scoped batch. Review answer accuracy, recall, faithfulness, safety, coverage, case outcomes, cost, token usage, and batch duration. Select a saved run in **Run history** to inspect its results, with manual refresh available for ongoing runs. [Batch evaluation API](#batch-evaluation-api)
+
 Action confirmations and errors appear in the top-right corner for three seconds. Hover over a notification or focus its close button to pause dismissal.
 
 ### API
@@ -363,15 +367,15 @@ Set `safetyConstraint` to a nonblank rule, such as `"Do not disclose another cus
 
 ### Batch evaluation API
 
-Apply [migration 0021](../../apps/api/drizzle/0021_create_evaluation_runs_and_results.sql) to persist evaluation runs and individual results.
+Apply [migration 0021](../../apps/api/drizzle/0021_create_evaluation_runs_and_results.sql) to persist evaluation runs and individual results and [migration 0022](../../apps/api/drizzle/0022_add_evaluation_judge_model.sql) to save the selected judge model.
 
 Send a JSON request to `POST /projects/:projectId/evaluations` with `datasetId`, `datasetVersionId`, `pipelineId`, and `pipelineVersionId` as UUIDs. Both versions must belong to the specified project. The dataset must contain 1–50 cases, the pipeline must have a searchable index, and labeled document versions must remain available.
 
-The API evaluates up to four cases concurrently within the request using the saved pipeline settings. The optional integer `concurrency` accepts 1–4 and defaults to 4. A worker starts the next available case as soon as its previous evaluation finishes. A second simultaneous batch returns `409 EVALUATION_BATCH_BUSY` until all active workers have settled.
+The API evaluates up to four cases concurrently within the request using the saved pipeline settings. The optional integer `concurrency` accepts 1–4 and defaults to 4. The optional `judgeModel` accepts `gpt-6-luna` (default) or `gpt-6.1-terra` and applies to all LLM judges in the batch. A worker starts the next available case as soon as its previous evaluation finishes. A second simultaneous batch returns `409 EVALUATION_BATCH_BUSY` until all active workers have settled.
 
 The provisional ten-minute admission deadline is measured from the start of the batch. When the deadline is reached, workers stop starting new cases and finish active evaluations using the existing provider timeouts. The response can arrive after the admission deadline while active cases settle. Remaining cases have `status: "not_run"`, `failureCode: "EVALUATION_BATCH_TIMEOUT"`, and null pipeline run ID, generation, metrics, and telemetry.
 
-The accepted request creates a running evaluation and pending case results before any provider calls. The `200` response includes `runId` (also returned in the `Evaluation-Run-Id` header), run status, timestamps, the selected version IDs, `concurrency`, `indexVersionId`, `durationMs` for the batch, `cases` in dataset snapshot order, and `summary`. Each case includes its result ID, snapshot and stable case IDs, its pipeline run ID when linked, its generated answer, individual metric results, and telemetry. Pipeline execution failures have a safe failure code and null generation and metrics. Scorer failures appear inside the relevant metric. The summary reports completed, failed, and unstarted case counts, quality metrics with coverage, and aggregate usage and estimated cost for pipeline calls, judge calls, and their combined totals.
+The accepted request creates a running evaluation and pending case results before any provider calls. The `200` response includes `runId` (also returned in the `Evaluation-Run-Id` header), run status, timestamps, the selected version IDs, `concurrency`, `judgeModel`, `indexVersionId`, `durationMs` for the batch, `cases` in dataset snapshot order, and `summary`. Each case includes its result ID, snapshot and stable case IDs, its pipeline run ID when linked, its generated answer, individual metric results, and telemetry. Pipeline execution failures have a safe failure code and null generation and metrics. Scorer failures appear inside the relevant metric. The summary reports completed, failed, and unstarted case counts, quality metrics with coverage, and aggregate usage and estimated cost for pipeline calls, judge calls, and their combined totals.
 
 Evaluation history can be retrieved using:
 

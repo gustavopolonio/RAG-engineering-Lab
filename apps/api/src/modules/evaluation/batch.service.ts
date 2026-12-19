@@ -49,7 +49,8 @@ function prepareEvaluationBatch(
   input: ReturnType<typeof readEvaluationBatchInput>,
   startedAt: Date,
 ) {
-  const { datasetId, datasetVersionId, pipelineId, pipelineVersionId, concurrency } = input;
+  const { datasetId, datasetVersionId, pipelineId, pipelineVersionId, concurrency, judgeModel } =
+    input;
   return db.transaction(async (tx) => {
     if (!(await findProject(tx, projectId, "key share"))) {
       throw new ApiError(404, "PROJECT_NOT_FOUND", "Project not found.");
@@ -117,6 +118,7 @@ function prepareEvaluationBatch(
         pipelineVersionId: version.id,
         indexVersionId: index.id,
         concurrency,
+        judgeModel,
         topK,
         startedAt,
       },
@@ -167,6 +169,7 @@ export function createEvaluationBatchService(db: Database, client?: OpenAI) {
               { projectId, pipelineId, versionId: pipelineVersionId },
               testCase,
               run.topK,
+              run.judgeModel,
               {
                 onPipelineRunCreated: (pipelineRunId) =>
                   linkEvaluationPipelineRun(db, run.id, testCase.id, pipelineRunId),

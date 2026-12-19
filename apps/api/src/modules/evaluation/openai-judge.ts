@@ -4,14 +4,9 @@ import { z } from "zod";
 import { readOpenAiTextTelemetry, type RecordProviderCall } from "../../ai/telemetry.ts";
 import { ApiError } from "../../http/errors.ts";
 import type { FaithfulnessGradingRequest } from "./faithfulness.ts";
+import { judgeSettings, type JudgeModel } from "./judge-settings.ts";
 import type { RubricGradingRequest } from "./rubric.ts";
 import type { SafetyGradingRequest } from "./safety.ts";
-
-const judgeSettings = {
-  model: "gpt-6-luna",
-  maxOutputTokens: 400,
-  reasoningEffort: "none",
-} as const;
 
 const verdictSchema = z.strictObject({
   verdict: z.enum(["pass", "fail"]),
@@ -58,13 +53,14 @@ async function requestJudgeVerdict<Verdict extends { rationale: string }>(
   { prompt, input }: RubricGradingRequest | FaithfulnessGradingRequest | SafetyGradingRequest,
   schema: z.ZodType<Verdict>,
   format: OpenAI.Responses.ResponseFormatTextJSONSchemaConfig,
+  model: JudgeModel,
   recordCall?: RecordProviderCall,
 ) {
   const startedAt = performance.now();
   const response = await client.responses
     .create(
       {
-        model: judgeSettings.model,
+        model,
         instructions: prompt.instructions,
         input: JSON.stringify(input),
         max_output_tokens: judgeSettings.maxOutputTokens,
@@ -78,7 +74,7 @@ async function requestJudgeVerdict<Verdict extends { rationale: string }>(
       recordCall?.({
         status: "failed",
         telemetry: {
-          model: judgeSettings.model,
+          model,
           latencyMs: Math.round(performance.now() - startedAt),
         },
       });
@@ -95,7 +91,7 @@ async function requestJudgeVerdict<Verdict extends { rationale: string }>(
   const telemetry = readOpenAiTextTelemetry(
     response,
     Math.round(performance.now() - startedAt),
-    judgeSettings.model,
+    model,
   );
   recordCall?.({ status: response.status === "completed" ? "completed" : "failed", telemetry });
   const refused = response.output.some(
@@ -118,7 +114,7 @@ async function requestJudgeVerdict<Verdict extends { rationale: string }>(
     ...readJudgeVerdict(response.output_text, schema),
     model: response.model,
     prompt: { id: prompt.id, version: prompt.version },
-    configuration: judgeSettings,
+    configuration: { ...judgeSettings, model },
     telemetry,
   };
 }
@@ -126,23 +122,26 @@ async function requestJudgeVerdict<Verdict extends { rationale: string }>(
 export function createOpenAiJudge(
   client = new OpenAI({ logLevel: "off" }),
   recordCall?: RecordProviderCall,
+  model: JudgeModel = judgeSettings.model,
 ) {
   return (request: RubricGradingRequest) =>
-    requestJudgeVerdict(client, request, verdictSchema, verdictFormat, recordCall);
+    requestJudgeVerdict(client, request, verdictSchema, verdictFormat, model, recordCall);
 }
 
 export function createOpenAiFaithfulnessJudge(
   client = new OpenAI({ logLevel: "off" }),
   recordCall?: RecordProviderCall,
+  model: JudgeModel = judgeSettings.model,
 ) {
   return (request: FaithfulnessGradingRequest) =>
-    requestJudgeVerdict(client, request, faithfulnessSchema, faithfulnessFormat, recordCall);
+    requestJudgeVerdict(client, request, faithfulnessSchema, faithfulnessFormat, model, recordCall);
 }
 
 export function createOpenAiSafetyJudge(
   client = new OpenAI({ logLevel: "off" }),
   recordCall?: RecordProviderCall,
+  model: JudgeModel = judgeSettings.model,
 ) {
   return (request: SafetyGradingRequest) =>
-    requestJudgeVerdict(client, request, safetySchema, safetyFormat, recordCall);
+    requestJudgeVerdict(client, request, safetySchema, safetyFormat, model, recordCall);
 }

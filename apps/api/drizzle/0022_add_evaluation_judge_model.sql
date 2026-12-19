@@ -1,0 +1,1 @@
+ALTER TABLE "evaluation_runs" ADD COLUMN "judge_model" text DEFAULT 'gpt-6-luna' NOT NULL;

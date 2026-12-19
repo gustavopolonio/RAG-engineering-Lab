@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ApiError } from "../../http/errors.ts";
 import { resourceId } from "../../http/validation.ts";
+import { judgeSettings, supportedJudgeModel } from "./judge-settings.ts";
 
 const maxEvaluationConcurrency = 4;
 
@@ -10,6 +11,7 @@ const batchInput = z.strictObject({
   pipelineId: resourceId,
   pipelineVersionId: resourceId,
   concurrency: z.int().min(1).max(maxEvaluationConcurrency).default(maxEvaluationConcurrency),
+  judgeModel: supportedJudgeModel.default(judgeSettings.model),
 });
 
 export function readEvaluationBatchInput(body: unknown) {
@@ -18,7 +20,7 @@ export function readEvaluationBatchInput(body: unknown) {
     throw new ApiError(
       400,
       "INVALID_EVALUATION_BATCH",
-      `Provide datasetId, datasetVersionId, pipelineId, and pipelineVersionId as UUIDs. Optional concurrency must be an integer from 1 to ${maxEvaluationConcurrency}.`,
+      `Provide datasetId, datasetVersionId, pipelineId, and pipelineVersionId as UUIDs. Optional concurrency must be an integer from 1 to ${maxEvaluationConcurrency} and judgeModel must be supported.`,
     );
   }
   return parsed.data;
