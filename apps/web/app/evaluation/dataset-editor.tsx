@@ -4,6 +4,7 @@ import { useState } from "react";
 import { LoadError } from "../knowledge-base/feedback";
 import { useCollection } from "../knowledge-base/use-api";
 import { DraftEditor, scoringLabel, type SourceCatalog } from "./case-editor";
+import { ImportDatasetVersion } from "./import-form";
 import { EvaluationRunPanel } from "./run-panel";
 import { sourceLabel, useEvaluationSources } from "./sources";
 import type { DatasetVersion, EvaluationDataset, TestCase } from "./types";
@@ -22,6 +23,7 @@ export function DatasetEditor({
   const [published, setPublished] = useState<DatasetVersion>();
   const [selectedId, setSelectedId] = useState("");
   const [editing, setEditing] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [view, setView] = useState<"cases" | "evaluate">("cases");
   const versions = collection?.items ?? [];
   const history =
@@ -34,6 +36,8 @@ export function DatasetEditor({
     setPublished(version);
     setSelectedId(version.id);
     setEditing(false);
+    setImporting(false);
+    setView("cases");
     refresh();
   }
 
@@ -42,9 +46,19 @@ export function DatasetEditor({
       <section className="retrieval-card pipeline-card" aria-labelledby="dataset-versions-heading">
         <div className="section-heading">
           <h3 id="dataset-versions-heading">Published versions</h3>
-          <span className="muted">
-            {history.length} {history.length === 1 ? "version" : "versions"}
-          </span>
+          <div className="button-row">
+            <span className="muted">
+              {history.length} {history.length === 1 ? "version" : "versions"}
+            </span>
+            <button
+              className="button"
+              type="button"
+              disabled={editing || importing || !collection || !!collection.error}
+              onClick={() => setImporting(true)}
+            >
+              Import JSON
+            </button>
+          </div>
         </div>
         {collection?.error && <LoadError message={collection.error} retry={refresh} />}
         {!collection && !selected && <p role="status">Loading versions…</p>}
@@ -53,7 +67,7 @@ export function DatasetEditor({
             Dataset version
             <select
               value={selected.id}
-              disabled={editing}
+              disabled={editing || importing}
               onChange={(event) => setSelectedId(event.target.value)}
             >
               {history.map(({ id, version, createdAt }) => (
@@ -64,7 +78,7 @@ export function DatasetEditor({
             </select>
           </label>
         )}
-        {collection && !collection.error && !selected && !editing && (
+        {collection && !collection.error && !selected && !editing && !importing && (
           <>
             <p className="muted">Publish the first version to save your test cases.</p>
             <button
@@ -77,7 +91,15 @@ export function DatasetEditor({
           </>
         )}
       </section>
-      {selected && (
+      {importing && (
+        <ImportDatasetVersion
+          projectPath={projectPath}
+          versionsPath={versionsPath}
+          onCancel={() => setImporting(false)}
+          onPublished={onPublished}
+        />
+      )}
+      {selected && !importing && (
         <>
           <nav className="workspace-views evaluation-tabs" aria-label="Dataset views">
             <button

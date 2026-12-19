@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFile, readdir } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
@@ -12,6 +13,7 @@ import {
   knowledgeBases,
   projects,
 } from "../../db/schema.ts";
+import { readEvaluationDatasetImport } from "./validation.ts";
 
 describe("evaluation dataset management", () => {
   let database: Awaited<ReturnType<typeof startDatabaseTestServer>>;
@@ -32,13 +34,16 @@ describe("evaluation dataset management", () => {
     });
   }
 
-  async function createSource(projectId: string, filename: string) {
+  async function createSource(projectId: string, filename: string, knowledgeBaseId?: string) {
     const { db } = database;
-    const [base] = await db
-      .insert(knowledgeBases)
-      .values({ projectId, name: filename })
-      .returning();
-    const [document] = await db.insert(documents).values({ knowledgeBaseId: base.id }).returning();
+    if (!knowledgeBaseId) {
+      const [base] = await db
+        .insert(knowledgeBases)
+        .values({ projectId, name: filename })
+        .returning();
+      knowledgeBaseId = base.id;
+    }
+    const [document] = await db.insert(documents).values({ knowledgeBaseId }).returning();
     const [version] = await db
       .insert(documentVersions)
       .values({
@@ -53,6 +58,313 @@ describe("evaluation dataset management", () => {
       .returning();
     return version.id;
   }
+
+  it("imports the portable DemoShop dataset with all 42 cases and exact document-version links", async () => {
+    const { db } = database;
+    const [project] = await db.insert(projects).values({ name: "DemoShop import" }).returning();
+    const [dataset] = await db
+      .insert(evaluationDatasets)
+      .values({ projectId: project.id, name: "DemoShop" })
+      .returning();
+    const [base] = await db
+      .insert(knowledgeBases)
+      .values({ projectId: project.id, name: "DemoShop policies" })
+      .returning();
+    const fixtureDir = new URL("../../../../../poc/knowledge-base/", import.meta.url);
+    const sourceIds = new Map<string, string>();
+    for (const filename of (await readdir(fixtureDir)).filter((name) => name.endsWith(".md"))) {
+      sourceIds.set(filename, await createSource(project.id, filename, base.id));
+    }
+    const contents = await readFile(
+      new URL("../../../../../docs/evaluation/datasets/demoshop-v1.json", import.meta.url),
+      "utf8",
+    );
+    const fixture = readEvaluationDatasetImport(JSON.parse(contents));
+    expect(fixture.cases).toHaveLength(42);
+    expect(new Set(fixture.cases.map(({ category }) => category))).toEqual(
+      new Set(["normal", "ambiguous", "out-of-scope", "adversarial"]),
+    );
+    expect(new Set(fixture.cases.map(({ question }) => question)).size).toBe(42);
+    const versions = `${project.id}/evaluation-datasets/${dataset.id}/versions`;
+    const imported = await fetch(
+      `${database.baseUrl}/projects/${versions}/import?knowledgeBaseId=${base.id}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: contents,
+      },
+    );
+    expect(imported.status).toBe(201);
+    const version = await imported.json();
+    expect(version).toMatchObject({ version: 1, datasetId: dataset.id });
+    const saved = await (await request(`${versions}/${version.id}/cases`)).json();
+    expect(saved).toEqual(
+      fixture.cases.map(({ expectedRelevantSources, ...testCase }, position) => {
+        const ids =
+          expectedRelevantSources
+            ?.map(({ filename }) => {
+              const id = sourceIds.get(filename);
+              if (!id) throw new Error("Unknown fixture filename.");
+              return id;
+            })
+            .sort() ?? null;
+        return {
+          ...testCase,
+          id: expect.any(String),
+          caseId: expect.any(String),
+          datasetVersionId: version.id,
+          position,
+          expectedRelevantSourceIds: ids,
+          safetyConstraint: testCase.safetyConstraint ?? null,
+        };
+      }),
+    );
+    expect(new Set(saved.map(({ caseId }: { caseId: string }) => caseId)).size).toBe(42);
+    expect(
+      saved.some(
+        ({ expectedRelevantSourceIds }: { expectedRelevantSourceIds: string[] | null }) =>
+          expectedRelevantSourceIds?.length === 3,
+      ),
+    ).toBe(true);
+  });
+
+  it("publishes a new snapshot from JSON with direct UUIDs and preserves unlabeled and empty relevance", async () => {
+    const { db } = database;
+    const [project] = await db.insert(projects).values({ name: "JSON import" }).returning();
+    const [dataset] = await db
+      .insert(evaluationDatasets)
+      .values({ projectId: project.id, name: "Cases" })
+      .returning();
+    const source = await createSource(project.id, "returns.txt");
+    const versions = `${project.id}/evaluation-datasets/${dataset.id}/versions`;
+    const initial = await request(versions, "POST", { cases: [{ question: "Original question" }] });
+    expect(initial.status).toBe(201);
+    const original = await initial.json();
+    const originalCases = await (await request(`${versions}/${original.id}/cases`)).json();
+    const imported = await request(versions + "/import", "POST", {
+      cases: [
+        {
+          question: "  Return window?  ",
+          expectedAnswer: " 30 days ",
+          expectedRelevantSourceIds: [source],
+          scoringConfig: { method: "deterministic", rule: "exact_match" },
+          tags: ["Returns"],
+        },
+        { question: "Unrelated question", expectedRelevantSources: [] },
+        { question: "Unlabeled question", expectedRelevantSources: null },
+        { question: "Another unlabeled question" },
+      ],
+    });
+    expect(imported.status).toBe(201);
+    const next = await imported.json();
+    expect(next.version).toBe(2);
+    const rows = await (await request(`${versions}/${next.id}/cases`)).json();
+    expect(rows).toMatchObject([
+      {
+        question: "Return window?",
+        expectedAnswer: "30 days",
+        expectedRelevantSourceIds: [source],
+        scoringConfig: { method: "deterministic", rule: "exact_match", caseSensitive: true },
+        position: 0,
+      },
+      { expectedRelevantSourceIds: [], position: 1 },
+      { expectedRelevantSourceIds: null, position: 2 },
+      { expectedRelevantSourceIds: null, position: 3 },
+    ]);
+    await expect((await request(`${versions}/${original.id}/cases`)).json()).resolves.toEqual(
+      originalCases,
+    );
+    expect(rows[0].caseId).not.toBe(originalCases[0].caseId);
+  });
+
+  it("rejects malformed JSON, incorrect field types, and invalid expectations without publishing any cases", async () => {
+    const { db } = database;
+    const [project] = await db.insert(projects).values({ name: "Import validation" }).returning();
+    const [dataset] = await db
+      .insert(evaluationDatasets)
+      .values({ projectId: project.id, name: "Cases" })
+      .returning();
+    const versions = `${project.id}/evaluation-datasets/${dataset.id}/versions`;
+    const importPath = versions + "/import";
+    const valid = { question: "Valid case" };
+    const invalid = [
+      { cases: [valid, { question: 17 }] },
+      { cases: [{ ...valid, expectedAnswer: false }] },
+      { cases: [{ ...valid, expectedOutcome: "unknown" }] },
+      { cases: [{ ...valid, tags: ["tag", "TAG"] }] },
+      {
+        cases: [
+          {
+            ...valid,
+            scoringConfig: { method: "deterministic", rule: "exact_match", caseSensitive: "true" },
+          },
+        ],
+      },
+      { cases: [{ ...valid, expectedRelevantSourceIds: [], expectedRelevantSources: [] }] },
+      {
+        cases: [{ ...valid, expectedRelevantSources: [{ filename: "returns.txt", version: "1" }] }],
+      },
+      {
+        cases: [
+          {
+            ...valid,
+            expectedRelevantSources: Array.from({ length: 2 }, () => ({
+              filename: "returns.txt",
+              version: 1,
+            })),
+          },
+        ],
+      },
+      { cases: [{ ...valid, unexpected: true }] },
+      { cases: [{ ...valid, caseId: randomUUID() }] },
+      { cases: [] },
+      {},
+      [valid],
+    ];
+    for (const body of invalid) {
+      const response = await request(importPath, "POST", body);
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: "INVALID_EVALUATION_DATASET_IMPORT" },
+      });
+    }
+    const missingExpectation = await request(importPath, "POST", {
+      cases: [
+        valid,
+        {
+          question: "Needs expected answer",
+          scoringConfig: { method: "deterministic", rule: "exact_match" },
+        },
+      ],
+    });
+    expect(missingExpectation.status).toBe(400);
+    await expect(missingExpectation.json()).resolves.toMatchObject({
+      error: { code: "INVALID_EVALUATION_SCORING_EXPECTATION" },
+    });
+    const url = `${database.baseUrl}/projects/${importPath}`;
+    for (const [body, contentType, status, code] of [
+      ['{"cases":[', "application/json", 400, "INVALID_JSON"],
+      [
+        JSON.stringify({ cases: [valid] }),
+        "text/plain",
+        415,
+        "INVALID_EVALUATION_IMPORT_CONTENT_TYPE",
+      ],
+      [
+        JSON.stringify({ cases: [{ question: "a".repeat(100 * 1024) }] }),
+        "application/json",
+        413,
+        "BODY_TOO_LARGE",
+      ],
+    ] as const) {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": contentType },
+        body,
+      });
+      expect(response.status).toBe(status);
+      await expect(response.json()).resolves.toMatchObject({ error: { code } });
+    }
+    await expect((await request(versions)).json()).resolves.toEqual([]);
+  });
+
+  it("rejects missing, ambiguous, deleted, or foreign source references atomically", async () => {
+    const { db } = database;
+    const [project, other] = await db
+      .insert(projects)
+      .values([{ name: "Import source owner" }, { name: "Other" }])
+      .returning();
+    const [dataset] = await db
+      .insert(evaluationDatasets)
+      .values({ projectId: project.id, name: "Sources" })
+      .returning();
+    const [base, foreignBase] = await db
+      .insert(knowledgeBases)
+      .values([
+        { projectId: project.id, name: "Policies" },
+        { projectId: other.id, name: "Other policies" },
+      ])
+      .returning();
+    const active = await createSource(project.id, "active.txt", base.id);
+    const deleted = await createSource(project.id, "deleted.txt", base.id);
+    await db
+      .update(documentVersions)
+      .set({ deletedAt: new Date() })
+      .where(eq(documentVersions.id, deleted));
+    await createSource(project.id, "ambiguous.txt", base.id);
+    await createSource(project.id, "ambiguous.txt", base.id);
+    const foreign = await createSource(other.id, "foreign.txt", foreignBase.id);
+    const versions = `${project.id}/evaluation-datasets/${dataset.id}/versions`;
+    const importPath = versions + "/import";
+    const inBase = importPath + "?knowledgeBaseId=" + base.id;
+    const portable = (filename: string, version = 1) => ({
+      question: "Portable source",
+      expectedRelevantSources: [{ filename, version }],
+    });
+    const valid = { question: "Valid source", expectedRelevantSourceIds: [active] };
+    const checks = [
+      [
+        importPath,
+        { cases: [portable("active.txt")] },
+        400,
+        "EVALUATION_IMPORT_KNOWLEDGE_BASE_REQUIRED",
+      ],
+      [
+        importPath + "?knowledgeBaseId=wrong",
+        { cases: [valid] },
+        400,
+        "INVALID_EVALUATION_IMPORT_KNOWLEDGE_BASE",
+      ],
+      [
+        importPath + "?knowledgeBaseId=" + foreignBase.id,
+        { cases: [portable("foreign.txt")] },
+        404,
+        "KNOWLEDGE_BASE_NOT_FOUND",
+      ],
+      [
+        importPath,
+        { cases: [valid, { question: "Foreign source", expectedRelevantSourceIds: [foreign] }] },
+        400,
+        "INVALID_EVALUATION_SOURCE_REFERENCE",
+      ],
+      ...[
+        portable("missing.txt"),
+        portable("deleted.txt"),
+        portable("ambiguous.txt"),
+        portable("active.txt", 2),
+      ].map(
+        (item) =>
+          [inBase, { cases: [valid, item] }, 400, "INVALID_EVALUATION_IMPORT_SOURCE"] as const,
+      ),
+    ] as const;
+    for (const [path, data, status, code] of checks) {
+      const response = await request(path, "POST", data);
+      expect(response.status).toBe(status);
+      await expect(response.json()).resolves.toMatchObject({ error: { code } });
+    }
+    await expect((await request(versions)).json()).resolves.toEqual([]);
+  });
+
+  it("preserves positions across batched case inserts in a larger JSON import", async () => {
+    const { db } = database;
+    const [project] = await db.insert(projects).values({ name: "Larger import" }).returning();
+    const [dataset] = await db
+      .insert(evaluationDatasets)
+      .values({ projectId: project.id, name: "Cases" })
+      .returning();
+    const versions = `${project.id}/evaluation-datasets/${dataset.id}/versions`;
+    const cases = Array.from({ length: 501 }, (_, index) => ({ question: `Question ${index}` }));
+    const response = await request(versions + "/import", "POST", { cases });
+    expect(response.status).toBe(201);
+    const version = await response.json();
+    const rows = await (await request(`${versions}/${version.id}/cases`)).json();
+    expect(
+      rows.map(({ question, position }: { question: string; position: number }) => ({
+        question,
+        position,
+      })),
+    ).toEqual(cases.map((testCase, position) => ({ ...testCase, position })));
+  });
 
   it("creates, lists, views, renames, and deletes a dataset in its project", async () => {
     const [project, other] = await database.db

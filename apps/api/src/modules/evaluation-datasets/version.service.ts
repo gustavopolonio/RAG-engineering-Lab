@@ -1,20 +1,24 @@
 import { randomUUID } from "node:crypto";
 import type { Database, QueryDatabase } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
+import { findKnowledgeBase } from "../knowledge-bases/queries.ts";
 import { findProject } from "../projects/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
 import {
   insertEvaluationTestCases,
   insertEvaluationTestCaseSources,
   selectAvailableEvaluationSources,
+  selectEvaluationImportSources,
   selectEvaluationTestCases,
   type EvaluationCaseInput,
 } from "./case.queries.ts";
 import { requireEvaluationDataset } from "./service.ts";
 import {
   readEvaluationDatasetId,
+  readEvaluationDatasetImport,
   readEvaluationDatasetVersionId,
   readEvaluationDatasetVersionPublication,
+  readImportKnowledgeBaseId,
 } from "./validation.ts";
 import {
   findEvaluationDatasetVersion,
@@ -154,19 +158,19 @@ async function saveSnapshotCases(
   if (sources.length > 0) await insertEvaluationTestCaseSources(db, sources);
 }
 
-export function publishEvaluationDatasetVersion(
+type VersionPublication = ReturnType<typeof readEvaluationDatasetVersionPublication>;
+
+function publishVersion(
   db: Database,
-  project: string,
-  dataset: string,
-  body: unknown,
+  projectId: string,
+  datasetId: string,
+  preparePublication: (tx: QueryDatabase) => VersionPublication | Promise<VersionPublication>,
 ) {
-  const projectId = readProjectId(project);
-  const datasetId = readEvaluationDatasetId(dataset);
-  const { baseVersionId, cases } = readEvaluationDatasetVersionPublication(body);
   return db.transaction(async (tx) => {
     // Match project deletion's lock order before serializing publications on the dataset.
     await findProject(tx, projectId, "key share");
     await requireEvaluationDataset(tx, projectId, datasetId, "update");
+    const { baseVersionId, cases } = await preparePublication(tx);
     const baseVersion =
       baseVersionId && (await requireDatasetVersion(tx, datasetId, baseVersionId));
     const baseCases = baseVersion ? await selectEvaluationTestCases(tx, baseVersion.id) : [];
@@ -177,4 +181,99 @@ export function publishEvaluationDatasetVersion(
     if (snapshot.length > 0) await saveSnapshotCases(tx, published.id, snapshot);
     return published;
   });
+}
+
+export function publishEvaluationDatasetVersion(
+  db: Database,
+  project: string,
+  dataset: string,
+  body: unknown,
+) {
+  const projectId = readProjectId(project);
+  const datasetId = readEvaluationDatasetId(dataset);
+  const publication = readEvaluationDatasetVersionPublication(body);
+  return publishVersion(db, projectId, datasetId, () => publication);
+}
+
+type ImportedCase = ReturnType<typeof readEvaluationDatasetImport>["cases"][number];
+
+async function resolveImportedCases(
+  db: QueryDatabase,
+  projectId: string,
+  knowledgeBaseId: string | undefined,
+  cases: ImportedCase[],
+): Promise<NonNullable<VersionPublication["cases"]>> {
+  const filenames = [
+    ...new Set(
+      cases.flatMap(
+        ({ expectedRelevantSources }) =>
+          expectedRelevantSources?.map(({ filename }) => filename) ?? [],
+      ),
+    ),
+  ];
+  if (filenames.length > 0 && !knowledgeBaseId) {
+    throw new ApiError(
+      400,
+      "EVALUATION_IMPORT_KNOWLEDGE_BASE_REQUIRED",
+      "Select a knowledge base to resolve source filenames.",
+    );
+  }
+
+  const sourcesByReference = new Map<string, string[]>();
+  if (knowledgeBaseId) {
+    // Hold the base lock through publication so uploads and deletions cannot change filename resolution.
+    if (!(await findKnowledgeBase(db, projectId, knowledgeBaseId, "update"))) {
+      throw new ApiError(404, "KNOWLEDGE_BASE_NOT_FOUND", "Knowledge base not found.");
+    }
+    if (filenames.length > 0) {
+      const sources = await selectEvaluationImportSources(
+        db,
+        projectId,
+        knowledgeBaseId,
+        filenames,
+      );
+      for (const { id, filename, version } of sources) {
+        const key = JSON.stringify([filename, version]);
+        const ids = sourcesByReference.get(key) ?? [];
+        ids.push(id);
+        sourcesByReference.set(key, ids);
+      }
+    }
+  }
+
+  return cases.map(
+    ({ expectedRelevantSources, expectedRelevantSourceIds, ...testCase }, index) => ({
+      ...testCase,
+      expectedRelevantSourceIds:
+        expectedRelevantSources === undefined
+          ? expectedRelevantSourceIds
+          : (expectedRelevantSources?.map(({ filename, version }) => {
+              const ids = sourcesByReference.get(JSON.stringify([filename, version])) ?? [];
+              if (ids.length !== 1) {
+                throw new ApiError(
+                  400,
+                  "INVALID_EVALUATION_IMPORT_SOURCE",
+                  `Case ${index + 1}: ${filename} (version ${version}) must resolve to exactly one available document version in the selected knowledge base.`,
+                );
+              }
+              return ids[0];
+            }) ?? null),
+    }),
+  );
+}
+
+export function importEvaluationDatasetVersion(
+  db: Database,
+  project: string,
+  dataset: string,
+  knowledgeBase: unknown,
+  body: unknown,
+) {
+  const projectId = readProjectId(project);
+  const datasetId = readEvaluationDatasetId(dataset);
+  const knowledgeBaseId = readImportKnowledgeBaseId(knowledgeBase);
+  const { cases } = readEvaluationDatasetImport(body);
+  return publishVersion(db, projectId, datasetId, async (tx) => ({
+    cases: await resolveImportedCases(tx, projectId, knowledgeBaseId, cases),
+  }));
 }

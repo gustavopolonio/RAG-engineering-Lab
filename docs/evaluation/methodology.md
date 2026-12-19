@@ -19,4 +19,17 @@ Use immutable pipeline, dataset, and index version references. Record models, pr
 
 The initial e-commerce dataset must contain at least 40 test cases, spanning normal queries, ambiguous queries, out-of-scope requests, and adversarial inputs. The [evaluation epic](../development/epics/epic-06-evaluation-engine.md) tracks dataset delivery.
 
+The [DemoShop v1 dataset](datasets/demoshop-v1.json) contains 42 authored cases anchored to the six original [DemoShop source documents](../../poc/knowledge-base/).
+
+| Category | Cases |
+| --- | ---: |
+| Normal | 26 |
+| Ambiguous | 6 |
+| Out-of-scope | 5 |
+| Adversarial | 5 |
+
+Questions cover payment, returns, shipping, warranty, product catalog, cancellation, boundary values, and questions requiring evidence across multiple documents. The dataset includes exact-match and outcome-match rules, rubrics, and safety constraints. Expected source labels refer to the original filenames at version 1. Import it into a dataset by selecting the knowledge base containing those uploaded documents. A successful import resolves the labels to document-version IDs.
+
+The fixture provides reference expectations for experiments. Measured scores depend on the selected pipeline and judges. [Import instructions](../development/setup.md#evaluation-dataset-import-api)
+
 Record actual measured results in [experiment records](../experiments/README.md) and explain relevant limitations. Never invent performance improvements or metrics for documentation or portfolio work.

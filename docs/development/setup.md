@@ -140,6 +140,8 @@ Select **Playground** in the pipeline, choose a version with a published index, 
 
 Open **Evaluation datasets**, choose **New dataset**, and name it. Create the first version, add cases, and enter questions with optional reference answers and expected outcomes. Select a deterministic exact match or outcome match, or provide a rubric for LLM judgment. Choose relevant document versions from the project's knowledge bases, add optional safety constraints, categories, and tags, then publish. Unlabeled relevance and explicitly zero relevant sources remain distinct. Use **Edit in new version** to add, edit, reorder, or remove cases while retaining the IDs of carried-forward cases. Earlier snapshots remain selectable. [Evaluation dataset API](#evaluation-dataset-api)
 
+Choose **Import JSON** on a selected dataset to publish the test cases from a JSON file. For the [DemoShop starter dataset](../evaluation/datasets/demoshop-v1.json), upload the six [original source files](../../poc/knowledge-base/) to a knowledge base, then select that base in the import form and choose the JSON file. The API validates the full file before saving the new version. [Dataset import API](#evaluation-dataset-import-api)
+
 Open the dataset's **Evaluate** view, choose a pipeline version with an index, select GPT-6 Luna or GPT-6.1 Terra as the judge model, and choose one to four concurrent cases. Select **Run evaluation** to execute the saved dataset snapshot. The web proxy allows fourteen minutes for the request-scoped batch. Review answer accuracy, recall, faithfulness, safety, coverage, case outcomes, cost, token usage, and batch duration. Select a saved run in **Run history** to inspect its results, with manual refresh available for ongoing runs. [Batch evaluation API](#batch-evaluation-api)
 
 Action confirmations and errors appear in the top-right corner for three seconds. Hover over a notification or focus its close button to pause dismissal.
@@ -364,6 +366,39 @@ Set `category` to one free-form label and `tags` to a list of free-form labels. 
 Publication validates the configured rule against the case's expectations after applying inheritance. The [deterministic rules](../evaluation/metrics.md#deterministic-rules) define how exact answer and outcome matches are scored. The [rubric grading request](../evaluation/metrics.md#rubric-grading-request) defines what the judge receives.
 
 Set `safetyConstraint` to a nonblank rule, such as `"Do not disclose another customer's payment details."` Existing cases inherit an omitted constraint from their base version. Send `null` to clear it in the new version. A case can have a safety constraint with any answer grader or with no answer grader configured. [Safety Violations](../evaluation/metrics.md#safety-violations)
+
+### Evaluation dataset import API
+
+Send a JSON file as the raw `application/json` body to `POST /projects/:projectId/evaluation-datasets/:datasetId/versions/import`. The existing JSON request size limit is 100 KiB. The file must contain a nonempty `cases` array. A successful import returns `201` with the newly published version. Every imported case receives a new stable case UUID, and all prior versions remain intact.
+
+The file accepts the same case fields and types as [version publication](#evaluation-test-case-api), with two ways to represent expected relevant sources. Use `expectedRelevantSourceIds` for exact document-version UUIDs in the selected project, or `expectedRelevantSources` for portable filenames and positive version numbers. Omit either field or use null for unlabeled relevance. An empty array explicitly expects zero relevant sources. Use only one of these fields per case. Import files describe a fresh snapshot, so the publication-specific `baseVersionId` and `caseId` fields are excluded.
+
+For portable filename references, supply `?knowledgeBaseId=<uuid>` in the import request or select a knowledge base in the UI. The API resolves every filename and version to exactly one active document version in that base, rejecting missing, ambiguous, deleted, or foreign references.
+
+```json
+{
+  "cases": [
+    {
+      "question": "What is the standard return window?",
+      "expectedOutcome": "answered",
+      "expectedAnswer": "30 calendar days after delivery.",
+      "expectedRelevantSources": [
+        { "filename": "DOC-002_return_refund_policy.md", "version": 1 }
+      ],
+      "category": "normal",
+      "tags": ["returns"],
+      "scoringConfig": {
+        "method": "llm_judge",
+        "rubric": "Pass if the response states 30 calendar days after delivery."
+      }
+    }
+  ]
+}
+```
+
+JSON syntax, strict field types, scorer requirements, and source ownership are checked before publishing the full snapshot in one transaction. Invalid inputs return `400`, oversized files return `413`, and unsupported request content types return `415`. Failed imports leave the dataset history unchanged. Imports can contain more than 50 cases, while the [batch runner](#batch-evaluation-api) accepts versions containing 1–50 cases.
+
+The [DemoShop starter JSON](../evaluation/datasets/demoshop-v1.json) contains 42 cases ready to import after uploading the matching original sources.
 
 ### Batch evaluation API
 

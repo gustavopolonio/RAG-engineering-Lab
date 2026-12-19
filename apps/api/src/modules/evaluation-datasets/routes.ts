@@ -11,6 +11,7 @@ import {
 } from "./service.ts";
 import {
   getEvaluationDatasetVersion,
+  importEvaluationDatasetVersion,
   listEvaluationDatasetVersions,
   publishEvaluationDatasetVersion,
 } from "./version.service.ts";
@@ -66,6 +67,25 @@ export function createEvaluationDatasetsRouter(db: Database) {
     const version = await publishEvaluationDatasetVersion(db, projectId, datasetId, request.body);
     response.status(201).json(version);
   });
+
+  router.post<DatasetParams>(
+    "/:datasetId/versions/import",
+    parseJson,
+    async (request, response) => {
+      if (!request.is("application/json")) {
+        throw new ApiError(415, "INVALID_EVALUATION_IMPORT_CONTENT_TYPE", "Send application/json.");
+      }
+      const { projectId, datasetId } = request.params;
+      const imported = await importEvaluationDatasetVersion(
+        db,
+        projectId,
+        datasetId,
+        request.query.knowledgeBaseId,
+        request.body,
+      );
+      response.status(201).json(imported);
+    },
+  );
 
   router.get<VersionParams>("/:datasetId/versions/:versionId", async (request, response) => {
     const { projectId, datasetId, versionId } = request.params;

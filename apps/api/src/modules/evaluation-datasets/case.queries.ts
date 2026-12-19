@@ -62,7 +62,7 @@ export async function findEvaluationTestCase(
   return testCase;
 }
 
-export function insertEvaluationTestCases(
+export async function insertEvaluationTestCases(
   db: QueryDatabase,
   datasetVersionId: string,
   cases: EvaluationCaseInput[],
@@ -95,10 +95,43 @@ export function insertEvaluationTestCases(
       relevantSourcesLabeled: expectedRelevantSourceIds !== null,
     }),
   );
+  const inserted: { id: string; caseId: string }[] = [];
+  // Keep each insert below PostgreSQL's bind-parameter limit for larger imports.
+  const rowsPerInsert = 500;
+  for (let offset = 0; offset < rows.length; offset += rowsPerInsert) {
+    inserted.push(
+      ...(await db
+        .insert(evaluationTestCases)
+        .values(rows.slice(offset, offset + rowsPerInsert))
+        .returning({ id: evaluationTestCases.id, caseId: evaluationTestCases.caseId })),
+    );
+  }
+  return inserted;
+}
+
+export function selectEvaluationImportSources(
+  db: QueryDatabase,
+  projectId: string,
+  knowledgeBaseId: string,
+  filenames: string[],
+) {
   return db
-    .insert(evaluationTestCases)
-    .values(rows)
-    .returning({ id: evaluationTestCases.id, caseId: evaluationTestCases.caseId });
+    .select({
+      id: documentVersions.id,
+      filename: documentVersions.filename,
+      version: documentVersions.version,
+    })
+    .from(documentVersions)
+    .innerJoin(documents, eq(documentVersions.documentId, documents.id))
+    .innerJoin(knowledgeBases, eq(documents.knowledgeBaseId, knowledgeBases.id))
+    .where(
+      and(
+        eq(knowledgeBases.projectId, projectId),
+        eq(knowledgeBases.id, knowledgeBaseId),
+        inArray(documentVersions.filename, filenames),
+        isNull(documentVersions.deletedAt),
+      ),
+    );
 }
 
 export function selectAvailableEvaluationSources(
