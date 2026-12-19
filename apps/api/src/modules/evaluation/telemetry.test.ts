@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProviderCall } from "../../ai/telemetry.ts";
-import { summarizeEvaluationTelemetry } from "./telemetry.ts";
+import { summarizeBatchTelemetry, summarizeEvaluationTelemetry } from "./telemetry.ts";
 
 function completedCall(model: string, estimatedCost: number, outputTokens: number): ProviderCall {
   return {
@@ -89,6 +89,47 @@ describe("evaluation telemetry", () => {
       pipeline: { totals: { estimatedCost: { amount: 0.0000002, currency: "USD" } } },
       judges: { totals: { estimatedCost: { amount: 0, currency: "USD" } } },
       totalEstimatedCost: { amount: 0.0000002, currency: "USD" },
+    });
+  });
+
+  it("aggregates batch usage and costs across successful and failed executions", () => {
+    const success = summarizeEvaluationTelemetry(
+      { latencyMs: 75, calls: { queryEmbedding: [embedding], generation: [generation] } },
+      { accuracy: [accuracy], faithfulness: [], safety: [] },
+    );
+    const failure = summarizeEvaluationTelemetry(
+      { latencyMs: null, calls: { queryEmbedding: [embedding], generation: [generation] } },
+      { accuracy: [], faithfulness: [], safety: [] },
+    );
+    expect(summarizeBatchTelemetry([success, failure])).toMatchObject({
+      pipeline: {
+        inputTokens: 40,
+        outputTokens: 16,
+        estimatedCost: { amount: expect.closeTo(0.0000104, 12) },
+      },
+      judges: { inputTokens: 10, outputTokens: 4, estimatedCost: { amount: 0.000003 } },
+      total: {
+        inputTokens: 50,
+        outputTokens: 20,
+        estimatedCost: { amount: expect.closeTo(0.0000134, 12) },
+      },
+    });
+    const unknown = summarizeEvaluationTelemetry(
+      {
+        latencyMs: null,
+        calls: {
+          queryEmbedding: [
+            { status: "failed", telemetry: { model: "text-embedding-3-small", latencyMs: 30 } },
+          ],
+          generation: [],
+        },
+      },
+      { accuracy: [], faithfulness: [], safety: [] },
+    );
+    expect(summarizeBatchTelemetry([success, unknown])).toMatchObject({
+      pipeline: { inputTokens: null, estimatedCost: null },
+      judges: { inputTokens: 10, outputTokens: 4, estimatedCost: { amount: 0.000003 } },
+      total: { inputTokens: null, estimatedCost: null },
     });
   });
 });

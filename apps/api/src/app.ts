@@ -6,6 +6,7 @@ import { handleApiError, routeNotFound } from "./http/errors.ts";
 import { logRequest } from "./http/request-logging.ts";
 import { createDocumentsRouter } from "./modules/documents/routes.ts";
 import { createEvaluationDatasetsRouter } from "./modules/evaluation-datasets/routes.ts";
+import { createEvaluationRouter } from "./modules/evaluation/routes.ts";
 import { createGenerationRouter } from "./modules/generation/routes.ts";
 import { createKnowledgeBasesRouter } from "./modules/knowledge-bases/routes.ts";
 import { createPipelinesRouter } from "./modules/pipelines/routes.ts";
@@ -36,6 +37,7 @@ export function createApp(
   app.use("/projects/:projectId/generation", createGenerationRouter(db, openaiClient));
   app.use("/projects/:projectId/pipelines", createPipelinesRouter(db, openaiClient));
   app.use("/projects/:projectId/evaluation-datasets", createEvaluationDatasetsRouter(db));
+  app.use("/projects/:projectId/evaluations", createEvaluationRouter(db, openaiClient));
   app.use(
     "/projects/:projectId/knowledge-bases/:knowledgeBaseId/documents",
     createDocumentsRouter(db, documentStorageDirectory, openaiClient),

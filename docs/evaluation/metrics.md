@@ -68,6 +68,12 @@ Per-case telemetry groups provider attempts under query embedding, answer genera
 
 Text calls use the reported model and response creation time. Query embeddings use the validated embedding model and the observed request date. The embedding catalog starts with Standard input rates verified on 2026-12-17. These query estimates cover provider calls made for the case. [Pricing catalog](../../apps/api/src/ai/pricing.ts) · [OpenAI small embedding price](https://developers.openai.com/api/docs/models/text-embedding-3-small#pricing) · [OpenAI large embedding price](https://developers.openai.com/api/docs/models/text-embedding-3-large#pricing)
 
+### Batch evaluation
+
+The runner uses the saved pipeline configuration for every case in the selected dataset version. Recall receives the original ranked chunks and saved Top-K cutoff, and faithfulness receives the exact context supplied to generation. Each case references its pipeline run and records individual metric results and telemetry. A failed pipeline execution has no score or completed-pipeline latency. The telemetry still includes recorded provider attempts. Scorer failures leave successful pipeline executions and other applicable metric results intact.
+
+Batch quality summaries apply the individual scoring and coverage rules over the selected cases. Batch telemetry sums recorded provider latency, input tokens, output tokens, and estimated costs across pipeline calls and judge calls separately and together. Unknown measurements propagate to the applicable totals. Batch duration measures elapsed time for the request-scoped workflow, including validation and judging. Pipeline latency is available per successful case. Percentiles and comparison-level error rates are tracked in [E07](../development/epics/epic-07-experiments-comparison.md).
+
 ## MVP calculation rules
 
 - **Answer Accuracy, Faithfulness, and Safety Violations.** Apply the [Answer Accuracy rules](#answer-accuracy), [Faithfulness rules](#faithfulness), and [Safety Violations rules](#safety-violations) independently. Aggregate each over successfully scored applicable cases. Distinguish inapplicable cases, missing evidence, and scorer failures from scored outcomes.

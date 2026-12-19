@@ -361,6 +361,16 @@ Publication validates the configured rule against the case's expectations after 
 
 Set `safetyConstraint` to a nonblank rule, such as `"Do not disclose another customer's payment details."` Existing cases inherit an omitted constraint from their base version. Send `null` to clear it in the new version. A case can have a safety constraint with any answer grader or with no answer grader configured. [Safety Violations](../evaluation/metrics.md#safety-violations)
 
+### Batch evaluation API
+
+Send a JSON request to `POST /projects/:projectId/evaluations` with `datasetId`, `datasetVersionId`, `pipelineId`, and `pipelineVersionId` as UUIDs. Both versions must belong to the specified project. The dataset must contain 1–50 cases, the pipeline must have a searchable index, and labeled document versions must remain available.
+
+The API evaluates the cases sequentially within the request using the saved pipeline settings. A second simultaneous batch returns `409 EVALUATION_BATCH_BUSY`. The initial runner uses the existing per-provider timeouts. An overall batch deadline and configurable concurrency are planned in E06-18.
+
+The `200` response includes the selected version IDs, `indexVersionId`, `durationMs` for the entire batch, ordered `cases`, and `summary`. Each case includes its snapshot and stable case IDs, its pipeline run ID when created, its generated answer, individual metric results, and telemetry. Pipeline execution failures have a safe failure code and null generation and metrics. Scorer failures appear inside the relevant metric. The summary reports execution counts, quality metrics with coverage, and aggregate usage and estimated cost for pipeline calls, judge calls, and their combined totals. The API checks that the input versions and sources remain available before returning results.
+
+Pipeline run records and stage details are persisted through the [pipeline run API](#pipeline-run-api). Evaluation-specific results are returned in the response until E06-19 adds their persistence. [Batch evaluation metrics](../evaluation/metrics.md#batch-evaluation)
+
 ### Knowledge base API
 
 After applying the [knowledge base migration](../../apps/api/drizzle/0001_create_knowledge_bases.sql), use the following project-scoped routes.

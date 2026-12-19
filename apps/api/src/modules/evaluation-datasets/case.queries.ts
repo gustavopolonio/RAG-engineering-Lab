@@ -32,12 +32,17 @@ const caseFields = {
     ) end`,
 };
 
-export function selectEvaluationTestCases(db: QueryDatabase, datasetVersionId: string) {
-  return db
+export function selectEvaluationTestCases(
+  db: QueryDatabase,
+  datasetVersionId: string,
+  limit?: number,
+) {
+  const query = db
     .select(caseFields)
     .from(evaluationTestCases)
     .where(eq(evaluationTestCases.datasetVersionId, datasetVersionId))
     .orderBy(asc(evaluationTestCases.position));
+  return limit === undefined ? query : query.limit(limit);
 }
 
 export async function findEvaluationTestCase(
