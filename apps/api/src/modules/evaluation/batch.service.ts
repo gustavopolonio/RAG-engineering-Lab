@@ -19,31 +19,58 @@ import { summarizeBatchTelemetry } from "./telemetry.ts";
 import { readEvaluationBatchInput } from "./validation.ts";
 
 const maxBatchCases = 50;
+const batchAdmissionDeadlineMs = 10 * 60_000;
 let batchRunning = false;
 
-type CaseResult = Awaited<ReturnType<ReturnType<typeof createEvaluationCaseService>>>;
+type EvaluatedCase = Awaited<ReturnType<ReturnType<typeof createEvaluationCaseService>>>;
+
+function notRunCase(testCase: { id: string; caseId: string }) {
+  return {
+    testCaseId: testCase.id,
+    caseId: testCase.caseId,
+    pipelineRunId: null,
+    status: "not_run" as const,
+    failureCode: "EVALUATION_BATCH_TIMEOUT",
+    generation: null,
+    metrics: null,
+    telemetry: null,
+  };
+}
+
+type CaseResult = EvaluatedCase | ReturnType<typeof notRunCase>;
 
 function summarizeBatch(results: readonly CaseResult[], topK: number) {
-  const executionFailed = { status: "execution_failed" } as const;
   const failedCases = results.filter(({ status }) => status === "execution_failed").length;
+  const notRunCases = results.filter(({ status }) => status === "not_run").length;
   return {
     totalCases: results.length,
-    completedCases: results.length - failedCases,
+    completedCases: results.length - failedCases - notRunCases,
     failedCases,
+    notRunCases,
     accuracy: summarizeAnswerAccuracy(
-      results.map(({ metrics }) => metrics?.accuracy ?? executionFailed),
+      results.map((result) =>
+        result.status === "completed" ? result.metrics.accuracy : { status: result.status },
+      ),
     ),
     recall: summarizeRetrievalRecallAtK(
       topK,
-      results.map(({ metrics }) => metrics?.recall ?? executionFailed),
+      results.map((result) =>
+        result.status === "completed" ? result.metrics.recall : { status: result.status },
+      ),
     ),
     faithfulness: summarizeFaithfulness(
-      results.map(({ metrics }) => metrics?.faithfulness ?? executionFailed),
+      results.map((result) =>
+        result.status === "completed" ? result.metrics.faithfulness : { status: result.status },
+      ),
     ),
     safety: summarizeSafetyViolations(
-      results.map(({ metrics }) => metrics?.safety ?? executionFailed),
+      results.map((result) =>
+        result.status === "completed" ? result.metrics.safety : { status: result.status },
+      ),
     ),
-    telemetry: summarizeBatchTelemetry(results.map(({ telemetry }) => telemetry)),
+    telemetry: summarizeBatchTelemetry(
+      results.flatMap(({ telemetry }) => (telemetry === null ? [] : [telemetry])),
+    ),
   };
 }
 
@@ -53,12 +80,13 @@ export function createEvaluationBatchService(db: Database, client?: OpenAI) {
   return async function runEvaluationBatch(project: string, body: unknown) {
     const projectId = readProjectId(project);
     const input = readEvaluationBatchInput(body);
-    const { datasetId, datasetVersionId, pipelineId, pipelineVersionId } = input;
+    const { datasetId, datasetVersionId, pipelineId, pipelineVersionId, concurrency } = input;
     if (batchRunning) {
       throw new ApiError(409, "EVALUATION_BATCH_BUSY", "Another evaluation batch is running.");
     }
     batchRunning = true;
     const startedAt = performance.now();
+    const deadlineAt = startedAt + batchAdmissionDeadlineMs;
     try {
       const datasetVersion = await getEvaluationDatasetVersion(
         db,
@@ -107,25 +135,49 @@ export function createEvaluationBatchService(db: Database, client?: OpenAI) {
         }
       }
 
-      const results: CaseResult[] = [];
-      for (const testCase of cases) {
-        await requireAvailableInputs();
-        results.push(
-          await evaluateCase(
-            { projectId, pipelineId, versionId: pipelineVersionId },
-            testCase,
-            topK,
-          ),
-        );
+      await requireAvailableInputs();
+      const results: EvaluatedCase[] = [];
+      let nextIndex = 0;
+      let stopScheduling = false;
+
+      function canStartCase() {
+        return !stopScheduling && nextIndex < cases.length && performance.now() < deadlineAt;
+      }
+
+      async function worker() {
+        try {
+          while (canStartCase()) {
+            await requireAvailableInputs();
+            if (!canStartCase()) return;
+            // The shared counter is advanced synchronously before the evaluation awaits.
+            const index = nextIndex++;
+            results[index] = await evaluateCase(
+              { projectId, pipelineId, versionId: pipelineVersionId },
+              cases[index],
+              topK,
+            );
+          }
+        } catch (error) {
+          stopScheduling = true;
+          throw error;
+        }
+      }
+
+      const workers = Array.from({ length: Math.min(concurrency, cases.length) }, () => worker());
+      // Keep the admission slot until every active worker has settled, even if one fails.
+      const settled = await Promise.allSettled(workers);
+      for (const result of settled) {
+        if (result.status === "rejected") throw result.reason;
       }
       // A source or parent resource may have been deleted during provider calls.
       await requireAvailableInputs();
+      const orderedResults = cases.map((testCase, index) => results[index] ?? notRunCase(testCase));
       return {
         ...input,
         indexVersionId,
         durationMs: Math.round(performance.now() - startedAt),
-        cases: results,
-        summary: summarizeBatch(results, topK),
+        cases: orderedResults,
+        summary: summarizeBatch(orderedResults, topK),
       };
     } finally {
       batchRunning = false;

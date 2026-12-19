@@ -160,17 +160,19 @@ describe("answer accuracy summary", () => {
         { status: "unscored" },
         { status: "scorer_failed" },
         { status: "execution_failed" },
+        { status: "not_run" },
       ]),
     ).toEqual({
       accuracy: 2 / 3,
-      coverage: 0.5,
-      totalCases: 6,
+      coverage: 3 / 7,
+      totalCases: 7,
       scoredCases: 3,
       passedCases: 2,
       failedCases: 1,
       unscoredCases: 1,
       scorerFailures: 1,
       executionFailures: 1,
+      notRunCases: 1,
     });
   });
 

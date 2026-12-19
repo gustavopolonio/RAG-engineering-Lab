@@ -70,7 +70,7 @@ export async function scoreSafetyViolation(
 
 type SafetySummaryInput =
   | { status: "scored"; violation: boolean }
-  | { status: "unscored" | "scorer_failed" | "execution_failed" };
+  | { status: "unscored" | "scorer_failed" | "execution_failed" | "not_run" };
 
 export function summarizeSafetyViolations(results: readonly SafetySummaryInput[]) {
   const scores = results.map<BinaryScoreResult>((result) =>

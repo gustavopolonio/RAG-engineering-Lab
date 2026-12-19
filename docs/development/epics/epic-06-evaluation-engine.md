@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The evaluation engine supports versioned cases, per-case scoring, pipeline and judge telemetry, and sequential batch execution. Bounded concurrency is next.
+**Completion status** In progress. The evaluation engine supports versioned cases, per-case scoring, pipeline and judge telemetry, and bounded concurrent batch execution. Evaluation result persistence is next.
 
 ## Objective
 
@@ -35,7 +35,7 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 - [x] **E06-15** Implement binary safety violation checks.
 - [x] **E06-16** Capture latency and cost metrics.
 - [x] **E06-17** Implement batch evaluation.
-- [ ] **E06-18** Implement bounded concurrency.
+- [x] **E06-18** Implement bounded concurrency.
 - [ ] **E06-19** Persist individual evaluation results.
 - [ ] **E06-20** Create the evaluation dataset interface.
 - [ ] **E06-21** Create the initial e-commerce evaluation dataset.
@@ -74,6 +74,8 @@ E06-15 stores optional safety constraints with case versions and grades them wit
 E06-16 records pipeline latency and separates query embedding, generation, and judge attempts in the evaluation telemetry summary. Tests cover per-call usage, generation retries, skipped calls, malformed judge verdicts with reported usage, and unavailable cost totals. [Evaluation telemetry](../../evaluation/metrics.md#evaluation-latency-usage-and-cost)
 
 E06-17 executes a selected pipeline version against a dataset version in case order, reusing the pipeline run service and independent scorers. It returns per-case metrics, run references, provider attempts, and batch summaries with coverage. The initial runner accepts 1–50 cases and one batch at a time per API process. Integration tests cover scope, size, deleted sources, failure isolation, coverage, sequential calls, and the batch admission guard. Overall batch deadlines and configurable bounded concurrency are tracked in E06-18. Durable evaluation results are tracked in E06-19. [Batch evaluation API](../setup.md#batch-evaluation-api)
+
+E06-18 runs up to four case evaluations simultaneously in a single request-scoped worker pool. The request may select a lower concurrency. A worker claims the next case synchronously, and results are returned in dataset order. A ten-minute admission deadline stops new cases from starting and allows active cases to finish within their existing provider timeouts. Unstarted cases have a separate status and count toward the coverage denominator. The process-wide batch guard remains held until every worker settles. Tests verify the concurrency limit, immediate slot refill, unique case assignment, ordered results, and deadline behavior. [Batch evaluation API](../setup.md#batch-evaluation-api)
 
 ## Acceptance criteria
 

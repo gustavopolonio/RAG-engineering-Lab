@@ -80,16 +80,18 @@ describe("retrieval recall summary", () => {
         scoreRetrievalRecallAtK(null, ranked, 3),
         scoreRetrievalRecallAtK([], ranked, 3),
         { status: "execution_failed" },
+        { status: "not_run" },
       ]),
     ).toEqual({
       topK: 3,
       recall: 0.75,
-      coverage: 0.4,
-      totalCases: 5,
+      coverage: 2 / 6,
+      totalCases: 6,
       scoredCases: 2,
       unlabeledCases: 1,
       noRelevantSourceCases: 1,
       executionFailures: 1,
+      notRunCases: 1,
     });
   });
 

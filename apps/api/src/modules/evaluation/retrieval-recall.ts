@@ -70,7 +70,7 @@ export function scoreRetrievalRecallAtK(
 
 export function summarizeRetrievalRecallAtK(
   topK: number,
-  results: readonly (RecallResult | { status: "execution_failed" })[],
+  results: readonly (RecallResult | { status: "execution_failed" } | { status: "not_run" })[],
 ) {
   validateRankingOptions(topK);
   let totalScore = 0;
@@ -78,9 +78,14 @@ export function summarizeRetrievalRecallAtK(
   let unlabeledCases = 0;
   let noRelevantSourceCases = 0;
   let executionFailures = 0;
+  let notRunCases = 0;
   for (const result of results) {
     if (result.status === "execution_failed") {
       executionFailures++;
+      continue;
+    }
+    if (result.status === "not_run") {
+      notRunCases++;
       continue;
     }
     if (result.topK !== topK) {
@@ -106,5 +111,6 @@ export function summarizeRetrievalRecallAtK(
     unlabeledCases,
     noRelevantSourceCases,
     executionFailures,
+    notRunCases,
   };
 }

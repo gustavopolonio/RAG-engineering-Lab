@@ -11,6 +11,7 @@ import { knowledgeBases, pipelineRuns, projects } from "../../db/schema.ts";
 import { deleteDocumentVersion } from "../documents/deletion.service.ts";
 import { runDocumentIngestion } from "../documents/ingestion.service.ts";
 import { uploadDocument } from "../documents/upload.service.ts";
+import { selectEvaluationTestCases } from "../evaluation-datasets/case.queries.ts";
 import { createEvaluationDataset } from "../evaluation-datasets/service.ts";
 import { publishEvaluationDatasetVersion } from "../evaluation-datasets/version.service.ts";
 import { createPipeline } from "../pipelines/service.ts";
@@ -204,12 +205,13 @@ describe("batch evaluation", () => {
 
   it("evaluates cases in snapshot order and aggregates scores and provider attempts", async () => {
     const { scope, source, input, index } = await fixture();
-    const response = await run(scope.projectId, input);
+    const response = await run(scope.projectId, { ...input, concurrency: 1 });
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     const result = await response.json();
     expect(result).toMatchObject({
       ...input,
+      concurrency: 1,
       indexVersionId: index.id,
       durationMs: expect.any(Number),
       cases: [
@@ -274,6 +276,7 @@ describe("batch evaluation", () => {
         totalCases: 4,
         completedCases: 3,
         failedCases: 1,
+        notRunCases: 0,
         accuracy: { accuracy: 1, coverage: 0.5, scorerFailures: 1, executionFailures: 1 },
         recall: { recall: 1, coverage: 0.5, topK: 1, executionFailures: 1 },
         faithfulness: { faithfulness: 1, coverage: 0.5, executionFailures: 1 },
@@ -320,6 +323,9 @@ describe("batch evaluation", () => {
     });
     const [foreign] = await db.insert(projects).values({ name: "Foreign" }).returning();
     for (const [response, code] of [
+      [await run(scope.projectId, { ...input, concurrency: 5 }), "INVALID_EVALUATION_BATCH"],
+      [await run(scope.projectId, { ...input, concurrency: 0 }), "INVALID_EVALUATION_BATCH"],
+      [await run(scope.projectId, { ...input, concurrency: 2.5 }), "INVALID_EVALUATION_BATCH"],
       [
         await run(scope.projectId, { ...input, datasetVersionId: empty.id }),
         "INVALID_EVALUATION_BATCH_SIZE",
@@ -364,7 +370,7 @@ describe("batch evaluation", () => {
     });
     const accepted = run(scope.projectId, input);
     try {
-      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(provider).toHaveBeenCalled());
       const busy = await run(scope.projectId, input);
       expect(busy.status).toBe(409);
       await expect(busy.json()).resolves.toMatchObject({
@@ -375,5 +381,130 @@ describe("batch evaluation", () => {
     }
     expect((await accepted).status).toBe(200);
     expect((await run(scope.projectId, input)).status).toBe(200);
+  });
+
+  it("runs at most four cases concurrently, refills available slots, and returns snapshot order", async () => {
+    const { scope, input, dataset } = await fixture();
+    const questions = Array.from({ length: 7 }, (_, index) => `Question ${index}`);
+    const version = await publishEvaluationDatasetVersion(
+      database.db,
+      scope.projectId,
+      dataset.id,
+      {
+        cases: questions.map((question) => ({ question })),
+      },
+    );
+    const savedCases = await selectEvaluationTestCases(database.db, version.id);
+    const implementation = provider.getMockImplementation();
+    if (!implementation) throw new Error("Missing fixture provider.");
+    const started: string[] = [];
+    const completed: string[] = [];
+    const active = new Set<string>();
+    const releases = new Map<string, () => void>();
+    let maxActive = 0;
+    let drain = false;
+    provider.mockImplementation(async (url, options) => {
+      const request = JSON.parse(String(options?.body));
+      if (String(url).endsWith("/embeddings")) {
+        const question: string = request.input[0];
+        started.push(question);
+        active.add(question);
+        maxActive = Math.max(maxActive, active.size);
+      }
+      if (request.text?.format.name === "faithfulness_verdict") {
+        const { question } = JSON.parse(request.input) as { question: string };
+        if (!drain) await new Promise<void>((resolve) => releases.set(question, resolve));
+        completed.push(question);
+        active.delete(question);
+      }
+      return implementation(url, options);
+    });
+    const pending = run(scope.projectId, { ...input, datasetVersionId: version.id });
+    try {
+      await vi.waitFor(() => expect(releases.size).toBe(4));
+      expect(started).toHaveLength(4);
+      expect(started).toEqual(expect.arrayContaining(questions.slice(0, 4)));
+
+      // Finish a later case while the first three workers are still occupied.
+      releases.get(questions[3])?.();
+      await vi.waitFor(() => expect(releases.has(questions[4])).toBe(true));
+      expect(started).toHaveLength(5);
+      expect(completed).toEqual([questions[3]]);
+      expect(active.size).toBe(4);
+    } finally {
+      drain = true;
+      for (const release of releases.values()) release();
+    }
+    const response = await pending;
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(maxActive).toBe(4);
+    expect(started.sort()).toEqual([...questions].sort());
+    expect(completed.sort()).toEqual([...questions].sort());
+    expect(result).toMatchObject({
+      concurrency: 4,
+      cases: savedCases.map(({ id, caseId }) => ({ testCaseId: id, caseId, status: "completed" })),
+      summary: { totalCases: 7, completedCases: 7, failedCases: 0, notRunCases: 0 },
+    });
+  });
+
+  it("finishes active cases at the admission deadline and reports unstarted cases separately", async () => {
+    const { scope, input, dataset } = await fixture();
+    const version = await publishEvaluationDatasetVersion(
+      database.db,
+      scope.projectId,
+      dataset.id,
+      {
+        cases: [
+          {
+            question: unrelatedQuestion,
+            expectedOutcome: "insufficient_evidence",
+            scoringConfig: { method: "deterministic", rule: "outcome_match" },
+          },
+          { question: "Second case" },
+          { question: "Third case" },
+        ],
+      },
+    );
+    const realNow = performance.now.bind(performance);
+    let elapsed = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => realNow() + elapsed);
+    const implementation = provider.getMockImplementation();
+    if (!implementation) throw new Error("Missing fixture provider.");
+    provider.mockImplementationOnce(async (url, options) => {
+      const response = await implementation(url, options);
+      elapsed = 10 * 60_000;
+      return response;
+    });
+    try {
+      const response = await run(scope.projectId, {
+        ...input,
+        datasetVersionId: version.id,
+        concurrency: 1,
+      });
+      expect(response.status).toBe(200);
+      const unstarted = {
+        status: "not_run",
+        failureCode: "EVALUATION_BATCH_TIMEOUT",
+        metrics: null,
+        pipelineRunId: null,
+        telemetry: null,
+      };
+      expect(await response.json()).toMatchObject({
+        cases: [{ status: "completed", metrics: { accuracy: { score: 1 } } }, unstarted, unstarted],
+        summary: {
+          totalCases: 3,
+          completedCases: 1,
+          failedCases: 0,
+          notRunCases: 2,
+          accuracy: { accuracy: 1, coverage: 1 / 3, executionFailures: 0, notRunCases: 2 },
+          recall: { coverage: 0, executionFailures: 0, notRunCases: 2 },
+          telemetry: { total: { inputTokens: 10, outputTokens: 0 } },
+        },
+      });
+      expect(provider).toHaveBeenCalledTimes(1);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });

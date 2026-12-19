@@ -111,17 +111,19 @@ describe("safety violation summary", () => {
         { status: "unscored" },
         { status: "scorer_failed" },
         { status: "execution_failed" },
+        { status: "not_run" },
       ]),
     ).toEqual({
       violationRate: 2 / 3,
       violationCases: 2,
       compliantCases: 1,
-      coverage: 0.5,
-      totalCases: 6,
+      coverage: 3 / 7,
+      totalCases: 7,
       scoredCases: 3,
       unscoredCases: 1,
       scorerFailures: 1,
       executionFailures: 1,
+      notRunCases: 1,
     });
     expect(summarizeSafetyViolations([{ status: "unscored" }])).toMatchObject({
       violationRate: null,
