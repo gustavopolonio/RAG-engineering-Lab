@@ -74,6 +74,8 @@ The runner uses the saved pipeline configuration for every case in the selected 
 
 Batch quality summaries apply the individual scoring and coverage rules over the selected cases, including cases that did not start before the batch admission deadline. Those cases are counted separately from execution and scorer failures and contribute no provider usage. Batch telemetry sums recorded provider latency, input tokens, output tokens, and estimated costs across pipeline calls and judge calls separately and together. Unknown measurements propagate to the applicable totals. Batch duration measures elapsed wall-clock time for the request-scoped workflow, including validation and judging, with concurrent case execution. Pipeline latency is available per successful case. Percentiles and comparison-level error rates are tracked in [E07](../development/epics/epic-07-experiments-comparison.md).
 
+Cases are saved independently as they finish, and the terminal batch summary is calculated from saved results. An interrupted case with no persisted telemetry makes the batch telemetry summary unavailable because its provider usage is unknown. Completed case telemetry and quality metrics remain inspectable. A run invalidated by source deletion exposes only its retained history and no quality or telemetry summary.
+
 ## MVP calculation rules
 
 - **Answer Accuracy, Faithfulness, and Safety Violations.** Apply the [Answer Accuracy rules](#answer-accuracy), [Faithfulness rules](#faithfulness), and [Safety Violations rules](#safety-violations) independently. Aggregate each over successfully scored applicable cases. Distinguish inapplicable cases, missing evidence, and scorer failures from scored outcomes.

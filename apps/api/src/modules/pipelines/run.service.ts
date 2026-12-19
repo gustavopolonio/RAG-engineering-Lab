@@ -120,7 +120,7 @@ export function createPipelineRunService(db: Database, client?: OpenAI) {
   return async function runPipelineVersion(
     { projectId, pipelineId, versionId }: RunParams,
     body: unknown,
-    onRunCreated: (runId: string) => void,
+    onRunCreated: (runId: string) => void | Promise<void>,
     recordProviderCall?: (stage: PipelineProviderStage, call: ProviderCall) => void,
   ) {
     const { query } = readPipelineRunInput(body);
@@ -150,7 +150,7 @@ export function createPipelineRunService(db: Database, client?: OpenAI) {
     });
 
     try {
-      onRunCreated(runId);
+      await onRunCreated(runId);
       const result = await generate(
         { projectId, indexVersionId: index.id, query, ...configuration.retrieval },
         configuration,

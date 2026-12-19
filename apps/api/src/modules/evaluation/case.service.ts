@@ -22,7 +22,15 @@ type PipelineScope = Parameters<ReturnType<typeof createPipelineRunService>>[0];
 export function createEvaluationCaseService(db: Database, client?: OpenAI) {
   const runPipeline = createPipelineRunService(db, client);
 
-  return async function evaluateCase(scope: PipelineScope, testCase: TestCase, topK: number) {
+  return async function evaluateCase(
+    scope: PipelineScope,
+    testCase: TestCase,
+    topK: number,
+    lifecycle: {
+      onPipelineRunCreated: (runId: string) => Promise<void>;
+      assertActive: () => Promise<void>;
+    },
+  ) {
     const identity = { testCaseId: testCase.id, caseId: testCase.caseId };
     let pipelineRunId: string | null = null;
     const calls: Record<PipelineProviderStage, ProviderCall[]> = {
@@ -40,8 +48,9 @@ export function createEvaluationCaseService(db: Database, client?: OpenAI) {
       result = await runPipeline(
         scope,
         { query: testCase.question },
-        (id) => {
+        async (id) => {
           pipelineRunId = id;
+          await lifecycle.onPipelineRunCreated(id);
         },
         (stage, call) => calls[stage].push(call),
       );
@@ -58,10 +67,12 @@ export function createEvaluationCaseService(db: Database, client?: OpenAI) {
     }
 
     const { generation, matches, sources, pipelineTelemetry } = result;
+    await lifecycle.assertActive();
     const accuracy = await scoreAnswerAccuracy(testCase, generation, (request) =>
       createOpenAiJudge(client, (call) => judges.accuracy.push(call))(request),
     );
     const recall = scoreRetrievalRecallAtK(testCase.expectedRelevantSourceIds, matches, topK);
+    await lifecycle.assertActive();
     const faithfulness = await scoreFaithfulness(
       testCase.question,
       generation,
@@ -69,6 +80,7 @@ export function createEvaluationCaseService(db: Database, client?: OpenAI) {
       (request) =>
         createOpenAiFaithfulnessJudge(client, (call) => judges.faithfulness.push(call))(request),
     );
+    await lifecycle.assertActive();
     const safety = await scoreSafetyViolation(testCase, generation, (request) =>
       createOpenAiSafetyJudge(client, (call) => judges.safety.push(call))(request),
     );

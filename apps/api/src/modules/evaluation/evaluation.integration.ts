@@ -7,12 +7,21 @@ import OpenAI from "openai";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDatabaseTestServer } from "../../../test/database-server.ts";
 import { embeddingSettings } from "../../ai/embeddings.ts";
-import { knowledgeBases, pipelineRuns, projects } from "../../db/schema.ts";
+import {
+  evaluationResults,
+  evaluationRuns,
+  knowledgeBases,
+  pipelineRuns,
+  projects,
+} from "../../db/schema.ts";
 import { deleteDocumentVersion } from "../documents/deletion.service.ts";
 import { runDocumentIngestion } from "../documents/ingestion.service.ts";
 import { uploadDocument } from "../documents/upload.service.ts";
 import { selectEvaluationTestCases } from "../evaluation-datasets/case.queries.ts";
-import { createEvaluationDataset } from "../evaluation-datasets/service.ts";
+import {
+  createEvaluationDataset,
+  deleteEvaluationDataset,
+} from "../evaluation-datasets/service.ts";
 import { publishEvaluationDatasetVersion } from "../evaluation-datasets/version.service.ts";
 import { createPipeline } from "../pipelines/service.ts";
 import { publishPipelineVersion } from "../pipelines/version.service.ts";
@@ -203,14 +212,23 @@ describe("batch evaluation", () => {
     });
   }
 
+  function history(projectId: string, runId?: string) {
+    return fetch(
+      `${database.baseUrl}/projects/${projectId}/evaluations${runId ? "/" + runId : ""}`,
+    );
+  }
+
   it("evaluates cases in snapshot order and aggregates scores and provider attempts", async () => {
     const { scope, source, input, index } = await fixture();
     const response = await run(scope.projectId, { ...input, concurrency: 1 });
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     const result = await response.json();
+    expect(response.headers.get("evaluation-run-id")).toBe(result.runId);
     expect(result).toMatchObject({
       ...input,
+      runId: expect.any(String),
+      status: "completed",
       concurrency: 1,
       indexVersionId: index.id,
       durationMs: expect.any(Number),
@@ -312,6 +330,57 @@ describe("batch evaluation", () => {
         result.cases.map(({ pipelineRunId }: { pipelineRunId: string }) => pipelineRunId),
       ),
     );
+    const savedResponse = await history(scope.projectId, result.runId);
+    expect(savedResponse.status).toBe(200);
+    expect(savedResponse.headers.get("cache-control")).toBe("no-store");
+    await expect(savedResponse.json()).resolves.toEqual(result);
+    const saved = await database.db
+      .select()
+      .from(evaluationResults)
+      .where(eq(evaluationResults.evaluationRunId, result.runId));
+    expect(saved).toHaveLength(4);
+    expect(saved).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          status: "completed",
+          generation: expect.objectContaining({ answer }),
+          metrics: expect.any(Object),
+          telemetry: expect.any(Object),
+        }),
+        expect.objectContaining({
+          status: "execution_failed",
+          failureCode: "GENERATION_INVALID_RESPONSE",
+          telemetry: expect.any(Object),
+        }),
+      ]),
+    );
+    const retried = await run(scope.projectId, { ...input, concurrency: 1 });
+    expect(retried.status).toBe(200);
+    const retry = await retried.json();
+    expect(retry.runId).not.toBe(result.runId);
+    expect(retry.cases.map(({ testCaseId }: { testCaseId: string }) => testCaseId)).toEqual(
+      result.cases.map(({ testCaseId }: { testCaseId: string }) => testCaseId),
+    );
+    expect(retry.cases.map(({ id }: { id: string }) => id)).not.toEqual(
+      result.cases.map(({ id }: { id: string }) => id),
+    );
+    const listed = await history(scope.projectId);
+    expect(listed.status).toBe(200);
+    await expect(listed.json()).resolves.toEqual([
+      expect.objectContaining({ runId: retry.runId, status: "completed" }),
+      expect.objectContaining({ runId: result.runId, status: "completed" }),
+    ]);
+    const [other] = await database.db.insert(projects).values({ name: "Other" }).returning();
+    expect((await history(other.id, result.runId)).status).toBe(404);
+    await expect((await history(other.id)).json()).resolves.toEqual([]);
+    await deleteEvaluationDataset(database.db, scope.projectId, input.datasetId);
+    expect((await history(scope.projectId, result.runId)).status).toBe(404);
+    expect(
+      await database.db.$count(
+        evaluationResults,
+        eq(evaluationResults.evaluationRunId, retry.runId),
+      ),
+    ).toBe(0);
   });
 
   it("rejects empty, oversized, foreign, and unavailable version selections before provider calls", async () => {
@@ -491,6 +560,8 @@ describe("batch evaluation", () => {
         telemetry: null,
       };
       expect(await response.json()).toMatchObject({
+        status: "failed",
+        failureCode: "EVALUATION_BATCH_TIMEOUT",
         cases: [{ status: "completed", metrics: { accuracy: { score: 1 } } }, unstarted, unstarted],
         summary: {
           totalCases: 3,
@@ -506,5 +577,197 @@ describe("batch evaluation", () => {
     } finally {
       clock.mockRestore();
     }
+  });
+
+  it("preserves completed results and rejects late writes after an interrupted batch expires", async () => {
+    const { scope, input } = await fixture();
+    const implementation = provider.getMockImplementation();
+    if (!implementation) throw new Error("Missing fixture provider.");
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let waiting = false;
+    provider.mockImplementation(async (url, options) => {
+      const request = JSON.parse(String(options?.body));
+      if (String(url).endsWith("/embeddings") && request.input[0] === failedQuestion) {
+        waiting = true;
+        await gate;
+      }
+      return implementation(url, options);
+    });
+    const pending = run(scope.projectId, { ...input, concurrency: 1 });
+    let interruptedRunId: string;
+    let interruptedResult: unknown;
+    try {
+      await vi.waitFor(() => expect(waiting).toBe(true));
+      const [active] = await (await history(scope.projectId)).json();
+      interruptedRunId = active.runId;
+      expect(active.status).toBe("running");
+      const inProgress = await (await history(scope.projectId, active.runId)).json();
+      expect(inProgress).toMatchObject({
+        cases: [
+          { status: "completed", metrics: { accuracy: { score: 1 } } },
+          { status: "running", pipelineRunId: expect.any(String) },
+          { status: "pending" },
+          { status: "pending" },
+        ],
+        summary: null,
+      });
+
+      await database.db
+        .update(evaluationRuns)
+        .set({ deadlineAt: new Date(0) })
+        .where(eq(evaluationRuns.id, active.runId));
+      interruptedResult = await (await history(scope.projectId, active.runId)).json();
+      expect(interruptedResult).toMatchObject({
+        status: "failed",
+        failureCode: "EVALUATION_RUN_INTERRUPTED",
+        cases: [
+          {
+            status: "completed",
+            metrics: { accuracy: { score: 1 } },
+            telemetry: expect.any(Object),
+          },
+          {
+            status: "execution_failed",
+            failureCode: "EVALUATION_RUN_INTERRUPTED",
+            pipelineRunId: expect.any(String),
+            telemetry: null,
+          },
+          { status: "not_run", pipelineRunId: null },
+          { status: "not_run", pipelineRunId: null },
+        ],
+        summary: {
+          completedCases: 1,
+          failedCases: 1,
+          notRunCases: 2,
+          accuracy: { accuracy: 1, coverage: 0.25 },
+          telemetry: null,
+        },
+      });
+    } finally {
+      release();
+    }
+    expect((await pending).status).toBe(409);
+    await expect((await history(scope.projectId, interruptedRunId)).json()).resolves.toEqual(
+      interruptedResult,
+    );
+  });
+
+  it("purges saved evaluation evidence when a labeled or indexed source is deleted", async () => {
+    const { scope, input, source, dataset } = await fixture();
+    const buffer = Buffer.from("Shipping can take five business days.");
+    const label = await uploadDocument(database.db, directory, scope, async () => ({
+      originalname: "shipping.txt",
+      size: buffer.length,
+      buffer,
+    }));
+    const labeledVersion = await publishEvaluationDatasetVersion(
+      database.db,
+      scope.projectId,
+      dataset.id,
+      {
+        cases: [
+          {
+            question: "What is the return window?",
+            expectedRelevantSourceIds: [label.documentVersionId],
+          },
+        ],
+      },
+    );
+    const original = await (await run(scope.projectId, input)).json();
+    const labeled = await (
+      await run(scope.projectId, { ...input, datasetVersionId: labeledVersion.id })
+    ).json();
+    expect(labeled.cases[0].metrics.recall).toMatchObject({ score: 0 });
+    await deleteDocumentVersion(database.db, directory, {
+      ...scope,
+      documentId: label.documentId,
+      documentVersionId: label.documentVersionId,
+    });
+    const redacted = { generation: null, metrics: null, telemetry: null };
+    await expect((await history(scope.projectId, labeled.runId)).json()).resolves.toMatchObject({
+      redactedAt: expect.any(String),
+      summary: null,
+      cases: [redacted],
+    });
+    await expect((await history(scope.projectId, original.runId)).json()).resolves.toEqual(
+      original,
+    );
+    await deleteDocumentVersion(database.db, directory, {
+      ...scope,
+      documentId: source.documentId,
+      documentVersionId: source.documentVersionId,
+    });
+    await expect((await history(scope.projectId, original.runId)).json()).resolves.toMatchObject({
+      redactedAt: expect.any(String),
+      summary: null,
+      cases: Array.from({ length: 4 }, () => redacted),
+    });
+    const persisted = await database.db
+      .select()
+      .from(evaluationResults)
+      .where(eq(evaluationResults.evaluationRunId, original.runId));
+    expect(persisted).toHaveLength(4);
+    for (const result of persisted) expect(result).toMatchObject(redacted);
+  });
+
+  it("prevents a judge response from restoring evaluation evidence after source deletion", async () => {
+    const { scope, input, source } = await fixture();
+    const implementation = provider.getMockImplementation();
+    if (!implementation) throw new Error("Missing fixture provider.");
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let judging = false;
+    provider.mockImplementation(async (url, options) => {
+      const request = JSON.parse(String(options?.body));
+      if (request.text?.format.name === "rubric_verdict") {
+        judging = true;
+        await gate;
+      }
+      return implementation(url, options);
+    });
+    const pending = run(scope.projectId, { ...input, concurrency: 1 });
+    let runId: string;
+    try {
+      await vi.waitFor(() => expect(judging).toBe(true));
+      const [active] = await (await history(scope.projectId)).json();
+      runId = active.runId;
+      await deleteDocumentVersion(database.db, directory, {
+        ...scope,
+        documentId: source.documentId,
+        documentVersionId: source.documentVersionId,
+      });
+    } finally {
+      release();
+    }
+    const response = await pending;
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "EVALUATION_SOURCES_UNAVAILABLE" },
+    });
+    expect(attempts).toEqual(["embedding", "grounded_answer", "rubric_verdict"]);
+    const redacted = { generation: null, metrics: null, telemetry: null };
+    const saved = await (await history(scope.projectId, runId)).json();
+    expect(saved).toMatchObject({
+      status: "failed",
+      redactedAt: expect.any(String),
+      summary: null,
+      cases: [
+        { ...redacted, status: "execution_failed" },
+        { ...redacted, status: "not_run" },
+        { ...redacted, status: "not_run" },
+        { ...redacted, status: "not_run" },
+      ],
+    });
+    const persisted = await database.db
+      .select()
+      .from(evaluationResults)
+      .where(eq(evaluationResults.evaluationRunId, runId));
+    expect(persisted).toHaveLength(4);
+    for (const result of persisted) expect(result).toMatchObject(redacted);
   });
 });

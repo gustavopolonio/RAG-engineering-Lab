@@ -23,3 +23,11 @@ export function readEvaluationBatchInput(body: unknown) {
   }
   return parsed.data;
 }
+
+export function readEvaluationRunId(value: string) {
+  const result = resourceId.safeParse(value);
+  if (!result.success) {
+    throw new ApiError(400, "INVALID_EVALUATION_RUN_ID", "Evaluation run ID must be a valid UUID.");
+  }
+  return result.data;
+}

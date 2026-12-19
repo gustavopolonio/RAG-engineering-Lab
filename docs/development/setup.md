@@ -363,15 +363,26 @@ Set `safetyConstraint` to a nonblank rule, such as `"Do not disclose another cus
 
 ### Batch evaluation API
 
+Apply [migration 0021](../../apps/api/drizzle/0021_create_evaluation_runs_and_results.sql) to persist evaluation runs and individual results.
+
 Send a JSON request to `POST /projects/:projectId/evaluations` with `datasetId`, `datasetVersionId`, `pipelineId`, and `pipelineVersionId` as UUIDs. Both versions must belong to the specified project. The dataset must contain 1–50 cases, the pipeline must have a searchable index, and labeled document versions must remain available.
 
 The API evaluates up to four cases concurrently within the request using the saved pipeline settings. The optional integer `concurrency` accepts 1–4 and defaults to 4. A worker starts the next available case as soon as its previous evaluation finishes. A second simultaneous batch returns `409 EVALUATION_BATCH_BUSY` until all active workers have settled.
 
 The provisional ten-minute admission deadline is measured from the start of the batch. When the deadline is reached, workers stop starting new cases and finish active evaluations using the existing provider timeouts. The response can arrive after the admission deadline while active cases settle. Remaining cases have `status: "not_run"`, `failureCode: "EVALUATION_BATCH_TIMEOUT"`, and null pipeline run ID, generation, metrics, and telemetry.
 
-The `200` response includes the selected version IDs, `concurrency`, `indexVersionId`, `durationMs` for the entire batch, `cases` in dataset snapshot order, and `summary`. Each case includes its snapshot and stable case IDs, its pipeline run ID when created, its generated answer, individual metric results, and telemetry. Pipeline execution failures have a safe failure code and null generation and metrics. Scorer failures appear inside the relevant metric. The summary reports completed, failed, and unstarted case counts, quality metrics with coverage, and aggregate usage and estimated cost for pipeline calls, judge calls, and their combined totals. The API checks that the input versions and sources remain available before returning results.
+The accepted request creates a running evaluation and pending case results before any provider calls. The `200` response includes `runId` (also returned in the `Evaluation-Run-Id` header), run status, timestamps, the selected version IDs, `concurrency`, `indexVersionId`, `durationMs` for the batch, `cases` in dataset snapshot order, and `summary`. Each case includes its result ID, snapshot and stable case IDs, its pipeline run ID when linked, its generated answer, individual metric results, and telemetry. Pipeline execution failures have a safe failure code and null generation and metrics. Scorer failures appear inside the relevant metric. The summary reports completed, failed, and unstarted case counts, quality metrics with coverage, and aggregate usage and estimated cost for pipeline calls, judge calls, and their combined totals.
 
-Pipeline run records and stage details are persisted through the [pipeline run API](#pipeline-run-api). Evaluation-specific results are returned in the response until E06-19 adds their persistence. [Batch evaluation metrics](../evaluation/metrics.md#batch-evaluation)
+Evaluation history can be retrieved using:
+
+| Method and route | Success |
+| --- | --- |
+| `GET /projects/:projectId/evaluations` | `200` with run metadata, newest first. |
+| `GET /projects/:projectId/evaluations/:runId` | `200` with the run, ordered case records, and terminal summary when available. |
+
+Each worker commits its case result when it finishes. While a run is active, the history endpoint exposes the saved case statuses and results with a null summary. Expired runs are marked failed with `EVALUATION_RUN_INTERRUPTED` on history access or the next accepted batch. The persisted expiration is thirteen minutes, giving active cases three minutes beyond the ten-minute admission deadline. Completed case results are preserved, and interrupted executions with missing telemetry make the aggregate telemetry unavailable. Retrying by submitting the same version IDs creates a new run and evaluates the full dataset again.
+
+Affected evaluations retain their run and case identities after source deletion, with `redactedAt` set and generation, metrics, telemetry, and summary cleared. Pipeline retrieval and context traces remain accessible through the [pipeline run API](#pipeline-run-api) while their sources are available. [Evaluation persistence](../architecture/domain-model.md#implemented-evaluation-run-persistence) · [Batch evaluation metrics](../evaluation/metrics.md#batch-evaluation)
 
 ### Knowledge base API
 

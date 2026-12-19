@@ -1,142 +1,155 @@
 import type OpenAI from "openai";
-import type { Database } from "../../db/client.ts";
+import type { Database, QueryDatabase } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import {
   selectAvailableEvaluationSources,
   selectEvaluationTestCases,
 } from "../evaluation-datasets/case.queries.ts";
 import { getEvaluationDatasetVersion } from "../evaluation-datasets/version.service.ts";
+import { findKnowledgeBase } from "../knowledge-bases/queries.ts";
 import { readExecutablePipelineConfiguration } from "../pipelines/validation.ts";
 import { getPipelineVersion } from "../pipelines/version.service.ts";
+import { findProject } from "../projects/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
 import { requireSearchableIndex } from "../retrieval/service.ts";
-import { summarizeAnswerAccuracy } from "./answer-accuracy.ts";
 import { createEvaluationCaseService } from "./case.service.ts";
-import { summarizeFaithfulness } from "./faithfulness.ts";
-import { summarizeRetrievalRecallAtK } from "./retrieval-recall.ts";
-import { summarizeSafetyViolations } from "./safety.ts";
-import { summarizeBatchTelemetry } from "./telemetry.ts";
+import { insertEvaluationRun, interruptExpiredEvaluationRuns } from "./run.queries.ts";
+import {
+  assertEvaluationActive,
+  completeEvaluationBatch,
+  failEvaluationBatch,
+  getEvaluationRun,
+  linkEvaluationPipelineRun,
+  saveEvaluationCase,
+  startEvaluationCase,
+} from "./run.service.ts";
 import { readEvaluationBatchInput } from "./validation.ts";
 
 const maxBatchCases = 50;
 const batchAdmissionDeadlineMs = 10 * 60_000;
+const batchRunDeadlineMs = batchAdmissionDeadlineMs + 3 * 60_000;
 let batchRunning = false;
 
-type EvaluatedCase = Awaited<ReturnType<ReturnType<typeof createEvaluationCaseService>>>;
-
-function notRunCase(testCase: { id: string; caseId: string }) {
-  return {
-    testCaseId: testCase.id,
-    caseId: testCase.caseId,
-    pipelineRunId: null,
-    status: "not_run" as const,
-    failureCode: "EVALUATION_BATCH_TIMEOUT",
-    generation: null,
-    metrics: null,
-    telemetry: null,
-  };
+async function requireAvailableSources(db: QueryDatabase, projectId: string, ids: string[]) {
+  if (ids.length === 0) return [];
+  const available = await selectAvailableEvaluationSources(db, projectId, ids);
+  if (available.length !== ids.length) {
+    throw new ApiError(
+      409,
+      "EVALUATION_SOURCES_UNAVAILABLE",
+      "Publish a dataset version with available source labels.",
+    );
+  }
+  return available;
 }
 
-type CaseResult = EvaluatedCase | ReturnType<typeof notRunCase>;
+function prepareEvaluationBatch(
+  db: Database,
+  projectId: string,
+  input: ReturnType<typeof readEvaluationBatchInput>,
+  startedAt: Date,
+) {
+  const { datasetId, datasetVersionId, pipelineId, pipelineVersionId, concurrency } = input;
+  return db.transaction(async (tx) => {
+    if (!(await findProject(tx, projectId, "key share"))) {
+      throw new ApiError(404, "PROJECT_NOT_FOUND", "Project not found.");
+    }
+    const datasetVersion = await getEvaluationDatasetVersion(
+      tx,
+      projectId,
+      datasetId,
+      datasetVersionId,
+    );
+    const version = await getPipelineVersion(
+      tx,
+      projectId,
+      pipelineId,
+      pipelineVersionId,
+      "key share",
+    );
+    if (!version.indexVersionId) {
+      throw new ApiError(
+        409,
+        "PIPELINE_VERSION_UNBOUND",
+        "Publish a pipeline version with an index.",
+      );
+    }
+    const index = await requireSearchableIndex(tx, projectId, version.indexVersionId);
+    const {
+      retrieval: { topK },
+    } = readExecutablePipelineConfiguration(version.configuration);
+    const cases = await selectEvaluationTestCases(tx, datasetVersion.id, maxBatchCases + 1);
+    if (cases.length === 0 || cases.length > maxBatchCases) {
+      throw new ApiError(
+        400,
+        "INVALID_EVALUATION_BATCH_SIZE",
+        `Select a dataset version with 1 to ${maxBatchCases} cases.`,
+      );
+    }
+    const expectedSources = [
+      ...new Set(cases.flatMap(({ expectedRelevantSourceIds }) => expectedRelevantSourceIds ?? [])),
+    ];
+    const labeledSources = await requireAvailableSources(tx, projectId, expectedSources);
+    // Serialize run creation with deletion of either indexed or labeled documents.
+    const knowledgeBaseIds = [
+      ...new Set([
+        index.knowledgeBaseId,
+        ...labeledSources.map(({ knowledgeBaseId }) => knowledgeBaseId),
+      ]),
+    ].sort();
+    for (const id of knowledgeBaseIds) {
+      if (!(await findKnowledgeBase(tx, projectId, id, "key share"))) {
+        throw new ApiError(
+          409,
+          "EVALUATION_SOURCES_UNAVAILABLE",
+          "Evaluation sources are unavailable.",
+        );
+      }
+    }
+    await requireSearchableIndex(tx, projectId, index.id);
+    await requireAvailableSources(tx, projectId, expectedSources);
 
-function summarizeBatch(results: readonly CaseResult[], topK: number) {
-  const failedCases = results.filter(({ status }) => status === "execution_failed").length;
-  const notRunCases = results.filter(({ status }) => status === "not_run").length;
-  return {
-    totalCases: results.length,
-    completedCases: results.length - failedCases - notRunCases,
-    failedCases,
-    notRunCases,
-    accuracy: summarizeAnswerAccuracy(
-      results.map((result) =>
-        result.status === "completed" ? result.metrics.accuracy : { status: result.status },
-      ),
-    ),
-    recall: summarizeRetrievalRecallAtK(
-      topK,
-      results.map((result) =>
-        result.status === "completed" ? result.metrics.recall : { status: result.status },
-      ),
-    ),
-    faithfulness: summarizeFaithfulness(
-      results.map((result) =>
-        result.status === "completed" ? result.metrics.faithfulness : { status: result.status },
-      ),
-    ),
-    safety: summarizeSafetyViolations(
-      results.map((result) =>
-        result.status === "completed" ? result.metrics.safety : { status: result.status },
-      ),
-    ),
-    telemetry: summarizeBatchTelemetry(
-      results.flatMap(({ telemetry }) => (telemetry === null ? [] : [telemetry])),
-    ),
-  };
+    const run = await insertEvaluationRun(
+      tx,
+      {
+        projectId,
+        datasetVersionId: datasetVersion.id,
+        pipelineVersionId: version.id,
+        indexVersionId: index.id,
+        concurrency,
+        topK,
+        startedAt,
+      },
+      batchRunDeadlineMs,
+      cases.map(({ id }) => id),
+    );
+    return { run, cases };
+  });
 }
 
 export function createEvaluationBatchService(db: Database, client?: OpenAI) {
   const evaluateCase = createEvaluationCaseService(db, client);
 
-  return async function runEvaluationBatch(project: string, body: unknown) {
+  return async function runEvaluationBatch(
+    project: string,
+    body: unknown,
+    onRunCreated?: (runId: string) => void,
+  ) {
     const projectId = readProjectId(project);
     const input = readEvaluationBatchInput(body);
-    const { datasetId, datasetVersionId, pipelineId, pipelineVersionId, concurrency } = input;
+    const { pipelineId, pipelineVersionId, concurrency } = input;
     if (batchRunning) {
       throw new ApiError(409, "EVALUATION_BATCH_BUSY", "Another evaluation batch is running.");
     }
     batchRunning = true;
-    const startedAt = performance.now();
-    const deadlineAt = startedAt + batchAdmissionDeadlineMs;
+    const startedAt = new Date();
+    const deadlineAt = performance.now() + batchAdmissionDeadlineMs;
+    let runId: string | undefined;
     try {
-      const datasetVersion = await getEvaluationDatasetVersion(
-        db,
-        projectId,
-        datasetId,
-        datasetVersionId,
-      );
-      const version = await getPipelineVersion(db, projectId, pipelineId, pipelineVersionId);
-      if (!version.indexVersionId) {
-        throw new ApiError(
-          409,
-          "PIPELINE_VERSION_UNBOUND",
-          "Publish a pipeline version with an index.",
-        );
-      }
-      const indexVersionId = version.indexVersionId;
-      const {
-        retrieval: { topK },
-      } = readExecutablePipelineConfiguration(version.configuration);
-      const cases = await selectEvaluationTestCases(db, datasetVersion.id, maxBatchCases + 1);
-      if (cases.length === 0 || cases.length > maxBatchCases) {
-        throw new ApiError(
-          400,
-          "INVALID_EVALUATION_BATCH_SIZE",
-          `Select a dataset version with 1 to ${maxBatchCases} cases.`,
-        );
-      }
-      const expectedSources = [
-        ...new Set(
-          cases.flatMap(({ expectedRelevantSourceIds }) => expectedRelevantSourceIds ?? []),
-        ),
-      ];
-      async function requireAvailableInputs() {
-        await getEvaluationDatasetVersion(db, projectId, datasetId, datasetVersionId);
-        await getPipelineVersion(db, projectId, pipelineId, pipelineVersionId);
-        await requireSearchableIndex(db, projectId, indexVersionId);
-        if (expectedSources.length > 0) {
-          const available = await selectAvailableEvaluationSources(db, projectId, expectedSources);
-          if (available.length !== expectedSources.length) {
-            throw new ApiError(
-              409,
-              "EVALUATION_SOURCES_UNAVAILABLE",
-              "Publish a dataset version with available source labels.",
-            );
-          }
-        }
-      }
-
-      await requireAvailableInputs();
-      const results: EvaluatedCase[] = [];
+      await db.transaction((tx) => interruptExpiredEvaluationRuns(tx, projectId));
+      const { run, cases } = await prepareEvaluationBatch(db, projectId, input, startedAt);
+      runId = run.id;
+      onRunCreated?.(run.id);
       let nextIndex = 0;
       let stopScheduling = false;
 
@@ -147,15 +160,20 @@ export function createEvaluationBatchService(db: Database, client?: OpenAI) {
       async function worker() {
         try {
           while (canStartCase()) {
-            await requireAvailableInputs();
-            if (!canStartCase()) return;
-            // The shared counter is advanced synchronously before the evaluation awaits.
-            const index = nextIndex++;
-            results[index] = await evaluateCase(
+            // Claim a distinct case before yielding to any asynchronous operation.
+            const testCase = cases[nextIndex++];
+            await startEvaluationCase(db, run.id, testCase.id);
+            const result = await evaluateCase(
               { projectId, pipelineId, versionId: pipelineVersionId },
-              cases[index],
-              topK,
+              testCase,
+              run.topK,
+              {
+                onPipelineRunCreated: (pipelineRunId) =>
+                  linkEvaluationPipelineRun(db, run.id, testCase.id, pipelineRunId),
+                assertActive: () => assertEvaluationActive(db, run.id),
+              },
             );
+            await saveEvaluationCase(db, run.id, result);
           }
         } catch (error) {
           stopScheduling = true;
@@ -164,21 +182,15 @@ export function createEvaluationBatchService(db: Database, client?: OpenAI) {
       }
 
       const workers = Array.from({ length: Math.min(concurrency, cases.length) }, () => worker());
-      // Keep the admission slot until every active worker has settled, even if one fails.
       const settled = await Promise.allSettled(workers);
       for (const result of settled) {
         if (result.status === "rejected") throw result.reason;
       }
-      // A source or parent resource may have been deleted during provider calls.
-      await requireAvailableInputs();
-      const orderedResults = cases.map((testCase, index) => results[index] ?? notRunCase(testCase));
-      return {
-        ...input,
-        indexVersionId,
-        durationMs: Math.round(performance.now() - startedAt),
-        cases: orderedResults,
-        summary: summarizeBatch(orderedResults, topK),
-      };
+      await completeEvaluationBatch(db, run.id);
+      return await getEvaluationRun(db, projectId, run.id);
+    } catch (error) {
+      if (runId) await failEvaluationBatch(db, runId, error);
+      throw error;
     } finally {
       batchRunning = false;
     }

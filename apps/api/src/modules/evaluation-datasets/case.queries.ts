@@ -107,7 +107,7 @@ export function selectAvailableEvaluationSources(
   documentVersionIds: string[],
 ) {
   return db
-    .select({ id: documentVersions.id })
+    .select({ id: documentVersions.id, knowledgeBaseId: knowledgeBases.id })
     .from(documentVersions)
     .innerJoin(documents, eq(documents.id, documentVersions.documentId))
     .innerJoin(knowledgeBases, eq(knowledgeBases.id, documents.knowledgeBaseId))

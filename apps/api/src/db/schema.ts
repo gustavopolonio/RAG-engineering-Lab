@@ -17,6 +17,8 @@ import {
   vector,
 } from "drizzle-orm/pg-core";
 import type { CaseScoringConfig } from "../modules/evaluation-datasets/validation.ts";
+import type { EvaluationMetrics, EvaluationTelemetry } from "../modules/evaluation/contracts.ts";
+import type { GenerationResult } from "../modules/generation/contracts.ts";
 
 export const projects = pgTable("projects", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -187,6 +189,93 @@ export const pipelineRunStages = pgTable(
         (${table.status} = 'completed' AND ${table.startedAt} IS NOT NULL AND ${table.finishedAt} IS NOT NULL AND ${table.reasonCode} IS NULL) OR
         (${table.status} = 'failed' AND ${table.startedAt} IS NOT NULL AND ${table.finishedAt} IS NOT NULL AND ${table.reasonCode} IS NOT NULL AND ${table.details} IS NULL) OR
         (${table.status} = 'skipped' AND ${table.startedAt} IS NULL AND ${table.finishedAt} IS NOT NULL AND ${table.reasonCode} IS NOT NULL AND ${table.details} IS NULL)
+      `,
+    ),
+  ],
+);
+
+export const evaluationRuns = pgTable(
+  "evaluation_runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    datasetVersionId: uuid("dataset_version_id").notNull(),
+    pipelineVersionId: uuid("pipeline_version_id")
+      .notNull()
+      .references(() => pipelineVersions.id, { onDelete: "cascade" }),
+    indexVersionId: uuid("index_version_id")
+      .notNull()
+      .references(() => indexVersions.id, { onDelete: "cascade" }),
+    concurrency: integer("concurrency").notNull(),
+    topK: integer("top_k").notNull(),
+    status: text("status", { enum: ["running", "completed", "failed"] }).notNull(),
+    failureCode: text("failure_code"),
+    startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+    deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    redactedAt: timestamp("redacted_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "evaluation_runs_dataset_version_fk",
+      columns: [table.datasetVersionId],
+      foreignColumns: [evaluationDatasetVersions.id],
+    }).onDelete("cascade"),
+    index("evaluation_runs_project_started_idx").on(table.projectId, table.startedAt),
+    index("evaluation_runs_dataset_idx").on(table.datasetVersionId),
+    index("evaluation_runs_pipeline_idx").on(table.pipelineVersionId),
+    index("evaluation_runs_index_idx").on(table.indexVersionId),
+    check(
+      "evaluation_runs_settings",
+      sql`${table.concurrency} BETWEEN 1 AND 4 AND ${table.topK} BETWEEN 1 AND 50`,
+    ),
+    check(
+      "evaluation_runs_state",
+      sql`
+        (${table.status} = 'running' AND ${table.finishedAt} IS NULL AND ${table.failureCode} IS NULL AND ${table.redactedAt} IS NULL) OR
+        (${table.status} = 'completed' AND ${table.finishedAt} IS NOT NULL AND ${table.failureCode} IS NULL) OR
+        (${table.status} = 'failed' AND ${table.finishedAt} IS NOT NULL AND ${table.failureCode} IS NOT NULL)
+      `,
+    ),
+  ],
+);
+
+export const evaluationResults = pgTable(
+  "evaluation_results",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    evaluationRunId: uuid("evaluation_run_id")
+      .notNull()
+      .references(() => evaluationRuns.id, { onDelete: "cascade" }),
+    testCaseId: uuid("test_case_id")
+      .notNull()
+      .references(() => evaluationTestCases.id, { onDelete: "cascade" }),
+    pipelineRunId: uuid("pipeline_run_id")
+      .unique()
+      .references(() => pipelineRuns.id, { onDelete: "set null" }),
+    status: text("status", {
+      enum: ["pending", "running", "completed", "execution_failed", "not_run"],
+    }).notNull(),
+    failureCode: text("failure_code"),
+    generation: json("generation").$type<GenerationResult>(),
+    metrics: json("metrics").$type<EvaluationMetrics>(),
+    telemetry: json("telemetry").$type<EvaluationTelemetry>(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("evaluation_results_run_case_unique").on(table.evaluationRunId, table.testCaseId),
+    index("evaluation_results_test_case_idx").on(table.testCaseId),
+    check(
+      "evaluation_results_state",
+      sql`
+        (${table.status} = 'pending' AND ${table.startedAt} IS NULL AND ${table.finishedAt} IS NULL AND ${table.failureCode} IS NULL AND ${table.pipelineRunId} IS NULL AND ${table.generation} IS NULL AND ${table.metrics} IS NULL AND ${table.telemetry} IS NULL) OR
+        (${table.status} = 'running' AND ${table.startedAt} IS NOT NULL AND ${table.finishedAt} IS NULL AND ${table.failureCode} IS NULL AND ${table.generation} IS NULL AND ${table.metrics} IS NULL AND ${table.telemetry} IS NULL) OR
+        (${table.status} = 'completed' AND ${table.startedAt} IS NOT NULL AND ${table.finishedAt} IS NOT NULL AND ${table.failureCode} IS NULL) OR
+        (${table.status} = 'execution_failed' AND ${table.startedAt} IS NOT NULL AND ${table.finishedAt} IS NOT NULL AND ${table.failureCode} IS NOT NULL AND ${table.generation} IS NULL AND ${table.metrics} IS NULL) OR
+        (${table.status} = 'not_run' AND ${table.startedAt} IS NULL AND ${table.finishedAt} IS NOT NULL AND ${table.failureCode} IS NOT NULL AND ${table.pipelineRunId} IS NULL AND ${table.generation} IS NULL AND ${table.metrics} IS NULL AND ${table.telemetry} IS NULL)
       `,
     ),
   ],

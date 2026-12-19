@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The evaluation engine supports versioned cases, per-case scoring, pipeline and judge telemetry, and bounded concurrent batch execution. Evaluation result persistence is next.
+**Completion status** In progress. The evaluation engine supports versioned cases, per-case scoring, pipeline and judge telemetry, bounded concurrent batch execution, and persisted evaluation history. The evaluation dataset interface is next.
 
 ## Objective
 
@@ -36,7 +36,7 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 - [x] **E06-16** Capture latency and cost metrics.
 - [x] **E06-17** Implement batch evaluation.
 - [x] **E06-18** Implement bounded concurrency.
-- [ ] **E06-19** Persist individual evaluation results.
+- [x] **E06-19** Persist individual evaluation results.
 - [ ] **E06-20** Create the evaluation dataset interface.
 - [ ] **E06-21** Create the initial e-commerce evaluation dataset.
 - [ ] **E06-22** Implement Retrieval Precision@K.
@@ -76,6 +76,8 @@ E06-16 records pipeline latency and separates query embedding, generation, and j
 E06-17 executes a selected pipeline version against a dataset version in case order, reusing the pipeline run service and independent scorers. It returns per-case metrics, run references, provider attempts, and batch summaries with coverage. The initial runner accepts 1–50 cases and one batch at a time per API process. Integration tests cover scope, size, deleted sources, failure isolation, coverage, sequential calls, and the batch admission guard. Overall batch deadlines and configurable bounded concurrency are tracked in E06-18. Durable evaluation results are tracked in E06-19. [Batch evaluation API](../setup.md#batch-evaluation-api)
 
 E06-18 runs up to four case evaluations simultaneously in a single request-scoped worker pool. The request may select a lower concurrency. A worker claims the next case synchronously, and results are returned in dataset order. A ten-minute admission deadline stops new cases from starting and allows active cases to finish within their existing provider timeouts. Unstarted cases have a separate status and count toward the coverage denominator. The process-wide batch guard remains held until every worker settles. Tests verify the concurrency limit, immediate slot refill, unique case assignment, ordered results, and deadline behavior. [Batch evaluation API](../setup.md#batch-evaluation-api)
+
+E06-19 stores an evaluation run and its pending case rows before execution, links pipeline runs, and commits each individual result as its case finishes. History routes expose progress and saved results. Expired runs preserve completed cases and close unfinished cases as interrupted. A fresh batch explicitly retries the selected versions and preserves previous results. Document deletion clears derived results and prevents late judge responses from restoring them. Integration tests cover history scope, repeated evaluations, partial progress, interruption, source deletion, late writes, and dataset deletion. [Evaluation persistence](../../architecture/domain-model.md#implemented-evaluation-run-persistence)
 
 ## Acceptance criteria
 
