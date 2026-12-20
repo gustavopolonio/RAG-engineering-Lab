@@ -13,7 +13,7 @@ Developers need to build, configure, test, evaluate, compare, and optimize RAG p
 | Pipeline builder | Create, configure, duplicate, and version pipelines through a form. Expose supported ingestion, chunking, embedding, retrieval, prompt, and generation settings. |
 | Retrieval and playground | Inspect semantic retrieval independently and run individual grounded queries with source citations and visibility into retrieval, context, generation, and execution telemetry. |
 | Evaluation | Manage versioned datasets and test cases with expected outcomes and relevant sources. Run automated evaluations using configurable scorers and support the [MVP metric catalog](../evaluation/metrics.md). |
-| Experiments | Compare pipeline versions on a common dataset version, investigate individual results and failures, inspect quality, latency, and cost trade-offs, and export results as JSON or CSV. |
+| Experiments | Compare pipeline versions on a common dataset version, investigate individual results and failures, record human corrections to LLM judge scores, inspect quality, latency, and cost trade-offs, and export results as JSON or CSV. |
 
 The MVP is complete when users can create a knowledge base, configure at least two pipelines, test them, run evaluations, and compare the results. The [roadmap](../development/roadmap.md) links to the individual epic acceptance criteria.
 

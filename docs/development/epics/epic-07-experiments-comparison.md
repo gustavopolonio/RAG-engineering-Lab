@@ -10,7 +10,7 @@ Compare pipeline configurations on versioned inputs and explain observed trade-o
 
 ## Scope
 
-Experiment and run management, aggregate comparisons, a dashboard, per-case inspection, and JSON or CSV export.
+Experiment and run management, aggregate comparisons, a dashboard, per-case inspection, human review of judge scores, and JSON or CSV export.
 
 ## Dependencies
 
@@ -32,12 +32,16 @@ Experiment and run management, aggregate comparisons, a dashboard, per-case insp
 - [ ] **E07-12** Create an experiment comparison dashboard.
 - [ ] **E07-13** Report Latency P50 and P95 in experiment comparisons.
 - [ ] **E07-14** Report Error Rate in experiment comparisons.
+- [ ] **E07-15** Implement human review and score correction.
+
+E07-15 lets users inspect an automated judge's verdict, rationale, and supporting evidence and record a corrected score or verdict with an explanation. Preserve the original automated result and distinguish it from the human review in individual results and aggregate comparisons. Apply the [human review reporting decision](../../architecture/decisions/0003-evaluation-and-reporting.md#human-review-amendment).
 
 ## Acceptance criteria
 
 - Users can select pipeline versions and an evaluation dataset version and execute reproducible comparisons using immutable version references.
 - The dashboard presents aggregate quality, token usage, estimated cost, latency P50 and P95, Error Rate, and scoring coverage. Users can inspect per-case results, failures, retrieved context, and generated responses.
 - Users can export evaluation results as JSON or CSV.
+- Users can correct LLM judge scores and verdicts with a recorded reason, inspect the original judgment, and compare automated and human-reviewed aggregates with review coverage.
 
 ## Expected deliverable
 

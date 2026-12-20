@@ -19,3 +19,13 @@ Full metric coverage adds implementation work and gives comparisons visibility i
 ## Implementation choices
 
 Select the supported judge model, write versioned rubrics and prompts against the initial dataset, and specify safety constraints per applicable test case. Record provider pricing assumptions when cost reporting is implemented.
+
+## Human review amendment
+
+**Status** Accepted by the owner on 2026-12-20. Implementation planned in E07-15.
+
+LLM judges may disagree with a human assessment of the same answer and evidence. Allow human corrections to judge-based answer accuracy, faithfulness, and safety verdicts. Retain the original automated score, rationale, and evidence. Store the human-assigned verdict and reason separately and expose both in the result.
+
+Support automated aggregates and human-reviewed aggregates that use the correction where one exists and the original score for other cases. Identify the score basis and review coverage in comparisons. Include review provenance in exported results so reported metrics remain reproducible. The implementation will define the persistent review representation and API.
+
+See [E07-15](../../development/epics/epic-07-experiments-comparison.md#tasks).

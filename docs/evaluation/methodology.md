@@ -17,6 +17,8 @@ Change one variable at a time where possible. A sample hypothesis is that hybrid
 
 Use immutable pipeline, dataset, and index version references. Record models, prompts, execution parameters, and scorer configurations so others can interpret and reproduce the comparison as far as possible. Compare candidates with the same scorer configuration. Report comparable coverage, record any experiment-specific success targets, and use the [metric evidence requirements](metrics.md#scoring-and-evidence) for individual results.
 
+When human review is available, record human judgments and their reasons alongside automated judge results. Compare like-for-like score bases and report review coverage so readers can interpret the effect of human corrections. Follow the [human review reporting decision](../architecture/decisions/0003-evaluation-and-reporting.md#human-review-amendment).
+
 The initial e-commerce dataset must contain at least 40 test cases, spanning normal queries, ambiguous queries, out-of-scope requests, and adversarial inputs. The [evaluation epic](../development/epics/epic-06-evaluation-engine.md) tracks dataset delivery.
 
 The [DemoShop v1 dataset](datasets/demoshop-v1.json) contains 42 authored cases anchored to the six original [DemoShop source documents](../../poc/knowledge-base/).

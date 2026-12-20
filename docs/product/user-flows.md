@@ -14,6 +14,7 @@
 2. In the dataset's **Evaluate** view, select a published pipeline version, judge model, and concurrency. Execute the dataset version and review its saved metrics, individual case results, and run history.
 3. In **Experiments** (planned in E07), select pipeline versions and a dataset version. Execute automated evaluations and compare aggregate metrics.
 4. Open individual results to review evidence, context, and responses. Investigate failures, adjust pipeline configurations, and repeat the comparison using the same dataset. Export results as JSON or CSV when needed.
+5. When a judge's verdict is disputed, review the original rationale and evidence, record a corrected score or verdict with a reason, and inspect the effect on the experiment's aggregate metrics. [Planned human review](../development/epics/epic-07-experiments-comparison.md#tasks)
 
 The initial interface prioritizes functionality, usability, and clear visibility into pipeline behavior. The [PRD](prd.md) owns scope and the [roadmap](../development/roadmap.md) owns delivery order.
 
