@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Experiment metadata management is implemented. Pipeline version selection is next.
+**Completion status** In progress. Experiment metadata management and pipeline version selection are implemented. Dataset version selection is next.
 
 ## Objective
 
@@ -19,7 +19,7 @@ Experiment and run management, aggregate comparisons, a dashboard, per-case insp
 ## Tasks
 
 - [x] **E07-01** Implement experiment management.
-- [ ] **E07-02** Select pipeline versions for comparison.
+- [x] **E07-02** Select pipeline versions for comparison.
 - [ ] **E07-03** Select an evaluation dataset version.
 - [ ] **E07-04** Execute evaluation runs.
 - [ ] **E07-05** Aggregate evaluation metrics.
@@ -35,6 +35,8 @@ Experiment and run management, aggregate comparisons, a dashboard, per-case insp
 - [ ] **E07-15** Implement human review and score correction.
 
 E07-01 adds the project-scoped experiment table and CRUD API with a name and optional hypothesis description. PostgreSQL integration tests verify creation, listing, viewing, partial metadata updates and clearing, validation, project isolation, and cascade deletion. Pipeline and dataset selection follow in E07-02 and E07-03. [Experiment API](../setup.md#experiment-api)
+
+E07-02 adds many-to-many associations between experiments and immutable pipeline versions. The API lists and transactionally replaces each experiment's selection, checks project ownership and execution compatibility, and accepts multiple versions of a pipeline. Integration tests cover version reuse, exact version identity, invalid and unavailable versions, concurrent replacements, and cascade cleanup. [Experiment pipeline version API](../setup.md#experiment-pipeline-version-api)
 
 E07-15 lets users inspect an automated judge's verdict, rationale, and supporting evidence and record a corrected score or verdict with an explanation. Preserve the original automated result and distinguish it from the human review in individual results and aggregate comparisons. Apply the [human review reporting decision](../../architecture/decisions/0003-evaluation-and-reporting.md#human-review-amendment).
 

@@ -169,6 +169,13 @@
       "when": 1797768852504,
       "tag": "0023_create_experiments",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797769293476,
+      "tag": "0024_create_experiment_pipeline_versions",
+      "breakpoints": true
     }
   ]
 }

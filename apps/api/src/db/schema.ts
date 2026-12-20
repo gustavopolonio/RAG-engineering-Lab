@@ -147,6 +147,31 @@ export const pipelineVersions = pgTable(
   ],
 );
 
+export const experimentPipelineVersions = pgTable(
+  "experiment_pipeline_versions",
+  {
+    experimentId: uuid("experiment_id").notNull(),
+    pipelineVersionId: uuid("pipeline_version_id").notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "experiment_pipeline_versions_pk",
+      columns: [table.experimentId, table.pipelineVersionId],
+    }),
+    foreignKey({
+      name: "experiment_pipeline_versions_experiment_fk",
+      columns: [table.experimentId],
+      foreignColumns: [experiments.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "experiment_pipeline_versions_version_fk",
+      columns: [table.pipelineVersionId],
+      foreignColumns: [pipelineVersions.id],
+    }).onDelete("cascade"),
+    index("experiment_pipeline_versions_pipeline_version_id_idx").on(table.pipelineVersionId),
+  ],
+);
+
 export const pipelineRuns = pgTable(
   "pipeline_runs",
   {

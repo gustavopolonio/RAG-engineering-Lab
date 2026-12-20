@@ -13,6 +13,12 @@ const experimentUpdate = experimentInput
   .partial()
   .refine(({ name, description }) => name !== undefined || description !== undefined);
 
+const pipelineSelection = z.strictObject({
+  pipelineVersionIds: z
+    .array(resourceId.transform((id) => id.toLowerCase()))
+    .refine((ids) => new Set(ids).size === ids.length),
+});
+
 export type ExperimentInput = z.output<typeof experimentInput>;
 export type ExperimentUpdate = z.output<typeof experimentUpdate>;
 
@@ -46,4 +52,16 @@ export function readExperimentUpdate(body: unknown) {
     );
   }
   return result.data;
+}
+
+export function readExperimentPipelineVersionIds(body: unknown) {
+  const result = pipelineSelection.safeParse(body);
+  if (!result.success) {
+    throw new ApiError(
+      400,
+      "INVALID_EXPERIMENT_PIPELINE_VERSIONS",
+      "Provide pipelineVersionIds as an array of distinct pipeline version UUIDs.",
+    );
+  }
+  return result.data.pipelineVersionIds;
 }

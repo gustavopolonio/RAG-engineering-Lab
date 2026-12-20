@@ -15,11 +15,14 @@ export function selectExperiments(db: QueryDatabase, projectId: string) {
     .orderBy(desc(experiments.createdAt), experiments.id);
 }
 
-export async function findExperiment(db: QueryDatabase, projectId: string, experimentId: string) {
-  const [experiment] = await db
-    .select()
-    .from(experiments)
-    .where(experimentScope(projectId, experimentId));
+export async function findExperiment(
+  db: QueryDatabase,
+  projectId: string,
+  experimentId: string,
+  lock?: "update",
+) {
+  const query = db.select().from(experiments).where(experimentScope(projectId, experimentId));
+  const [experiment] = await (lock ? query.for(lock) : query);
   return experiment;
 }
 

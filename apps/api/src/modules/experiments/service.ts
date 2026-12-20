@@ -1,4 +1,4 @@
-import type { Database } from "../../db/client.ts";
+import type { Database, QueryDatabase } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { findProject } from "../projects/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
@@ -34,10 +34,19 @@ export function createExperiment(db: Database, project: string, body: unknown) {
   });
 }
 
-export async function getExperiment(db: Database, project: string, id: string) {
-  const experiment = await findExperiment(db, readProjectId(project), readExperimentId(id));
+export async function requireExperiment(
+  db: QueryDatabase,
+  projectId: string,
+  experimentId: string,
+  lock?: "update",
+) {
+  const experiment = await findExperiment(db, projectId, experimentId, lock);
   if (!experiment) throw experimentNotFound();
   return experiment;
+}
+
+export function getExperiment(db: Database, project: string, id: string) {
+  return requireExperiment(db, readProjectId(project), readExperimentId(id));
 }
 
 export async function updateExperiment(db: Database, project: string, id: string, body: unknown) {

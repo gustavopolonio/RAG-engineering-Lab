@@ -1,6 +1,10 @@
 import { json, Router } from "express";
 import type { Database } from "../../db/client.ts";
 import {
+  listExperimentPipelineVersions,
+  replaceExperimentPipelineVersions,
+} from "./pipeline.service.ts";
+import {
   createExperiment,
   deleteExperiment,
   getExperiment,
@@ -39,6 +43,22 @@ export function createExperimentsRouter(db: Database) {
     await deleteExperiment(db, projectId, experimentId);
     response.status(204).end();
   });
+
+  router.get<ExperimentParams>("/:experimentId/pipeline-versions", async (request, response) => {
+    const { projectId, experimentId } = request.params;
+    response.json(await listExperimentPipelineVersions(db, projectId, experimentId));
+  });
+
+  router.put<ExperimentParams>(
+    "/:experimentId/pipeline-versions",
+    parseJson,
+    async (request, response) => {
+      const { projectId, experimentId } = request.params;
+      response.json(
+        await replaceExperimentPipelineVersions(db, projectId, experimentId, request.body),
+      );
+    },
+  );
 
   return router;
 }
