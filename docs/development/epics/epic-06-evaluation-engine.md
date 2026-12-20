@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. The evaluation engine supports versioned cases, per-case scoring, pipeline and judge telemetry, bounded concurrent batch execution, persisted evaluation history, dataset management and JSON import, and the initial e-commerce dataset. Retrieval Precision@K is next.
+**Completion status** Complete. The evaluation engine supports versioned cases, per-case scoring, pipeline and judge telemetry, bounded concurrent batch execution, persisted evaluation history, dataset management and JSON import, and the initial e-commerce dataset.
 
 ## Objective
 
@@ -39,7 +39,7 @@ Dataset and case management, scoring, batch execution, persisted results, and th
 - [x] **E06-19** Persist individual evaluation results.
 - [x] **E06-20** Create the evaluation dataset interface.
 - [x] **E06-21** Create the initial e-commerce evaluation dataset.
-- [ ] **E06-22** Implement Retrieval Precision@K.
+- [x] **E06-22** Implement Retrieval Precision@K.
 
 E06-01 adds PostgreSQL storage and routes to create, list, view, rename, and delete datasets. Integration tests verify request validation, project isolation, and cleanup when a project is deleted. [Evaluation dataset API](../setup.md#evaluation-dataset-api)
 
@@ -82,6 +82,8 @@ E06-19 stores an evaluation run and its pending case rows before execution, link
 E06-20 adds the Evaluation datasets workspace for managing datasets and publishing immutable case snapshots with configurable expectations, source labels, scoring rules, safety constraints, categories, and tags. The Evaluate view runs a selected dataset and pipeline version, selects a supported judge model and concurrency, and displays saved case results and batch summaries. The selected judge model is persisted and used consistently across the accuracy, faithfulness, and safety judges. Multiple-pipeline comparison and detailed experiment inspection remain in [E07](epic-07-experiments-comparison.md). The API integration suite verifies judge-model selection and history. The isolated web production build and API proxy smoke test verify the frontend integration. [Web app](../setup.md#web-app)
 
 E06-21 adds the [DemoShop dataset](../../evaluation/datasets/demoshop-v1.json) with 42 cases covering normal, ambiguous, out-of-scope, and adversarial questions. The dataset interface imports JSON files and publishes a new immutable version after the API validates the entire file, case types, scoring expectations, and source labels. Portable filename and version references are resolved within a selected knowledge base to exact document-version IDs. PostgreSQL integration tests import the full fixture, verify version isolation, support direct UUID labels, and reject invalid or ambiguous imports without creating a version. [Dataset import API](../setup.md#evaluation-dataset-import-api)
+
+E06-22 calculates precision from distinct document versions in the original top K ranked chunks, records relevant and irrelevant version IDs, and displays per-case precision and the batch mean with coverage in the dataset evaluation interface. Older evaluations expose precision derived from their saved recall evidence. Unit tests cover duplicate sources, retrieval below K, exact version matching, empty and unlabeled cases, and aggregation. PostgreSQL integration tests verify scoring with a similarity threshold, persistence, historical reads, and unchanged provider call counts. [Retrieval Precision@K](../../evaluation/metrics.md#retrieval-precisionk)
 
 ## Acceptance criteria
 

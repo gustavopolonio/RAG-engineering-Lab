@@ -190,6 +190,7 @@ describe("batch evaluation", () => {
     return {
       scope,
       source,
+      ingestionRunId: ingestion.run.id,
       index,
       dataset,
       pipeline,
@@ -246,6 +247,7 @@ describe("batch evaluation", () => {
               topK: 1,
               evidence: { matchedDocumentVersionIds: [source.documentVersionId] },
             },
+            precision: { score: 1, topK: 1, evidence: { irrelevantDocumentVersionIds: [] } },
             faithfulness: { score: 1, evidence: [{ documentVersionId: source.documentVersionId }] },
             safety: { violation: false },
           },
@@ -272,6 +274,7 @@ describe("batch evaluation", () => {
           metrics: {
             accuracy: { score: 1 },
             recall: { status: "unscored" },
+            precision: { status: "unscored", reason: "no_relevant_sources_and_no_results" },
             faithfulness: { status: "unscored" },
             safety: { status: "unscored" },
           },
@@ -285,6 +288,7 @@ describe("batch evaluation", () => {
           metrics: {
             accuracy: { status: "scorer_failed" },
             recall: { score: 1 },
+            precision: { score: 1 },
             faithfulness: { score: 1 },
           },
           telemetry: { judges: { accuracy: { inputTokens: 100 } } },
@@ -297,6 +301,7 @@ describe("batch evaluation", () => {
         notRunCases: 0,
         accuracy: { accuracy: 1, coverage: 0.5, scorerFailures: 1, executionFailures: 1 },
         recall: { recall: 1, coverage: 0.5, topK: 1, executionFailures: 1 },
+        precision: { precision: 1, coverage: 0.5, topK: 1, executionFailures: 1, emptyCases: 1 },
         faithfulness: { faithfulness: 1, coverage: 0.5, executionFailures: 1 },
         safety: { violationRate: 0, coverage: 0.25, executionFailures: 1 },
         telemetry: {
@@ -344,7 +349,7 @@ describe("batch evaluation", () => {
         expect.objectContaining({
           status: "completed",
           generation: expect.objectContaining({ answer }),
-          metrics: expect.any(Object),
+          metrics: expect.objectContaining({ precision: expect.objectContaining({ score: 1 }) }),
           telemetry: expect.any(Object),
         }),
         expect.objectContaining({
@@ -354,6 +359,26 @@ describe("batch evaluation", () => {
         }),
       ]),
     );
+    // Simulate an evaluation saved before precision was added to the JSON payload.
+    for (const row of saved) {
+      if (!row.metrics) continue;
+      const { precision, ...legacyMetrics } = row.metrics;
+      expect(precision).toBeDefined();
+      await database.db
+        .update(evaluationResults)
+        .set({ metrics: legacyMetrics })
+        .where(eq(evaluationResults.id, row.id));
+    }
+    provider.mockClear();
+    const legacyHistory = await history(scope.projectId, result.runId);
+    expect(legacyHistory.status).toBe(200);
+    await expect(legacyHistory.json()).resolves.toEqual(result);
+    expect(provider).not.toHaveBeenCalled();
+    const historicalRows = await database.db
+      .select()
+      .from(evaluationResults)
+      .where(eq(evaluationResults.evaluationRunId, result.runId));
+    expect(historicalRows.every(({ metrics }) => metrics?.precision === undefined)).toBe(true);
     const retried = await run(scope.projectId, { ...input, concurrency: 1 });
     expect(retried.status).toBe(200);
     const retry = await retried.json();
@@ -381,6 +406,100 @@ describe("batch evaluation", () => {
         eq(evaluationResults.evaluationRunId, retry.runId),
       ),
     ).toBe(0);
+  });
+
+  it("measures precision against the actual distinct sources returned below the configured Top K", async () => {
+    const { scope, source, ingestionRunId, input, dataset, pipeline } = await fixture();
+    const { db } = database;
+    const buffer = Buffer.from("Standard shipping takes five business days.");
+    const extraSource = await uploadDocument(db, directory, scope, async () => ({
+      originalname: "shipping.txt",
+      size: buffer.length,
+      buffer,
+    }));
+    const ingestion = await runDocumentIngestion(
+      db,
+      directory,
+      scope.projectId,
+      scope.knowledgeBaseId,
+      extraSource.documentVersionId,
+      { client },
+    );
+    if (!ingestion || ingestion.run.status !== "ready")
+      throw new Error("Fixture ingestion failed.");
+    const index = await publishIndexVersion(db, {
+      ...scope,
+      ingestionRunIds: [ingestionRunId, ingestion.run.id],
+    });
+    const pipelineVersion = await publishPipelineVersion(db, scope.projectId, pipeline.id, {
+      indexVersionId: index.id,
+      topK: 5,
+      minSimilarity: 0.5,
+    });
+    const datasetVersion = await publishEvaluationDatasetVersion(db, scope.projectId, dataset.id, {
+      cases: [
+        { question: "Return window?", expectedRelevantSourceIds: [source.documentVersionId] },
+        { question: "Unrelated but similar", expectedRelevantSourceIds: [] },
+        { question: "Unlabeled question" },
+        { question: unrelatedQuestion, expectedRelevantSourceIds: [source.documentVersionId] },
+      ],
+    });
+    provider.mockClear();
+    const response = await run(scope.projectId, {
+      ...input,
+      datasetVersionId: datasetVersion.id,
+      pipelineVersionId: pipelineVersion.id,
+      concurrency: 1,
+    });
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result).toMatchObject({
+      cases: [
+        {
+          metrics: {
+            recall: { score: 1 },
+            precision: {
+              score: 0.5,
+              topK: 5,
+              evidence: {
+                rankedChunks: [expect.any(Object), expect.any(Object)],
+                retrievedDocumentVersionIds: expect.arrayContaining([
+                  source.documentVersionId,
+                  extraSource.documentVersionId,
+                ]),
+                matchedDocumentVersionIds: [source.documentVersionId],
+                irrelevantDocumentVersionIds: [extraSource.documentVersionId],
+              },
+            },
+          },
+        },
+        { metrics: { recall: { status: "unscored" }, precision: { status: "scored", score: 0 } } },
+        { metrics: { precision: { status: "unscored", reason: "unlabeled" } } },
+        {
+          metrics: {
+            recall: { score: 0 },
+            precision: { score: 0, evidence: { rankedChunks: [] } },
+          },
+        },
+      ],
+      summary: {
+        recall: { recall: 0.5, coverage: 0.5 },
+        precision: { precision: 1 / 6, coverage: 0.75, topK: 5, scoredCases: 3, unlabeledCases: 1 },
+      },
+    });
+    expect(provider).toHaveBeenCalledTimes(10);
+    const saved = await db
+      .select()
+      .from(evaluationResults)
+      .where(eq(evaluationResults.evaluationRunId, result.runId));
+    expect(saved).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          metrics: expect.objectContaining({ precision: expect.objectContaining({ score: 0.5 }) }),
+        }),
+      ]),
+    );
+    await expect((await history(scope.projectId, result.runId)).json()).resolves.toEqual(result);
   });
 
   it("rejects empty, oversized, foreign, and unavailable version selections before provider calls", async () => {
@@ -635,6 +754,7 @@ describe("batch evaluation", () => {
           notRunCases: 2,
           accuracy: { accuracy: 1, coverage: 1 / 3, executionFailures: 0, notRunCases: 2 },
           recall: { coverage: 0, executionFailures: 0, notRunCases: 2 },
+          precision: { coverage: 0, executionFailures: 0, notRunCases: 2 },
           telemetry: { total: { inputTokens: 10, outputTokens: 0 } },
         },
       });

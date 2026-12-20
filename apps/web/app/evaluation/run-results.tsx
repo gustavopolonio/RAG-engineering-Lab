@@ -156,6 +156,11 @@ function Summary({ summary }: { summary: NonNullable<EvaluationDetail["summary"]
       coverage: summary.recall.coverage,
     },
     {
+      label: `Precision@${summary.precision.topK}`,
+      value: summary.precision.precision,
+      coverage: summary.precision.coverage,
+    },
+    {
       label: "Faithfulness",
       value: summary.faithfulness.faithfulness,
       coverage: summary.faithfulness.coverage,
@@ -233,6 +238,11 @@ function CaseResultRow({
         },
         { label: "Recall", value: percentage(metrics.recall.score), detail: metrics.recall },
         {
+          label: "Precision",
+          value: percentage(metrics.precision.score),
+          detail: metrics.precision,
+        },
+        {
           label: "Faithfulness",
           value: percentage(metrics.faithfulness.score),
           detail: metrics.faithfulness,
@@ -258,7 +268,7 @@ function CaseResultRow({
             <span>{testCase?.question ?? result.caseId}</span>
             <small>
               {metrics
-                ? `Accuracy ${percentage(metrics.accuracy.score)} · Recall ${percentage(metrics.recall.score)}`
+                ? `Accuracy ${percentage(metrics.accuracy.score)} · Recall ${percentage(metrics.recall.score)} · Precision ${percentage(metrics.precision.score)}`
                 : caseStatus(result.status)}
             </small>
           </div>

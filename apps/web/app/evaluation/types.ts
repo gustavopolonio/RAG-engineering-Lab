@@ -75,7 +75,13 @@ export type CaseResult = {
     status: Outcome;
     citations: { filename: string; sourceId: string }[];
   } | null;
-  metrics: { accuracy: Score; recall: Score; faithfulness: Score; safety: Safety } | null;
+  metrics: {
+    accuracy: Score;
+    recall: Score;
+    precision: Score;
+    faithfulness: Score;
+    safety: Safety;
+  } | null;
   telemetry: {
     pipeline: { latencyMs: number | null; totals: Usage };
     judges: { totals: Usage };
@@ -94,6 +100,7 @@ export type EvaluationDetail = EvaluationRun & {
     notRunCases: number;
     accuracy: Coverage & { accuracy: number | null };
     recall: Coverage & { recall: number | null; topK: number };
+    precision: Coverage & { precision: number | null; topK: number };
     faithfulness: Coverage & { faithfulness: number | null };
     safety: Coverage & { violationRate: number | null };
     telemetry: { pipeline: Usage; judges: Usage; total: Usage } | null;

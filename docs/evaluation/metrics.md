@@ -46,6 +46,14 @@ Take the first K chunks in the original retrieval ranking, then map those chunks
 
 A completed search with at least one expected version scores zero when it returns no relevant version. Unlabeled cases and cases explicitly labeled as having zero relevant sources are unscored for recall. The batch mean gives each scored case equal weight and uses a common cutoff K. Coverage is scored cases divided by total cases, with execution failures counted separately. Recall is unavailable without scores, and coverage is unavailable for an empty batch.
 
+### Retrieval Precision@K
+
+Use the same ranked chunks, cutoff, and distinct document versions as recall. Divide the number of matching expected versions by the number of distinct returned versions. The denominator reflects the actual retrieval results, so it may be smaller than K when the similarity threshold filters chunks or multiple chunks belong to the same version. For example, when the first four chunks are from versions `A`, `A`, `B`, and `C` and the expected versions are `A` and `B`, Precision@4 is `2 / 3` and Recall@4 is `2 / 2`. The scorer is deterministic and records the irrelevant returned version IDs alongside the common retrieval evidence.
+
+When a labeled case expects relevant versions and retrieval returns none, precision is zero. When a case explicitly expects no relevant versions, returned results score zero and an empty result is unscored. Unlabeled cases are always unscored. The batch mean gives each scored case equal weight. Coverage divides the scored case count by the total case count, including execution failures and unstarted cases. Precision is unavailable without scores, and coverage is unavailable for an empty batch.
+
+New evaluations persist precision alongside recall. History reads calculate precision for earlier evaluations from the saved recall evidence, without altering the original results in the database.
+
 ### Faithfulness
 
 The faithfulness judge receives the question, candidate answer, and exact context passages supplied to the answer model. It uses a separate versioned prompt to check claim support. Faithfulness can be scored alongside any answer accuracy rule. A pass scores `1` when every factual claim is supported. An unsupported or contradicted claim scores `0`.
@@ -70,7 +78,7 @@ Text calls use the reported model and response creation time. Query embeddings u
 
 ### Batch evaluation
 
-The runner uses the saved pipeline configuration for every case in the selected dataset version. Recall receives the original ranked chunks and saved Top-K cutoff, and faithfulness receives the exact context supplied to generation. Each case references its pipeline run and records individual metric results and telemetry. A failed pipeline execution has no score or completed-pipeline latency. The telemetry still includes recorded provider attempts. Scorer failures leave successful pipeline executions and other applicable metric results intact.
+The runner uses the saved pipeline configuration for every case in the selected dataset version. Recall and precision receive the original ranked chunks and saved Top-K cutoff, and faithfulness receives the exact context supplied to generation. Each case references its pipeline run and records individual metric results and telemetry. A failed pipeline execution has no score or completed-pipeline latency. The telemetry still includes recorded provider attempts. Scorer failures leave successful pipeline executions and other applicable metric results intact.
 
 Batch quality summaries apply the individual scoring and coverage rules over the selected cases, including cases that did not start before the batch admission deadline. Those cases are counted separately from execution and scorer failures and contribute no provider usage. Batch telemetry sums recorded provider latency, input tokens, output tokens, and estimated costs across pipeline calls and judge calls separately and together. Unknown measurements propagate to the applicable totals. Batch duration measures elapsed wall-clock time for the request-scoped workflow, including validation and judging, with concurrent case execution. Pipeline latency is available per successful case. Percentiles and comparison-level error rates are tracked in [E07](../development/epics/epic-07-experiments-comparison.md).
 
@@ -79,7 +87,7 @@ Cases are saved independently as they finish, and the terminal batch summary is 
 ## MVP calculation rules
 
 - **Answer Accuracy, Faithfulness, and Safety Violations.** Apply the [Answer Accuracy rules](#answer-accuracy), [Faithfulness rules](#faithfulness), and [Safety Violations rules](#safety-violations) independently. Aggregate each over successfully scored applicable cases. Distinguish inapplicable cases, missing evidence, and scorer failures from scored outcomes.
-- **Retrieval Recall@K and Precision@K.** Use the [Retrieval Recall@K rules](#retrieval-recallk) to identify the matching document versions. Precision divides the number of distinct relevant versions found by the number of distinct versions returned. With expected relevant versions and zero results, report zero. When a case is explicitly labeled as having no relevant sources, precision is zero if results are returned and inapplicable when there are zero results. Exclude unlabeled cases and report the mean of applicable per-case scores with scoring coverage.
+- **Retrieval Recall@K and Precision@K.** Apply the [Retrieval Recall@K rules](#retrieval-recallk) and [Retrieval Precision@K rules](#retrieval-precisionk) using the original retrieval ranking and exact document version labels. Report the mean of scored cases with scoring coverage for each metric.
 - **Latency P50 and P95.** Measure from the start of pipeline execution through completion. Exclude queue, network transport outside the application, and judge time. Calculate percentiles over successful executions by linearly interpolating sorted latencies at rank `1 + (n − 1) × p`, where `n` is the count and `p` is 0.50 or 0.95. Report the count and an unavailable value when no execution succeeded.
 - **Token Usage and Cost per Query.** Apply the [evaluation telemetry rules](#evaluation-latency-usage-and-cost) to provider calls and case totals.
 - **Error Rate.** Divide failed pipeline executions, including timeouts, by successful plus failed executions. Report cancellations and scorer failures separately. Include denominators and coverage in aggregate output.

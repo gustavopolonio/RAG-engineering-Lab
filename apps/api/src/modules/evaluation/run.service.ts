@@ -6,6 +6,10 @@ import { readProjectId } from "../projects/validation.ts";
 import { summarizeAnswerAccuracy } from "./answer-accuracy.ts";
 import type { createEvaluationCaseService } from "./case.service.ts";
 import { summarizeFaithfulness } from "./faithfulness.ts";
+import {
+  scoreRetrievalPrecisionAtK,
+  summarizeRetrievalPrecisionAtK,
+} from "./retrieval-precision.ts";
 import { summarizeRetrievalRecallAtK } from "./retrieval-recall.ts";
 import {
   findEvaluationRun,
@@ -23,6 +27,24 @@ import { readEvaluationRunId } from "./validation.ts";
 
 type CaseResult = Awaited<ReturnType<ReturnType<typeof createEvaluationCaseService>>>;
 type SavedResult = Awaited<ReturnType<typeof selectEvaluationResults>>[number];
+
+function withPrecision({ metrics, ...result }: SavedResult) {
+  return {
+    ...result,
+    metrics: metrics
+      ? {
+          ...metrics,
+          precision:
+            metrics.precision ??
+            scoreRetrievalPrecisionAtK(
+              metrics.recall.evidence.expectedDocumentVersionIds,
+              metrics.recall.evidence.rankedChunks,
+              metrics.recall.topK,
+            ),
+        }
+      : null,
+  };
+}
 
 async function requireRunningEvaluation(db: QueryDatabase, runId: string) {
   const run = await lockEvaluationRun(db, runId);
@@ -111,14 +133,20 @@ export function failEvaluationBatch(db: Database, runId: string, error: unknown)
   );
 }
 
-function summarizeBatch(results: readonly SavedResult[], topK: number) {
+function summarizeBatch(results: readonly ReturnType<typeof withPrecision>[], topK: number) {
   const scores = results.map(({ status, metrics }) => {
     if (status === "completed" && metrics) return metrics;
     if (status !== "execution_failed" && status !== "not_run") {
       throw new Error("The saved evaluation result is incomplete.");
     }
     const missing = { status };
-    return { accuracy: missing, recall: missing, faithfulness: missing, safety: missing };
+    return {
+      accuracy: missing,
+      recall: missing,
+      precision: missing,
+      faithfulness: missing,
+      safety: missing,
+    };
   });
   const failedCases = results.filter(({ status }) => status === "execution_failed").length;
   const notRunCases = results.filter(({ status }) => status === "not_run").length;
@@ -134,6 +162,10 @@ function summarizeBatch(results: readonly SavedResult[], topK: number) {
     recall: summarizeRetrievalRecallAtK(
       topK,
       scores.map(({ recall }) => recall),
+    ),
+    precision: summarizeRetrievalPrecisionAtK(
+      topK,
+      scores.map(({ precision }) => precision),
     ),
     faithfulness: summarizeFaithfulness(scores.map(({ faithfulness }) => faithfulness)),
     safety: summarizeSafetyViolations(scores.map(({ safety }) => safety)),
@@ -173,7 +205,7 @@ export function getEvaluationRun(db: Database, project: string, id: string) {
     await interruptExpiredEvaluationRuns(tx, projectId);
     const run = await findEvaluationRun(tx, projectId, runId);
     if (!run) throw new ApiError(404, "EVALUATION_RUN_NOT_FOUND", "Evaluation run not found.");
-    const cases = await selectEvaluationResults(tx, runId);
+    const cases = (await selectEvaluationResults(tx, runId)).map(withPrecision);
     return {
       ...describeRun(run),
       cases,

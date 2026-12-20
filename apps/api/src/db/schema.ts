@@ -17,7 +17,10 @@ import {
   vector,
 } from "drizzle-orm/pg-core";
 import type { CaseScoringConfig } from "../modules/evaluation-datasets/validation.ts";
-import type { EvaluationMetrics, EvaluationTelemetry } from "../modules/evaluation/contracts.ts";
+import type {
+  EvaluationTelemetry,
+  StoredEvaluationMetrics,
+} from "../modules/evaluation/contracts.ts";
 import { judgeModels, judgeSettings } from "../modules/evaluation/judge-settings.ts";
 import type { GenerationResult } from "../modules/generation/contracts.ts";
 
@@ -262,7 +265,7 @@ export const evaluationResults = pgTable(
     }).notNull(),
     failureCode: text("failure_code"),
     generation: json("generation").$type<GenerationResult>(),
-    metrics: json("metrics").$type<EvaluationMetrics>(),
+    metrics: json("metrics").$type<StoredEvaluationMetrics>(),
     telemetry: json("telemetry").$type<EvaluationTelemetry>(),
     startedAt: timestamp("started_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),

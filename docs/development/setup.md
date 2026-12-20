@@ -142,7 +142,7 @@ Open **Evaluation datasets**, choose **New dataset**, and name it. Create the fi
 
 Choose **Import JSON** on a selected dataset to publish the test cases from a JSON file. The import panel includes a JSON format reference with copyable examples, accepted field types, source label rules, and scoring configurations. For the [DemoShop starter dataset](../evaluation/datasets/demoshop-v1.json), upload the six [original source files](../../poc/knowledge-base/) to a knowledge base, then select that base in the import form and choose the JSON file. The API validates the full file before saving the new version. [Dataset import API](#evaluation-dataset-import-api)
 
-Open the dataset's **Evaluate** view, choose a pipeline version with an index, select GPT-6 Luna or GPT-6.1 Terra as the judge model, and choose one to four concurrent cases. Select **Run evaluation** to execute the saved dataset snapshot. The web proxy allows fourteen minutes for the request-scoped batch. Review answer accuracy, recall, faithfulness, safety, coverage, case outcomes, cost, token usage, and batch duration. Select a saved run in **Run history** to inspect its results, with manual refresh available for ongoing runs. [Batch evaluation API](#batch-evaluation-api)
+Open the dataset's **Evaluate** view, choose a pipeline version with an index, select GPT-6 Luna or GPT-6.1 Terra as the judge model, and choose one to four concurrent cases. Select **Run evaluation** to execute the saved dataset snapshot. The web proxy allows fourteen minutes for the request-scoped batch. Review answer accuracy, recall, precision, faithfulness, safety, coverage, case outcomes, cost, token usage, and batch duration. Select a saved run in **Run history** to inspect its results, with manual refresh available for ongoing runs. [Batch evaluation API](#batch-evaluation-api)
 
 Action confirmations and errors appear in the top-right corner for three seconds. Hover over a notification or focus its close button to pause dismissal.
 
@@ -420,6 +420,8 @@ Evaluation history can be retrieved using:
 | `GET /projects/:projectId/evaluations/:runId` | `200` with the run, ordered case records, and terminal summary when available. |
 
 Each worker commits its case result when it finishes. While a run is active, the history endpoint exposes the saved case statuses and results with a null summary. Expired runs are marked failed with `EVALUATION_RUN_INTERRUPTED` on history access or the next accepted batch. The persisted expiration is thirteen minutes, giving active cases three minutes beyond the ten-minute admission deadline. Completed case results are preserved, and interrupted executions with missing telemetry make the aggregate telemetry unavailable. Retrying by submitting the same version IDs creates a new run and evaluates the full dataset again.
+
+The case metrics and terminal summary include Retrieval Precision@K alongside Recall@K. Earlier runs also expose precision, calculated from their saved recall evidence. [Retrieval Precision@K](../evaluation/metrics.md#retrieval-precisionk)
 
 Affected evaluations retain their run and case identities after source deletion, with `redactedAt` set and generation, metrics, telemetry, and summary cleared. Pipeline retrieval and context traces remain accessible through the [pipeline run API](#pipeline-run-api) while their sources are available. [Evaluation persistence](../architecture/domain-model.md#implemented-evaluation-run-persistence) · [Batch evaluation metrics](../evaluation/metrics.md#batch-evaluation)
 

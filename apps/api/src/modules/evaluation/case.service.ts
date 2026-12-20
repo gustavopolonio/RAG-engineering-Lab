@@ -14,6 +14,7 @@ import {
   createOpenAiSafetyJudge,
 } from "./openai-judge.ts";
 import { scoreRetrievalRecallAtK } from "./retrieval-recall.ts";
+import { scoreRetrievalPrecisionAtK } from "./retrieval-precision.ts";
 import { scoreSafetyViolation } from "./safety.ts";
 import { summarizeEvaluationTelemetry } from "./telemetry.ts";
 
@@ -74,6 +75,7 @@ export function createEvaluationCaseService(db: Database, client?: OpenAI) {
       createOpenAiJudge(client, (call) => judges.accuracy.push(call), judgeModel)(request),
     );
     const recall = scoreRetrievalRecallAtK(testCase.expectedRelevantSourceIds, matches, topK);
+    const precision = scoreRetrievalPrecisionAtK(testCase.expectedRelevantSourceIds, matches, topK);
     await lifecycle.assertActive();
     const faithfulness = await scoreFaithfulness(
       testCase.question,
@@ -96,7 +98,7 @@ export function createEvaluationCaseService(db: Database, client?: OpenAI) {
       pipelineRunId: result.runId,
       status: "completed" as const,
       generation,
-      metrics: { accuracy, recall, faithfulness, safety },
+      metrics: { accuracy, recall, precision, faithfulness, safety },
       telemetry: summarizeEvaluationTelemetry(pipelineTelemetry, judges),
     };
   };
