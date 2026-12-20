@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { request, type KnowledgeBase } from "../knowledge-base/api";
 import { LoadError } from "../knowledge-base/feedback";
 import { messageFor, useAction, useCollection } from "../knowledge-base/use-api";
+import { ImportFormatReference } from "./import-format";
 import type { DatasetVersion } from "./types";
 
 const maxImportBytes = 100 * 1024;
@@ -117,6 +118,7 @@ export function ImportDatasetVersion({
           </button>
         </fieldset>
       </form>
+      <ImportFormatReference />
     </section>
   );
 }

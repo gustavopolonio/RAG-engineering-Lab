@@ -1179,6 +1179,169 @@ select:disabled {
   border-radius: 50%;
   animation: evaluation-spin 0.8s linear infinite;
 }
+.import-reference {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.import-reference h4 {
+  font-size: 17px;
+  font-weight: 720;
+  margin-bottom: 4px;
+}
+.import-reference-subheading {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.import-reference :is(p, td, th) code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.import-example {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.import-example-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px;
+  background: var(--background);
+}
+.import-example-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.import-example-switcher button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.import-example-switcher button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+}
+.import-example-switcher button:hover:not([aria-pressed="true"]) {
+  background: var(--surface);
+  color: var(--ink);
+}
+.import-copy-button {
+  min-height: 34px;
+}
+.import-json-code {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  padding: 16px;
+  max-height: 410px;
+  overflow: auto;
+  background: #20243a;
+  color: #e9ecf7;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre;
+  tab-size: 2;
+}
+.import-json-key {
+  color: #b9c8ff;
+}
+.import-json-string {
+  color: #a5e2bd;
+}
+.import-json-value {
+  color: #f6c58f;
+}
+.import-example-caption {
+  padding: 10px 13px;
+  color: var(--muted);
+}
+.import-field-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.import-field-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  min-width: 510px;
+}
+.import-field-table :is(th, td) {
+  padding: 10px 12px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+.import-field-table thead th {
+  font-weight: 680;
+  color: var(--muted);
+  background: var(--background);
+}
+.import-field-table tbody th {
+  color: var(--accent-dark);
+  font-weight: 650;
+  width: 31%;
+}
+.import-field-table tbody td:nth-child(2) {
+  width: 24%;
+}
+.import-field-table tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+.import-required {
+  display: block;
+  width: fit-content;
+  margin-top: 4px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-size: 11px;
+}
+.import-reference-note {
+  padding-top: 10px;
+  color: var(--muted);
+}
+.import-scoring-reference {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px;
+}
+.import-scoring-reference summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.import-scoring-reference[open] > p {
+  margin-top: 9px;
+}
+.import-scoring-examples {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.import-scoring-examples h6 {
+  font-weight: 700;
+}
+.import-scoring-examples .import-json-code {
+  border-radius: 7px;
+  margin-top: 7px;
+  padding: 12px;
+  max-height: 200px;
+}
 @keyframes evaluation-spin {
   to {
     transform: rotate(360deg);
