@@ -40,10 +40,24 @@ export const experiments = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     description: text("description"),
+    datasetVersionId: uuid("dataset_version_id"),
+    datasetVersionLockedAt: timestamp("dataset_version_locked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index("experiments_project_id_idx").on(table.projectId)],
+  (table) => [
+    index("experiments_project_id_idx").on(table.projectId),
+    index("experiments_dataset_version_id_idx").on(table.datasetVersionId),
+    foreignKey({
+      name: "experiments_dataset_version_fk",
+      columns: [table.datasetVersionId],
+      foreignColumns: [evaluationDatasetVersions.id],
+    }).onDelete("no action"),
+    check(
+      "experiments_locked_dataset_version",
+      sql`${table.datasetVersionLockedAt} IS NULL OR ${table.datasetVersionId} IS NOT NULL`,
+    ),
+  ],
 );
 
 export const evaluationDatasets = pgTable(

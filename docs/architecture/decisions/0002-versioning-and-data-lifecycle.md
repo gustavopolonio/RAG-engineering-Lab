@@ -28,3 +28,11 @@ Managed content deletion takes priority over full replayability. Minimal history
 ## Implementation choices
 
 Choose storage keys, version representations, and deletion recovery mechanics when the schema is designed. Verify that partial failures cannot leave deleted evidence accessible through indexes, reports, or traces.
+
+## Experiment dataset version amendment
+
+**Status** Accepted by the owner on 2026-12-20.
+
+An experiment uses a single immutable dataset version for every pipeline comparison. Users can select, replace, or clear the dataset version during configuration. Admission of the first evaluation run permanently fixes the experiment's dataset version, including when the run later fails or is interrupted. Comparing against a different dataset version requires a new experiment. Subsequent pipeline versions can be compared against the same fixed dataset.
+
+Persist the selection and its lock timestamp on the experiment so the rule also survives deletion of individual evaluation runs. The dataset version foreign key protects referenced versions from deletion until the draft selection is cleared or the experiment is deleted. Project deletion cascades to experiments and datasets together. [Experiment dataset version API](../../development/setup.md#experiment-dataset-version-api)

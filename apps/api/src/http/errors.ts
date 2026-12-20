@@ -45,6 +45,20 @@ const bodyErrors = new Map([
   ],
 ]);
 
+const foreignKeyErrors = new Map([
+  [
+    "documents_knowledge_base_id_knowledge_bases_id_fk",
+    {
+      code: "DOCUMENTS_PRESENT",
+      message: "This resource contains document records and cannot be deleted yet.",
+    },
+  ],
+  [
+    "experiments_dataset_version_fk",
+    { code: "EXPERIMENT_DATASET_IN_USE", message: "This dataset is selected by an experiment." },
+  ],
+]);
+
 export const handleApiError: ErrorRequestHandler = (error: unknown, _request, response, next) => {
   if (response.headersSent) {
     next(new Error("The request failed after the response started."));
@@ -63,16 +77,13 @@ export const handleApiError: ErrorRequestHandler = (error: unknown, _request, re
   if (
     error instanceof DrizzleQueryError &&
     error.cause instanceof DatabaseError &&
-    error.cause.code === "23503" &&
-    error.cause.constraint === "documents_knowledge_base_id_knowledge_bases_id_fk"
+    error.cause.code === "23503"
   ) {
-    response.status(409).json({
-      error: {
-        code: "DOCUMENTS_PRESENT",
-        message: "This resource contains document records and cannot be deleted yet.",
-      },
-    });
-    return;
+    const conflict = foreignKeyErrors.get(error.cause.constraint ?? "");
+    if (conflict) {
+      response.status(409).json({ error: conflict });
+      return;
+    }
   }
 
   if (

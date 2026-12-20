@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Experiment metadata management and pipeline version selection are implemented. Dataset version selection is next.
+**Completion status** In progress. Experiment metadata management, pipeline version selection, and dataset version selection are implemented. Experiment execution is next.
 
 ## Objective
 
@@ -20,7 +20,7 @@ Experiment and run management, aggregate comparisons, a dashboard, per-case insp
 
 - [x] **E07-01** Implement experiment management.
 - [x] **E07-02** Select pipeline versions for comparison.
-- [ ] **E07-03** Select an evaluation dataset version.
+- [x] **E07-03** Select an evaluation dataset version.
 - [ ] **E07-04** Execute evaluation runs.
 - [ ] **E07-05** Aggregate evaluation metrics.
 - [ ] **E07-06** Compare multiple pipeline configurations.
@@ -38,11 +38,14 @@ E07-01 adds the project-scoped experiment table and CRUD API with a name and opt
 
 E07-02 adds many-to-many associations between experiments and immutable pipeline versions. The API lists and transactionally replaces each experiment's selection, checks project ownership and execution compatibility, and accepts multiple versions of a pipeline. Integration tests cover version reuse, exact version identity, invalid and unavailable versions, concurrent replacements, and cascade cleanup. [Experiment pipeline version API](../setup.md#experiment-pipeline-version-api)
 
+E07-03 adds an optional single dataset version reference and a persistent dataset lock timestamp to each experiment. Selection uses the batch runner's case count and source validation. Integration tests cover shared versions, draft reselection, lock enforcement, invalid and unavailable dataset versions, dependent dataset deletion, and project cleanup. E07-04 will persist the lock when the first evaluation run is admitted. [Experiment dataset version API](../setup.md#experiment-dataset-version-api)
+
 E07-15 lets users inspect an automated judge's verdict, rationale, and supporting evidence and record a corrected score or verdict with an explanation. Preserve the original automated result and distinguish it from the human review in individual results and aggregate comparisons. Apply the [human review reporting decision](../../architecture/decisions/0003-evaluation-and-reporting.md#human-review-amendment).
 
 ## Acceptance criteria
 
 - Users can select pipeline versions and an evaluation dataset version and execute reproducible comparisons using immutable version references.
+- After admission of the first evaluation run, the experiment keeps its selected dataset version for subsequent comparisons.
 - The dashboard presents aggregate quality, token usage, estimated cost, latency P50 and P95, Error Rate, and scoring coverage. Users can inspect per-case results, failures, retrieved context, and generated responses.
 - Users can export evaluation results as JSON or CSV.
 - Users can correct LLM judge scores and verdicts with a recorded reason, inspect the original judgment, and compare automated and human-reviewed aggregates with review coverage.

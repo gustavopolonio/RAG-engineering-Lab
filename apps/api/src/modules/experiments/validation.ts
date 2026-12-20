@@ -19,6 +19,10 @@ const pipelineSelection = z.strictObject({
     .refine((ids) => new Set(ids).size === ids.length),
 });
 
+const datasetSelection = z.strictObject({
+  datasetVersionId: resourceId.transform((id) => id.toLowerCase()).nullable(),
+});
+
 export type ExperimentInput = z.output<typeof experimentInput>;
 export type ExperimentUpdate = z.output<typeof experimentUpdate>;
 
@@ -64,4 +68,16 @@ export function readExperimentPipelineVersionIds(body: unknown) {
     );
   }
   return result.data.pipelineVersionIds;
+}
+
+export function readExperimentDatasetVersionId(body: unknown) {
+  const result = datasetSelection.safeParse(body);
+  if (!result.success) {
+    throw new ApiError(
+      400,
+      "INVALID_EXPERIMENT_DATASET_VERSION",
+      "Provide datasetVersionId as a UUID or null.",
+    );
+  }
+  return result.data.datasetVersionId;
 }

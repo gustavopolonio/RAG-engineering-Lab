@@ -38,7 +38,7 @@ export async function requireExperiment(
   db: QueryDatabase,
   projectId: string,
   experimentId: string,
-  lock?: "update",
+  lock?: "update" | "no key update",
 ) {
   const experiment = await findExperiment(db, projectId, experimentId, lock);
   if (!experiment) throw experimentNotFound();

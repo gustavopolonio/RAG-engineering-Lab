@@ -300,7 +300,7 @@ Apply the [dataset migration](../../apps/api/drizzle/0013_create_evaluation_data
 | `PATCH /evaluation-datasets/:datasetId` | `200` with the dataset renamed using a JSON `name` field. |
 | `DELETE /evaluation-datasets/:datasetId` | `204` after deleting the dataset. |
 
-Paths in the table are relative to `/projects/:projectId`. Dataset records contain `id`, `projectId`, `name`, `createdAt`, and `updatedAt`. Names are trimmed and must contain text. Invalid IDs and request bodies return `400`. A missing project on a collection route or a missing or out-of-project dataset on an item route returns `404`.
+Paths in the table are relative to `/projects/:projectId`. Dataset records contain `id`, `projectId`, `name`, `createdAt`, and `updatedAt`. Names are trimmed and must contain text. Invalid IDs and request bodies return `400`. A missing project on a collection route or a missing or out-of-project dataset on an item route returns `404`. Deleting a dataset selected by an experiment returns `409 EXPERIMENT_DATASET_IN_USE`. Clear its draft selection or delete the experiment before deleting the dataset. [Experiment dataset version API](#experiment-dataset-version-api)
 
 ### Evaluation dataset version API
 
@@ -427,7 +427,7 @@ Affected evaluations retain their run and case identities after source deletion,
 
 ### Experiment API
 
-Apply [migration 0023](../../apps/api/drizzle/0023_create_experiments.sql) to use the project-scoped collection at `/projects/:projectId/experiments`.
+Apply the migrations through [migration 0025](../../apps/api/drizzle/0025_bind_experiments_to_dataset_versions.sql) to use the project-scoped collection at `/projects/:projectId/experiments`.
 
 | Method and path | Result |
 | --- | --- |
@@ -437,7 +437,7 @@ Apply [migration 0023](../../apps/api/drizzle/0023_create_experiments.sql) to us
 | `PATCH /experiments/:experimentId` | `200` with the updated experiment. Send a name, description, or both. |
 | `DELETE /experiments/:experimentId` | `204` after deleting the experiment. |
 
-Paths in the table are relative to `/projects/:projectId`. Records contain `id`, `projectId`, `name`, `description`, `createdAt`, and `updatedAt`. Send JSON write bodies. Names and descriptions are trimmed and must contain text when supplied as strings. Omit the optional description or send `null` when creating an experiment without one. On update, omitted fields retain their values and `description: null` clears the description. Invalid input returns `400`. Missing projects on collection routes and missing or out-of-project experiments on item routes return `404`. Dataset selection, experiment execution, and the comparison dashboard are planned in [E07](epics/epic-07-experiments-comparison.md).
+Paths in the table are relative to `/projects/:projectId`. Records contain `id`, `projectId`, `name`, `description`, `datasetVersionId`, `datasetVersionLockedAt`, `createdAt`, and `updatedAt`. Send JSON write bodies. Names and descriptions are trimmed and must contain text when supplied as strings. Omit the optional description or send `null` when creating an experiment without one. On update, omitted fields retain their values and `description: null` clears the description. The dataset fields start as null and are managed through the dedicated dataset selection and execution workflows. Invalid input returns `400`. Missing projects on collection routes and missing or out-of-project experiments on item routes return `404`. Experiment execution and the comparison dashboard are planned in [E07](epics/epic-07-experiments-comparison.md).
 
 ### Experiment pipeline version API
 
@@ -449,6 +449,19 @@ Apply [migration 0024](../../apps/api/drizzle/0024_create_experiment_pipeline_ve
 | `PUT /pipeline-versions` | `200` with the replacement selection. Send `{"pipelineVersionIds":["<pipeline-version-uuid>","<another-version-uuid>"]}`. |
 
 Each returned entry contains `pipelineVersionId`, `pipelineId`, `pipelineName`, `version`, `indexVersionId`, and the immutable `configuration`. Entries are ordered by pipeline ID and ascending version number. The selection accepts multiple versions of the same pipeline and can reuse a version in multiple experiments. Send an empty array to clear the selection. Duplicate or malformed version IDs return `400`, missing or foreign versions return `404`, and versions with unsupported configurations or unavailable indexes return `409` (a missing or foreign index returns `404`). All versions are validated before replacement, and concurrent replacements are serialized. Published versions remain selected by exact ID until explicitly replaced or deleted. [Experiment persistence](../architecture/domain-model.md#implemented-experiment-persistence)
+
+### Experiment dataset version API
+
+Apply [migration 0025](../../apps/api/drizzle/0025_bind_experiments_to_dataset_versions.sql). Paths are relative to `/projects/:projectId/experiments/:experimentId`.
+
+| Method and path | Result |
+| --- | --- |
+| `GET /dataset-version` | `200` with the selected version metadata or null when unselected. |
+| `PUT /dataset-version` | `200` with the selected version metadata. Send `{"datasetVersionId":"<dataset-version-uuid>"}` or `{"datasetVersionId":null}` to clear an unexecuted experiment's selection. |
+
+The selected version metadata contains `datasetVersionId`, `datasetId`, `datasetName`, `version`, and `createdAt`. A selectable version must belong to the owning project, contain 1–50 cases, and have available labeled sources. Selection uses the same case validation as batch evaluation. Invalid IDs or incompatible case counts return `400`, missing or foreign versions return `404`, and deleted labeled sources return `409`. Publishing a newer dataset version leaves the selection on its existing version ID.
+
+When `datasetVersionLockedAt` is set, changing or clearing the selection returns `409 EXPERIMENT_DATASET_VERSION_LOCKED`. Resubmitting the same version is allowed. The execution service in E07-04 will persist this lock when admitting the first evaluation run. Referenced datasets are protected against deletion by the foreign key. [Experiment dataset version decision](../architecture/decisions/0002-versioning-and-data-lifecycle.md#experiment-dataset-version-amendment)
 
 ### Knowledge base API
 

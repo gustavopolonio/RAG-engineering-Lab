@@ -1,5 +1,6 @@
 import { json, Router } from "express";
 import type { Database } from "../../db/client.ts";
+import { getExperimentDatasetVersion, selectExperimentDatasetVersion } from "./dataset.service.ts";
 import {
   listExperimentPipelineVersions,
   replaceExperimentPipelineVersions,
@@ -56,6 +57,22 @@ export function createExperimentsRouter(db: Database) {
       const { projectId, experimentId } = request.params;
       response.json(
         await replaceExperimentPipelineVersions(db, projectId, experimentId, request.body),
+      );
+    },
+  );
+
+  router.get<ExperimentParams>("/:experimentId/dataset-version", async (request, response) => {
+    const { projectId, experimentId } = request.params;
+    response.json(await getExperimentDatasetVersion(db, projectId, experimentId));
+  });
+
+  router.put<ExperimentParams>(
+    "/:experimentId/dataset-version",
+    parseJson,
+    async (request, response) => {
+      const { projectId, experimentId } = request.params;
+      response.json(
+        await selectExperimentDatasetVersion(db, projectId, experimentId, request.body),
       );
     },
   );

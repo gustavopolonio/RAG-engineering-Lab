@@ -90,6 +90,8 @@ describe("experiment management", () => {
       projectId,
       name: "Compare Top K",
       description: "Test the effect on recall.",
+      datasetVersionId: null,
+      datasetVersionLockedAt: null,
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
     });

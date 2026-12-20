@@ -19,7 +19,7 @@ export async function findExperiment(
   db: QueryDatabase,
   projectId: string,
   experimentId: string,
-  lock?: "update",
+  lock?: "update" | "no key update",
 ) {
   const query = db.select().from(experiments).where(experimentScope(projectId, experimentId));
   const [experiment] = await (lock ? query.for(lock) : query);
@@ -50,6 +50,18 @@ export async function updateExperimentRow(
     .where(experimentScope(projectId, experimentId))
     .returning();
   return experiment;
+}
+
+export async function setExperimentDatasetVersion(
+  db: QueryDatabase,
+  projectId: string,
+  experimentId: string,
+  datasetVersionId: string | null,
+) {
+  await db
+    .update(experiments)
+    .set({ datasetVersionId, updatedAt: sql`now()` })
+    .where(experimentScope(projectId, experimentId));
 }
 
 export async function deleteExperimentRow(

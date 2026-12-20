@@ -1,10 +1,6 @@
 import type OpenAI from "openai";
-import type { Database, QueryDatabase } from "../../db/client.ts";
+import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
-import {
-  selectAvailableEvaluationSources,
-  selectEvaluationTestCases,
-} from "../evaluation-datasets/case.queries.ts";
 import { getEvaluationDatasetVersion } from "../evaluation-datasets/version.service.ts";
 import { findKnowledgeBase } from "../knowledge-bases/queries.ts";
 import { readExecutablePipelineConfiguration } from "../pipelines/validation.ts";
@@ -13,6 +9,7 @@ import { findProject } from "../projects/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
 import { requireSearchableIndex } from "../retrieval/service.ts";
 import { createEvaluationCaseService } from "./case.service.ts";
+import { prepareEvaluationCases, requireAvailableSources } from "./dataset.service.ts";
 import { insertEvaluationRun, interruptExpiredEvaluationRuns } from "./run.queries.ts";
 import {
   assertEvaluationActive,
@@ -25,23 +22,9 @@ import {
 } from "./run.service.ts";
 import { readEvaluationBatchInput } from "./validation.ts";
 
-const maxBatchCases = 50;
 const batchAdmissionDeadlineMs = 10 * 60_000;
 const batchRunDeadlineMs = batchAdmissionDeadlineMs + 3 * 60_000;
 let batchRunning = false;
-
-async function requireAvailableSources(db: QueryDatabase, projectId: string, ids: string[]) {
-  if (ids.length === 0) return [];
-  const available = await selectAvailableEvaluationSources(db, projectId, ids);
-  if (available.length !== ids.length) {
-    throw new ApiError(
-      409,
-      "EVALUATION_SOURCES_UNAVAILABLE",
-      "Publish a dataset version with available source labels.",
-    );
-  }
-  return available;
-}
 
 function prepareEvaluationBatch(
   db: Database,
@@ -79,18 +62,11 @@ function prepareEvaluationBatch(
     const {
       retrieval: { topK },
     } = readExecutablePipelineConfiguration(version.configuration);
-    const cases = await selectEvaluationTestCases(tx, datasetVersion.id, maxBatchCases + 1);
-    if (cases.length === 0 || cases.length > maxBatchCases) {
-      throw new ApiError(
-        400,
-        "INVALID_EVALUATION_BATCH_SIZE",
-        `Select a dataset version with 1 to ${maxBatchCases} cases.`,
-      );
-    }
-    const expectedSources = [
-      ...new Set(cases.flatMap(({ expectedRelevantSourceIds }) => expectedRelevantSourceIds ?? [])),
-    ];
-    const labeledSources = await requireAvailableSources(tx, projectId, expectedSources);
+    const { cases, expectedSources, labeledSources } = await prepareEvaluationCases(
+      tx,
+      projectId,
+      datasetVersion.id,
+    );
     // Serialize run creation with deletion of either indexed or labeled documents.
     const knowledgeBaseIds = [
       ...new Set([
