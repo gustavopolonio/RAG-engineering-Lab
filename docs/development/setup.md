@@ -425,6 +425,20 @@ The case metrics and terminal summary include Retrieval Precision@K alongside Re
 
 Affected evaluations retain their run and case identities after source deletion, with `redactedAt` set and generation, metrics, telemetry, and summary cleared. Pipeline retrieval and context traces remain accessible through the [pipeline run API](#pipeline-run-api) while their sources are available. [Evaluation persistence](../architecture/domain-model.md#implemented-evaluation-run-persistence) · [Batch evaluation metrics](../evaluation/metrics.md#batch-evaluation)
 
+### Experiment API
+
+Apply [migration 0023](../../apps/api/drizzle/0023_create_experiments.sql) to use the project-scoped collection at `/projects/:projectId/experiments`.
+
+| Method and path | Result |
+| --- | --- |
+| `GET /experiments` | `200` with the project's experiments, newest first. |
+| `POST /experiments` | `201` with the experiment created from `{"name":"Compare Top K","description":"Test the effect on recall."}`. |
+| `GET /experiments/:experimentId` | `200` with the requested experiment. |
+| `PATCH /experiments/:experimentId` | `200` with the updated experiment. Send a name, description, or both. |
+| `DELETE /experiments/:experimentId` | `204` after deleting the experiment. |
+
+Paths in the table are relative to `/projects/:projectId`. Records contain `id`, `projectId`, `name`, `description`, `createdAt`, and `updatedAt`. Send JSON write bodies. Names and descriptions are trimmed and must contain text when supplied as strings. Omit the optional description or send `null` when creating an experiment without one. On update, omitted fields retain their values and `description: null` clears the description. Invalid input returns `400`. Missing projects on collection routes and missing or out-of-project experiments on item routes return `404`. The comparison configuration and dashboard are planned in [E07](epics/epic-07-experiments-comparison.md).
+
 ### Knowledge base API
 
 After applying the [knowledge base migration](../../apps/api/drizzle/0001_create_knowledge_bases.sql), use the following project-scoped routes.

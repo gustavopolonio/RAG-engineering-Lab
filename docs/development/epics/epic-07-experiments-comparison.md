@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** Planned
+**Completion status** In progress. Experiment metadata management is implemented. Pipeline version selection is next.
 
 ## Objective
 
@@ -18,7 +18,7 @@ Experiment and run management, aggregate comparisons, a dashboard, per-case insp
 
 ## Tasks
 
-- [ ] **E07-01** Implement experiment management.
+- [x] **E07-01** Implement experiment management.
 - [ ] **E07-02** Select pipeline versions for comparison.
 - [ ] **E07-03** Select an evaluation dataset version.
 - [ ] **E07-04** Execute evaluation runs.
@@ -33,6 +33,8 @@ Experiment and run management, aggregate comparisons, a dashboard, per-case insp
 - [ ] **E07-13** Report Latency P50 and P95 in experiment comparisons.
 - [ ] **E07-14** Report Error Rate in experiment comparisons.
 - [ ] **E07-15** Implement human review and score correction.
+
+E07-01 adds the project-scoped experiment table and CRUD API with a name and optional hypothesis description. PostgreSQL integration tests verify creation, listing, viewing, partial metadata updates and clearing, validation, project isolation, and cascade deletion. Pipeline and dataset selection follow in E07-02 and E07-03. [Experiment API](../setup.md#experiment-api)
 
 E07-15 lets users inspect an automated judge's verdict, rationale, and supporting evidence and record a corrected score or verdict with an explanation. Preserve the original automated result and distinguish it from the human review in individual results and aggregate comparisons. Apply the [human review reporting decision](../../architecture/decisions/0003-evaluation-and-reporting.md#human-review-amendment).
 
