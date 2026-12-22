@@ -17,8 +17,7 @@ const expired = sql`${evaluationRuns.deadlineAt} <= ${now}`;
 
 export async function insertEvaluationRun(
   db: QueryDatabase,
-  values: Omit<typeof evaluationRuns.$inferInsert, "status" | "deadlineAt">,
-  deadlineMs: number,
+  values: Omit<typeof evaluationRuns.$inferInsert, "status">,
   testCaseIds: string[],
 ) {
   const [run] = await db
@@ -26,7 +25,6 @@ export async function insertEvaluationRun(
     .values({
       ...values,
       status: "running",
-      deadlineAt: sql`${now} + (${deadlineMs} * interval '1 millisecond')`,
     })
     .returning();
   await db.insert(evaluationResults).values(
@@ -141,9 +139,21 @@ function evaluationRunQuery(db: QueryDatabase) {
     .innerJoin(pipelineVersions, eq(pipelineVersions.id, evaluationRuns.pipelineVersionId));
 }
 
-export function selectEvaluationRuns(db: QueryDatabase, projectId: string) {
+export function selectEvaluationRuns(
+  db: QueryDatabase,
+  projectId: string,
+  scope?: { experimentId: string; experimentExecutionId?: string },
+) {
   return evaluationRunQuery(db)
-    .where(eq(evaluationRuns.projectId, projectId))
+    .where(
+      and(
+        eq(evaluationRuns.projectId, projectId),
+        scope ? eq(evaluationRuns.experimentId, scope.experimentId) : undefined,
+        scope?.experimentExecutionId
+          ? eq(evaluationRuns.experimentExecutionId, scope.experimentExecutionId)
+          : undefined,
+      ),
+    )
     .orderBy(desc(evaluationRuns.startedAt), evaluationRuns.id);
 }
 

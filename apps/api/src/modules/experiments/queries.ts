@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { QueryDatabase } from "../../db/client.ts";
 import { experiments } from "../../db/schema.ts";
 import type { ExperimentInput, ExperimentUpdate } from "./validation.ts";
@@ -62,6 +62,19 @@ export async function setExperimentDatasetVersion(
     .update(experiments)
     .set({ datasetVersionId, updatedAt: sql`now()` })
     .where(experimentScope(projectId, experimentId));
+}
+
+export async function lockExperimentDatasetVersion(
+  db: QueryDatabase,
+  projectId: string,
+  experimentId: string,
+) {
+  await db
+    .update(experiments)
+    .set({ datasetVersionLockedAt: sql`now()`, updatedAt: sql`now()` })
+    .where(
+      and(experimentScope(projectId, experimentId), isNull(experiments.datasetVersionLockedAt)),
+    );
 }
 
 export async function deleteExperimentRow(

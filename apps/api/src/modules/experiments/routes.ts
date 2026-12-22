@@ -1,10 +1,13 @@
 import { json, Router } from "express";
+import type OpenAI from "openai";
 import type { Database } from "../../db/client.ts";
+import { ApiError } from "../../http/errors.ts";
 import { getExperimentDatasetVersion, selectExperimentDatasetVersion } from "./dataset.service.ts";
 import {
   listExperimentPipelineVersions,
   replaceExperimentPipelineVersions,
 } from "./pipeline.service.ts";
+import { createExperimentExecutionService, listExperimentEvaluationRuns } from "./run.service.ts";
 import {
   createExperiment,
   deleteExperiment,
@@ -17,8 +20,9 @@ type ProjectParams = { projectId: string };
 type ExperimentParams = ProjectParams & { experimentId: string };
 const parseJson = json();
 
-export function createExperimentsRouter(db: Database) {
+export function createExperimentsRouter(db: Database, client?: OpenAI) {
   const router = Router({ mergeParams: true });
+  const executeExperiment = createExperimentExecutionService(db, client);
 
   router.get<ProjectParams>("/", async (request, response) => {
     response.json(await listExperiments(db, request.params.projectId));
@@ -76,6 +80,29 @@ export function createExperimentsRouter(db: Database) {
       );
     },
   );
+
+  router.get<ExperimentParams>("/:experimentId/runs", async (request, response) => {
+    response.set("Cache-Control", "no-store");
+    const { projectId, experimentId } = request.params;
+    response.json(await listExperimentEvaluationRuns(db, projectId, experimentId));
+  });
+
+  router.post<ExperimentParams>("/:experimentId/runs", parseJson, async (request, response) => {
+    response.set("Cache-Control", "no-store");
+    if (!request.is("application/json")) {
+      throw new ApiError(
+        415,
+        "INVALID_EXPERIMENT_EXECUTION_CONTENT_TYPE",
+        "Send application/json.",
+      );
+    }
+    const { projectId, experimentId } = request.params;
+    response.json(
+      await executeExperiment(projectId, experimentId, request.body, (executionId) => {
+        response.set("Experiment-Execution-Id", executionId);
+      }),
+    );
+  });
 
   return router;
 }

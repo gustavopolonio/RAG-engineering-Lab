@@ -37,7 +37,7 @@ export async function listEvaluationDatasetVersions(
 }
 
 export async function getEvaluationDatasetVersion(
-  db: Database,
+  db: QueryDatabase,
   project: string,
   dataset: string,
   version: string,

@@ -12,6 +12,7 @@ import {
   evaluationRuns,
   knowledgeBases,
   pipelineRuns,
+  pipelineVersions,
   projects,
 } from "../../db/schema.ts";
 import { deleteDocumentVersion } from "../documents/deletion.service.ts";
@@ -23,6 +24,9 @@ import {
   deleteEvaluationDataset,
 } from "../evaluation-datasets/service.ts";
 import { publishEvaluationDatasetVersion } from "../evaluation-datasets/version.service.ts";
+import { selectExperimentDatasetVersion } from "../experiments/dataset.service.ts";
+import { replaceExperimentPipelineVersions } from "../experiments/pipeline.service.ts";
+import { createExperiment } from "../experiments/service.ts";
 import { createPipeline } from "../pipelines/service.ts";
 import { publishPipelineVersion } from "../pipelines/version.service.ts";
 import { publishIndexVersion } from "../retrieval/service.ts";
@@ -218,6 +222,377 @@ describe("batch evaluation", () => {
       `${database.baseUrl}/projects/${projectId}/evaluations${runId ? "/" + runId : ""}`,
     );
   }
+
+  async function experimentFixture() {
+    const saved = await fixture();
+    const { db } = database;
+    const { scope, dataset, pipeline, index, version } = saved;
+    const datasetVersion = await publishEvaluationDatasetVersion(db, scope.projectId, dataset.id, {
+      cases: [
+        {
+          question: unrelatedQuestion,
+          expectedOutcome: "insufficient_evidence",
+          scoringConfig: { method: "deterministic", rule: "outcome_match" },
+          expectedRelevantSourceIds: [],
+        },
+      ],
+    });
+    const candidate = await publishPipelineVersion(db, scope.projectId, pipeline.id, {
+      indexVersionId: index.id,
+      topK: 5,
+      minSimilarity: 0.5,
+    });
+    const experiment = await createExperiment(db, scope.projectId, { name: "Compare Top K" });
+    await selectExperimentDatasetVersion(db, scope.projectId, experiment.id, {
+      datasetVersionId: datasetVersion.id,
+    });
+    await replaceExperimentPipelineVersions(db, scope.projectId, experiment.id, {
+      pipelineVersionIds: [version.id, candidate.id],
+    });
+    return {
+      ...saved,
+      datasetVersion,
+      candidate,
+      experiment,
+      input: { ...saved.input, datasetVersionId: datasetVersion.id },
+      path: `${database.baseUrl}/projects/${scope.projectId}/experiments/${experiment.id}`,
+    };
+  }
+
+  function executeExperiment(path: string, input: object = {}) {
+    return fetch(path + "/runs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  }
+
+  it("executes the selected versions against one dataset and groups repeated comparison runs", async () => {
+    const { scope, datasetVersion, version, candidate, experiment, path, input } =
+      await experimentFixture();
+    const response = await executeExperiment(path, { concurrency: 2, judgeModel: "gpt-6.1-terra" });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const result = await response.json();
+    expect(response.headers.get("experiment-execution-id")).toBe(result.experimentExecutionId);
+    expect(result).toMatchObject({
+      experimentId: experiment.id,
+      experimentExecutionId: expect.any(String),
+      datasetVersionId: datasetVersion.id,
+    });
+    expect(result.runs).toHaveLength(2);
+    expect(provider).toHaveBeenCalledTimes(2);
+    for (const [pipelineVersionId, topK] of [
+      [version.id, 1],
+      [candidate.id, 5],
+    ] as const) {
+      const metadata = result.runs.find(
+        (item: { pipelineVersionId: string }) => item.pipelineVersionId === pipelineVersionId,
+      );
+      expect(metadata).toMatchObject({
+        experimentId: experiment.id,
+        experimentExecutionId: result.experimentExecutionId,
+        datasetVersionId: datasetVersion.id,
+        pipelineVersionId,
+        topK,
+        concurrency: 2,
+        judgeModel: "gpt-6.1-terra",
+        status: "completed",
+      });
+      const detail = await (await history(scope.projectId, metadata.runId)).json();
+      expect(detail).toMatchObject({
+        ...metadata,
+        cases: [
+          {
+            status: "completed",
+            generation: { status: "insufficient_evidence" },
+            metrics: { accuracy: { score: 1 } },
+          },
+        ],
+      });
+    }
+    expect(new Set(result.runs.map((item: { deadlineAt: string }) => item.deadlineAt)).size).toBe(
+      1,
+    );
+    const locked = await (await fetch(path)).json();
+    expect(locked.datasetVersionId).toBe(datasetVersion.id);
+    expect(locked.datasetVersionLockedAt).toEqual(expect.any(String));
+    const retried = await executeExperiment(path, { concurrency: 1 });
+    expect(retried.status).toBe(200);
+    const retry = await retried.json();
+    expect(retry.experimentExecutionId).not.toBe(result.experimentExecutionId);
+    expect(retry.runs).toHaveLength(2);
+    expect((await (await fetch(path)).json()).datasetVersionLockedAt).toBe(
+      locked.datasetVersionLockedAt,
+    );
+    const standalone = await run(scope.projectId, input);
+    expect(standalone.status).toBe(200);
+    const independent = await standalone.json();
+    expect(independent).toMatchObject({ experimentId: null, experimentExecutionId: null });
+    const listed = await (await fetch(path + "/runs")).json();
+    expect(listed).toHaveLength(4);
+    expect(listed).toEqual(expect.arrayContaining([...result.runs, ...retry.runs]));
+    expect(await (await history(scope.projectId)).json()).toHaveLength(5);
+
+    expect((await fetch(path, { method: "DELETE" })).status).toBe(204);
+    expect(
+      await database.db.$count(evaluationRuns, eq(evaluationRuns.experimentId, experiment.id)),
+    ).toBe(0);
+    expect((await history(scope.projectId, independent.runId)).status).toBe(200);
+    for (const { runId } of listed) {
+      expect((await history(scope.projectId, runId)).status).toBe(404);
+      expect(
+        await database.db.$count(evaluationResults, eq(evaluationResults.evaluationRunId, runId)),
+      ).toBe(0);
+    }
+  });
+
+  it("admits every selected run atomically and executes sequentially under the shared batch guard", async () => {
+    const { scope, version, candidate, path, input } = await experimentFixture();
+    let firstStatusWhenSecondStarted: string | undefined;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const implementation = provider.getMockImplementation();
+    if (!implementation) throw new Error("Missing fixture provider.");
+    provider.mockImplementationOnce(async (url, options) => {
+      await gate;
+      return implementation(url, options);
+    });
+    const accepted = executeExperiment(path, { concurrency: 4 });
+    try {
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(1));
+      const active = await (await fetch(path + "/runs")).json();
+      expect(active).toHaveLength(2);
+      const first = active.find(
+        (item: { pipelineVersionId: string }) => item.pipelineVersionId === version.id,
+      );
+      const second = active.find(
+        (item: { pipelineVersionId: string }) => item.pipelineVersionId === candidate.id,
+      );
+      expect(first.status).toBe("running");
+      expect(second.status).toBe("running");
+      expect(await (await history(scope.projectId, first.runId)).json()).toMatchObject({
+        cases: [{ status: "running" }],
+      });
+      expect(await (await history(scope.projectId, second.runId)).json()).toMatchObject({
+        cases: [{ status: "pending", pipelineRunId: null }],
+      });
+      for (const busy of [await run(scope.projectId, input), await executeExperiment(path)]) {
+        expect(busy.status).toBe(409);
+        expect(await busy.json()).toMatchObject({ error: { code: "EVALUATION_BATCH_BUSY" } });
+      }
+      const locked = await fetch(path + "/dataset-version", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ datasetVersionId: null }),
+      });
+      expect(locked.status).toBe(409);
+      expect(await locked.json()).toMatchObject({
+        error: { code: "EXPERIMENT_DATASET_VERSION_LOCKED" },
+      });
+      const changed = await fetch(path + "/pipeline-versions", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pipelineVersionIds: [candidate.id] }),
+      });
+      expect(changed.status).toBe(200);
+      provider.mockImplementationOnce(async (url, options) => {
+        const saved = await (await history(scope.projectId, first.runId)).json();
+        firstStatusWhenSecondStarted = saved.status;
+        return implementation(url, options);
+      });
+    } finally {
+      release();
+    }
+    const response = await accepted;
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      runs: [
+        expect.objectContaining({ status: "completed" }),
+        expect.objectContaining({ status: "completed" }),
+      ],
+    });
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(firstStatusWhenSecondStarted).toBe("completed");
+    const next = await executeExperiment(path);
+    expect(next.status).toBe(200);
+    expect(await next.json()).toMatchObject({
+      runs: [expect.objectContaining({ pipelineVersionId: candidate.id })],
+    });
+  });
+
+  it("rejects invalid experiment admission before provider calls, including rollback of prepared runs", async () => {
+    const { scope, experiment, datasetVersion, candidate, path } = await experimentFixture();
+    const foreign = await database.db.insert(projects).values({ name: "Foreign" }).returning();
+    const foreignPath = `${database.baseUrl}/projects/${foreign[0].id}/experiments/${experiment.id}`;
+    const wrongProject = await executeExperiment(foreignPath);
+    expect(wrongProject.status).toBe(404);
+    expect((await fetch(foreignPath + "/runs")).status).toBe(404);
+    for (const invalid of [
+      { concurrency: 5 },
+      { judgeModel: "unknown" },
+      { datasetVersionId: datasetVersion.id },
+    ]) {
+      const response = await executeExperiment(path, invalid);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: { code: "INVALID_EXPERIMENT_EXECUTION" },
+      });
+    }
+    const draft = await createExperiment(database.db, scope.projectId, { name: "Draft" });
+    const draftPath = `${database.baseUrl}/projects/${scope.projectId}/experiments/${draft.id}`;
+    const noDataset = await executeExperiment(draftPath);
+    expect(noDataset.status).toBe(409);
+    expect(await noDataset.json()).toMatchObject({
+      error: { code: "EXPERIMENT_DATASET_REQUIRED" },
+    });
+    await selectExperimentDatasetVersion(database.db, scope.projectId, draft.id, {
+      datasetVersionId: datasetVersion.id,
+    });
+    const noPipelines = await executeExperiment(draftPath);
+    expect(noPipelines.status).toBe(409);
+    expect(await noPipelines.json()).toMatchObject({
+      error: { code: "EXPERIMENT_PIPELINES_REQUIRED" },
+    });
+
+    await database.db
+      .update(pipelineVersions)
+      .set({ configuration: {} })
+      .where(eq(pipelineVersions.id, candidate.id));
+    const invalidVersion = await executeExperiment(path);
+    expect(invalidVersion.status).toBe(409);
+    expect(await invalidVersion.json()).toMatchObject({
+      error: { code: "PIPELINE_VERSION_CONFIGURATION_INVALID" },
+    });
+    expect(provider).not.toHaveBeenCalled();
+    expect(await (await fetch(path + "/runs")).json()).toEqual([]);
+    expect(await (await fetch(path)).json()).toMatchObject({ datasetVersionLockedAt: null });
+  });
+
+  it("uses one admission deadline for every pipeline version and persists later unstarted runs", async () => {
+    const { scope, version, candidate, path } = await experimentFixture();
+    const realNow = performance.now.bind(performance);
+    let elapsed = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => realNow() + elapsed);
+    const implementation = provider.getMockImplementation();
+    if (!implementation) throw new Error("Missing fixture provider.");
+    provider.mockImplementationOnce(async (url, options) => {
+      const result = await implementation(url, options);
+      elapsed = 10 * 60_000;
+      return result;
+    });
+    try {
+      const response = await executeExperiment(path, { concurrency: 1 });
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      const first = result.runs.find(
+        (item: { pipelineVersionId: string }) => item.pipelineVersionId === version.id,
+      );
+      const second = result.runs.find(
+        (item: { pipelineVersionId: string }) => item.pipelineVersionId === candidate.id,
+      );
+      expect(first.status).toBe("completed");
+      expect(second).toMatchObject({ status: "failed", failureCode: "EVALUATION_BATCH_TIMEOUT" });
+      expect(await (await history(scope.projectId, second.runId)).json()).toMatchObject({
+        cases: [{ status: "not_run", metrics: null, pipelineRunId: null, telemetry: null }],
+        summary: { completedCases: 0, notRunCases: 1 },
+      });
+      expect(provider).toHaveBeenCalledTimes(1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("redacts all affected admitted runs and prevents a later pipeline from starting", async () => {
+    const { scope, source, path } = await experimentFixture();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const implementation = provider.getMockImplementation();
+    if (!implementation) throw new Error("Missing fixture provider.");
+    provider.mockImplementationOnce(async (url, options) => {
+      await gate;
+      return implementation(url, options);
+    });
+    const accepted = executeExperiment(path);
+    try {
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(1));
+      await deleteDocumentVersion(database.db, directory, {
+        ...scope,
+        documentId: source.documentId,
+        documentVersionId: source.documentVersionId,
+      });
+    } finally {
+      release();
+    }
+    const response = await accepted;
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.runs).toHaveLength(2);
+    for (const run of result.runs) {
+      expect(run).toMatchObject({
+        status: "failed",
+        redactedAt: expect.any(String),
+        failureCode: "EVALUATION_SOURCES_UNAVAILABLE",
+      });
+      expect(await (await history(scope.projectId, run.runId)).json()).toMatchObject({
+        summary: null,
+        cases: [{ metrics: null, generation: null, telemetry: null }],
+      });
+    }
+    expect(provider).toHaveBeenCalledTimes(1);
+  });
+
+  it("expires the entire admitted execution and keeps unstarted case history", async () => {
+    const { scope, experiment, version, candidate, path } = await experimentFixture();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const implementation = provider.getMockImplementation();
+    if (!implementation) throw new Error("Missing fixture provider.");
+    provider.mockImplementationOnce(async (url, options) => {
+      await gate;
+      return implementation(url, options);
+    });
+    const accepted = executeExperiment(path);
+    try {
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(1));
+      await database.db
+        .update(evaluationRuns)
+        .set({ deadlineAt: new Date(0) })
+        .where(eq(evaluationRuns.experimentId, experiment.id));
+      const expired = await (await fetch(path + "/runs")).json();
+      expect(expired).toHaveLength(2);
+      for (const run of expired) {
+        expect(run).toMatchObject({ status: "failed", failureCode: "EVALUATION_RUN_INTERRUPTED" });
+        const detail = await (await history(scope.projectId, run.runId)).json();
+        expect(detail.cases).toMatchObject([
+          {
+            status: run.pipelineVersionId === version.id ? "execution_failed" : "not_run",
+            metrics: null,
+            telemetry: null,
+          },
+        ]);
+      }
+    } finally {
+      release();
+    }
+    const response = await accepted;
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    const unstarted = result.runs.find(
+      (run: { pipelineVersionId: string }) => run.pipelineVersionId === candidate.id,
+    );
+    expect(await (await history(scope.projectId, unstarted.runId)).json()).toMatchObject({
+      cases: [{ status: "not_run", pipelineRunId: null, telemetry: null }],
+    });
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect((await (await fetch(path)).json()).datasetVersionLockedAt).toEqual(expect.any(String));
+  });
 
   it("evaluates cases in snapshot order and aggregates scores and provider attempts", async () => {
     const { scope, source, input, index } = await fixture();

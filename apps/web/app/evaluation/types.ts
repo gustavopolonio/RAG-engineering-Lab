@@ -49,6 +49,8 @@ type Usage = {
 
 export type EvaluationRun = {
   runId: string;
+  experimentId: string | null;
+  experimentExecutionId: string | null;
   datasetId: string;
   datasetVersionId: string;
   pipelineId: string;

@@ -39,7 +39,7 @@ export function createApp(
   app.use("/projects/:projectId/pipelines", createPipelinesRouter(db, openaiClient));
   app.use("/projects/:projectId/evaluation-datasets", createEvaluationDatasetsRouter(db));
   app.use("/projects/:projectId/evaluations", createEvaluationRouter(db, openaiClient));
-  app.use("/projects/:projectId/experiments", createExperimentsRouter(db));
+  app.use("/projects/:projectId/experiments", createExperimentsRouter(db, openaiClient));
   app.use(
     "/projects/:projectId/knowledge-bases/:knowledgeBaseId/documents",
     createDocumentsRouter(db, documentStorageDirectory, openaiClient),

@@ -1,5 +1,5 @@
 import type OpenAI from "openai";
-import type { Database } from "../../db/client.ts";
+import type { Database, QueryDatabase } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { getEvaluationDatasetVersion } from "../evaluation-datasets/version.service.ts";
 import { findKnowledgeBase } from "../knowledge-bases/queries.ts";
@@ -8,6 +8,7 @@ import { getPipelineVersion } from "../pipelines/version.service.ts";
 import { findProject } from "../projects/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
 import { requireSearchableIndex } from "../retrieval/service.ts";
+import { withEvaluationAdmission, type EvaluationAdmission } from "./admission.ts";
 import { createEvaluationCaseService } from "./case.service.ts";
 import { prepareEvaluationCases, requireAvailableSources } from "./dataset.service.ts";
 import { insertEvaluationRun, interruptExpiredEvaluationRuns } from "./run.queries.ts";
@@ -22,117 +23,100 @@ import {
 } from "./run.service.ts";
 import { readEvaluationBatchInput } from "./validation.ts";
 
-const batchAdmissionDeadlineMs = 10 * 60_000;
-const batchRunDeadlineMs = batchAdmissionDeadlineMs + 3 * 60_000;
-let batchRunning = false;
-
-function prepareEvaluationBatch(
-  db: Database,
+export async function prepareEvaluationBatch(
+  tx: QueryDatabase,
   projectId: string,
   input: ReturnType<typeof readEvaluationBatchInput>,
-  startedAt: Date,
+  admission: EvaluationAdmission,
+  association?: { experimentId: string; experimentExecutionId: string },
 ) {
   const { datasetId, datasetVersionId, pipelineId, pipelineVersionId, concurrency, judgeModel } =
     input;
-  return db.transaction(async (tx) => {
-    if (!(await findProject(tx, projectId, "key share"))) {
-      throw new ApiError(404, "PROJECT_NOT_FOUND", "Project not found.");
-    }
-    const datasetVersion = await getEvaluationDatasetVersion(
-      tx,
-      projectId,
-      datasetId,
-      datasetVersionId,
+  const datasetVersion = await getEvaluationDatasetVersion(
+    tx,
+    projectId,
+    datasetId,
+    datasetVersionId,
+  );
+  const version = await getPipelineVersion(
+    tx,
+    projectId,
+    pipelineId,
+    pipelineVersionId,
+    "key share",
+  );
+  if (!version.indexVersionId) {
+    throw new ApiError(
+      409,
+      "PIPELINE_VERSION_UNBOUND",
+      "Publish a pipeline version with an index.",
     );
-    const version = await getPipelineVersion(
-      tx,
-      projectId,
-      pipelineId,
-      pipelineVersionId,
-      "key share",
-    );
-    if (!version.indexVersionId) {
+  }
+  const index = await requireSearchableIndex(tx, projectId, version.indexVersionId);
+  const {
+    retrieval: { topK },
+  } = readExecutablePipelineConfiguration(version.configuration);
+  const { cases, expectedSources, labeledSources } = await prepareEvaluationCases(
+    tx,
+    projectId,
+    datasetVersion.id,
+  );
+  // Serialize run creation with deletion of either indexed or labeled documents.
+  const knowledgeBaseIds = [
+    ...new Set([
+      index.knowledgeBaseId,
+      ...labeledSources.map(({ knowledgeBaseId }) => knowledgeBaseId),
+    ]),
+  ].sort();
+  for (const id of knowledgeBaseIds) {
+    if (!(await findKnowledgeBase(tx, projectId, id, "key share"))) {
       throw new ApiError(
         409,
-        "PIPELINE_VERSION_UNBOUND",
-        "Publish a pipeline version with an index.",
+        "EVALUATION_SOURCES_UNAVAILABLE",
+        "Evaluation sources are unavailable.",
       );
     }
-    const index = await requireSearchableIndex(tx, projectId, version.indexVersionId);
-    const {
-      retrieval: { topK },
-    } = readExecutablePipelineConfiguration(version.configuration);
-    const { cases, expectedSources, labeledSources } = await prepareEvaluationCases(
-      tx,
-      projectId,
-      datasetVersion.id,
-    );
-    // Serialize run creation with deletion of either indexed or labeled documents.
-    const knowledgeBaseIds = [
-      ...new Set([
-        index.knowledgeBaseId,
-        ...labeledSources.map(({ knowledgeBaseId }) => knowledgeBaseId),
-      ]),
-    ].sort();
-    for (const id of knowledgeBaseIds) {
-      if (!(await findKnowledgeBase(tx, projectId, id, "key share"))) {
-        throw new ApiError(
-          409,
-          "EVALUATION_SOURCES_UNAVAILABLE",
-          "Evaluation sources are unavailable.",
-        );
-      }
-    }
-    await requireSearchableIndex(tx, projectId, index.id);
-    await requireAvailableSources(tx, projectId, expectedSources);
+  }
+  await requireSearchableIndex(tx, projectId, index.id);
+  await requireAvailableSources(tx, projectId, expectedSources);
 
-    const run = await insertEvaluationRun(
-      tx,
-      {
-        projectId,
-        datasetVersionId: datasetVersion.id,
-        pipelineVersionId: version.id,
-        indexVersionId: index.id,
-        concurrency,
-        judgeModel,
-        topK,
-        startedAt,
-      },
-      batchRunDeadlineMs,
-      cases.map(({ id }) => id),
-    );
-    return { run, cases };
-  });
+  const run = await insertEvaluationRun(
+    tx,
+    {
+      projectId,
+      ...association,
+      datasetVersionId: datasetVersion.id,
+      pipelineVersionId: version.id,
+      indexVersionId: index.id,
+      concurrency,
+      judgeModel,
+      topK,
+      startedAt: admission.startedAt,
+      deadlineAt: admission.runDeadlineAt,
+    },
+    cases.map(({ id }) => id),
+  );
+  return { run, cases, pipelineId };
 }
 
-export function createEvaluationBatchService(db: Database, client?: OpenAI) {
+export type PreparedEvaluationBatch = Awaited<ReturnType<typeof prepareEvaluationBatch>>;
+
+export function createEvaluationBatchRunner(db: Database, client?: OpenAI) {
   const evaluateCase = createEvaluationCaseService(db, client);
 
-  return async function runEvaluationBatch(
-    project: string,
-    body: unknown,
+  return async function executeEvaluationBatch(
+    { run, cases, pipelineId }: PreparedEvaluationBatch,
+    caseDeadlineAt: number,
     onRunCreated?: (runId: string) => void,
   ) {
-    const projectId = readProjectId(project);
-    const input = readEvaluationBatchInput(body);
-    const { pipelineId, pipelineVersionId, concurrency } = input;
-    if (batchRunning) {
-      throw new ApiError(409, "EVALUATION_BATCH_BUSY", "Another evaluation batch is running.");
-    }
-    batchRunning = true;
-    const startedAt = new Date();
-    const deadlineAt = performance.now() + batchAdmissionDeadlineMs;
-    let runId: string | undefined;
+    const { projectId, pipelineVersionId, concurrency } = run;
     try {
-      await db.transaction((tx) => interruptExpiredEvaluationRuns(tx, projectId));
-      const { run, cases } = await prepareEvaluationBatch(db, projectId, input, startedAt);
-      runId = run.id;
       onRunCreated?.(run.id);
       let nextIndex = 0;
       let stopScheduling = false;
 
       function canStartCase() {
-        return !stopScheduling && nextIndex < cases.length && performance.now() < deadlineAt;
+        return !stopScheduling && nextIndex < cases.length && performance.now() < caseDeadlineAt;
       }
 
       async function worker() {
@@ -166,12 +150,33 @@ export function createEvaluationBatchService(db: Database, client?: OpenAI) {
         if (result.status === "rejected") throw result.reason;
       }
       await completeEvaluationBatch(db, run.id);
-      return await getEvaluationRun(db, projectId, run.id);
     } catch (error) {
-      if (runId) await failEvaluationBatch(db, runId, error);
+      await failEvaluationBatch(db, run.id, error);
       throw error;
-    } finally {
-      batchRunning = false;
     }
+  };
+}
+
+export function createEvaluationBatchService(db: Database, client?: OpenAI) {
+  const executeBatch = createEvaluationBatchRunner(db, client);
+
+  return function runEvaluationBatch(
+    project: string,
+    body: unknown,
+    onRunCreated?: (runId: string) => void,
+  ) {
+    const projectId = readProjectId(project);
+    const input = readEvaluationBatchInput(body);
+    return withEvaluationAdmission(async (admission) => {
+      await db.transaction((tx) => interruptExpiredEvaluationRuns(tx, projectId));
+      const batch = await db.transaction(async (tx) => {
+        if (!(await findProject(tx, projectId, "key share"))) {
+          throw new ApiError(404, "PROJECT_NOT_FOUND", "Project not found.");
+        }
+        return prepareEvaluationBatch(tx, projectId, input, admission);
+      });
+      await executeBatch(batch, admission.caseDeadlineAt, onRunCreated);
+      return getEvaluationRun(db, projectId, batch.run.id);
+    });
   };
 }

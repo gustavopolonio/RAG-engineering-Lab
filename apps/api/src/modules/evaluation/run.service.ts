@@ -177,7 +177,10 @@ function summarizeBatch(results: readonly ReturnType<typeof withPrecision>[], to
   };
 }
 
-function describeRun({ id, ...run }: Awaited<ReturnType<typeof selectEvaluationRuns>>[number]) {
+export function describeRun({
+  id,
+  ...run
+}: Awaited<ReturnType<typeof selectEvaluationRuns>>[number]) {
   return {
     runId: id,
     ...run,

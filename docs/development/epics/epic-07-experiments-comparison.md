@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Experiment metadata management, pipeline version selection, and dataset version selection are implemented. Experiment execution is next.
+**Completion status** In progress. Experiment metadata management, version selection, and comparative evaluation execution are implemented. Metric aggregation is next.
 
 ## Objective
 
@@ -21,7 +21,7 @@ Experiment and run management, aggregate comparisons, a dashboard, per-case insp
 - [x] **E07-01** Implement experiment management.
 - [x] **E07-02** Select pipeline versions for comparison.
 - [x] **E07-03** Select an evaluation dataset version.
-- [ ] **E07-04** Execute evaluation runs.
+- [x] **E07-04** Execute evaluation runs.
 - [ ] **E07-05** Aggregate evaluation metrics.
 - [ ] **E07-06** Compare multiple pipeline configurations.
 - [ ] **E07-07** Display quality, cost, and latency trade-offs.
@@ -38,7 +38,9 @@ E07-01 adds the project-scoped experiment table and CRUD API with a name and opt
 
 E07-02 adds many-to-many associations between experiments and immutable pipeline versions. The API lists and transactionally replaces each experiment's selection, checks project ownership and execution compatibility, and accepts multiple versions of a pipeline. Integration tests cover version reuse, exact version identity, invalid and unavailable versions, concurrent replacements, and cascade cleanup. [Experiment pipeline version API](../setup.md#experiment-pipeline-version-api)
 
-E07-03 adds an optional single dataset version reference and a persistent dataset lock timestamp to each experiment. Selection uses the batch runner's case count and source validation. Integration tests cover shared versions, draft reselection, lock enforcement, invalid and unavailable dataset versions, dependent dataset deletion, and project cleanup. E07-04 will persist the lock when the first evaluation run is admitted. [Experiment dataset version API](../setup.md#experiment-dataset-version-api)
+E07-03 adds an optional single dataset version reference and a persistent dataset lock timestamp to each experiment. Selection uses the batch runner's case count and source validation. Integration tests cover shared versions, draft reselection, lock enforcement, invalid and unavailable dataset versions, dependent dataset deletion, and project cleanup. E07-04 persists the lock on first admission. [Experiment dataset version API](../setup.md#experiment-dataset-version-api)
+
+E07-04 links comparative evaluation runs to the experiment and groups each submission by execution UUID. Admission validates and persists all selected runs and locks the dataset in one transaction. The existing batch engine then executes versions sequentially within the shared request deadline and four-case concurrency limit. Integration tests cover repeated comparisons, standalone evaluations, sequential execution, the shared admission guard, rollback of invalid selections, deadline expiry, source deletion, and cascade cleanup. [Experiment execution API](../setup.md#experiment-execution-api)
 
 E07-15 lets users inspect an automated judge's verdict, rationale, and supporting evidence and record a corrected score or verdict with an explanation. Preserve the original automated result and distinguish it from the human review in individual results and aggregate comparisons. Apply the [human review reporting decision](../../architecture/decisions/0003-evaluation-and-reporting.md#human-review-amendment).
 

@@ -402,24 +402,24 @@ The [DemoShop starter JSON](../evaluation/datasets/demoshop-v1.json) contains 42
 
 ### Batch evaluation API
 
-Apply [migration 0021](../../apps/api/drizzle/0021_create_evaluation_runs_and_results.sql) to persist evaluation runs and individual results and [migration 0022](../../apps/api/drizzle/0022_add_evaluation_judge_model.sql) to save the selected judge model.
+Apply the migrations through [migration 0026](../../apps/api/drizzle/0026_link_evaluation_runs_to_experiments.sql). [Migration 0021](../../apps/api/drizzle/0021_create_evaluation_runs_and_results.sql) creates evaluation runs and individual results, and [migration 0022](../../apps/api/drizzle/0022_add_evaluation_judge_model.sql) saves the selected judge model.
 
 Send a JSON request to `POST /projects/:projectId/evaluations` with `datasetId`, `datasetVersionId`, `pipelineId`, and `pipelineVersionId` as UUIDs. Both versions must belong to the specified project. The dataset must contain 1–50 cases, the pipeline must have a searchable index, and labeled document versions must remain available.
 
-The API evaluates up to four cases concurrently within the request using the saved pipeline settings. The optional integer `concurrency` accepts 1–4 and defaults to 4. The optional `judgeModel` accepts `gpt-6-luna` (default) or `gpt-6.1-terra` and applies to all LLM judges in the batch. A worker starts the next available case as soon as its previous evaluation finishes. A second simultaneous batch returns `409 EVALUATION_BATCH_BUSY` until all active workers have settled.
+The API evaluates up to four cases concurrently within the request using the saved pipeline settings. The optional integer `concurrency` accepts 1–4 and defaults to 4. The optional `judgeModel` accepts `gpt-6-luna` (default) or `gpt-6.1-terra` and applies to all LLM judges in the batch. A worker starts the next available case as soon as its previous evaluation finishes. A simultaneous batch or experiment execution returns `409 EVALUATION_BATCH_BUSY` while an evaluation request holds the shared process-wide admission slot.
 
 The provisional ten-minute admission deadline is measured from the start of the batch. When the deadline is reached, workers stop starting new cases and finish active evaluations using the existing provider timeouts. The response can arrive after the admission deadline while active cases settle. Remaining cases have `status: "not_run"`, `failureCode: "EVALUATION_BATCH_TIMEOUT"`, and null pipeline run ID, generation, metrics, and telemetry.
 
-The accepted request creates a running evaluation and pending case results before any provider calls. The `200` response includes `runId` (also returned in the `Evaluation-Run-Id` header), run status, timestamps, the selected version IDs, `concurrency`, `judgeModel`, `indexVersionId`, `durationMs` for the batch, `cases` in dataset snapshot order, and `summary`. Each case includes its result ID, snapshot and stable case IDs, its pipeline run ID when linked, its generated answer, individual metric results, and telemetry. Pipeline execution failures have a safe failure code and null generation and metrics. Scorer failures appear inside the relevant metric. The summary reports completed, failed, and unstarted case counts, quality metrics with coverage, and aggregate usage and estimated cost for pipeline calls, judge calls, and their combined totals.
+The accepted request creates a running evaluation and pending case results before any provider calls. The `200` response includes `runId` (also returned in the `Evaluation-Run-Id` header), run status, timestamps, the selected version IDs, `concurrency`, `judgeModel`, `indexVersionId`, `durationMs` for the batch, `cases` in dataset snapshot order, and `summary`. The `experimentId` and `experimentExecutionId` fields identify comparative runs and are null for standalone evaluations. Each case includes its result ID, snapshot and stable case IDs, its pipeline run ID when linked, its generated answer, individual metric results, and telemetry. Pipeline execution failures have a safe failure code and null generation and metrics. Scorer failures appear inside the relevant metric. The summary reports completed, failed, and unstarted case counts, quality metrics with coverage, and aggregate usage and estimated cost for pipeline calls, judge calls, and their combined totals.
 
 Evaluation history can be retrieved using:
 
 | Method and route | Success |
 | --- | --- |
-| `GET /projects/:projectId/evaluations` | `200` with run metadata, newest first. |
+| `GET /projects/:projectId/evaluations` | `200` with standalone and experiment run metadata, newest first. |
 | `GET /projects/:projectId/evaluations/:runId` | `200` with the run, ordered case records, and terminal summary when available. |
 
-Each worker commits its case result when it finishes. While a run is active, the history endpoint exposes the saved case statuses and results with a null summary. Expired runs are marked failed with `EVALUATION_RUN_INTERRUPTED` on history access or the next accepted batch. The persisted expiration is thirteen minutes, giving active cases three minutes beyond the ten-minute admission deadline. Completed case results are preserved, and interrupted executions with missing telemetry make the aggregate telemetry unavailable. Retrying by submitting the same version IDs creates a new run and evaluates the full dataset again.
+Each worker commits its case result when it finishes. While a run is active, the history endpoint exposes the saved case statuses and results with a null summary. Expired runs are marked failed with `EVALUATION_RUN_INTERRUPTED` on history access or the next accepted evaluation request. The persisted expiration is thirteen minutes after request admission, giving active cases three minutes beyond the ten-minute admission deadline. Completed case results are preserved, and interrupted executions with missing telemetry make the aggregate telemetry unavailable. Retrying by submitting the same version IDs creates a new run and evaluates the full dataset again.
 
 The case metrics and terminal summary include Retrieval Precision@K alongside Recall@K. Earlier runs also expose precision, calculated from their saved recall evidence. [Retrieval Precision@K](../evaluation/metrics.md#retrieval-precisionk)
 
@@ -437,7 +437,7 @@ Apply the migrations through [migration 0025](../../apps/api/drizzle/0025_bind_e
 | `PATCH /experiments/:experimentId` | `200` with the updated experiment. Send a name, description, or both. |
 | `DELETE /experiments/:experimentId` | `204` after deleting the experiment. |
 
-Paths in the table are relative to `/projects/:projectId`. Records contain `id`, `projectId`, `name`, `description`, `datasetVersionId`, `datasetVersionLockedAt`, `createdAt`, and `updatedAt`. Send JSON write bodies. Names and descriptions are trimmed and must contain text when supplied as strings. Omit the optional description or send `null` when creating an experiment without one. On update, omitted fields retain their values and `description: null` clears the description. The dataset fields start as null and are managed through the dedicated dataset selection and execution workflows. Invalid input returns `400`. Missing projects on collection routes and missing or out-of-project experiments on item routes return `404`. Experiment execution and the comparison dashboard are planned in [E07](epics/epic-07-experiments-comparison.md).
+Paths in the table are relative to `/projects/:projectId`. Records contain `id`, `projectId`, `name`, `description`, `datasetVersionId`, `datasetVersionLockedAt`, `createdAt`, and `updatedAt`. Send JSON write bodies. Names and descriptions are trimmed and must contain text when supplied as strings. Omit the optional description or send `null` when creating an experiment without one. On update, omitted fields retain their values and `description: null` clears the description. The dataset fields start as null and are managed through the dedicated dataset selection and execution workflows. Invalid input returns `400`. Missing projects on collection routes and missing or out-of-project experiments on item routes return `404`. Deleting an experiment removes its associated evaluation runs and case results. The comparison dashboard is planned in [E07](epics/epic-07-experiments-comparison.md).
 
 ### Experiment pipeline version API
 
@@ -461,7 +461,22 @@ Apply [migration 0025](../../apps/api/drizzle/0025_bind_experiments_to_dataset_v
 
 The selected version metadata contains `datasetVersionId`, `datasetId`, `datasetName`, `version`, and `createdAt`. A selectable version must belong to the owning project, contain 1–50 cases, and have available labeled sources. Selection uses the same case validation as batch evaluation. Invalid IDs or incompatible case counts return `400`, missing or foreign versions return `404`, and deleted labeled sources return `409`. Publishing a newer dataset version leaves the selection on its existing version ID.
 
-When `datasetVersionLockedAt` is set, changing or clearing the selection returns `409 EXPERIMENT_DATASET_VERSION_LOCKED`. Resubmitting the same version is allowed. The execution service in E07-04 will persist this lock when admitting the first evaluation run. Referenced datasets are protected against deletion by the foreign key. [Experiment dataset version decision](../architecture/decisions/0002-versioning-and-data-lifecycle.md#experiment-dataset-version-amendment)
+When `datasetVersionLockedAt` is set, changing or clearing the selection returns `409 EXPERIMENT_DATASET_VERSION_LOCKED`. Resubmitting the same version is allowed. The execution service persists this lock when admitting the first execution. Referenced datasets are protected against deletion by the foreign key. [Experiment dataset version decision](../architecture/decisions/0002-versioning-and-data-lifecycle.md#experiment-dataset-version-amendment)
+
+### Experiment execution API
+
+Apply [migration 0026](../../apps/api/drizzle/0026_link_evaluation_runs_to_experiments.sql). Paths are relative to `/projects/:projectId/experiments/:experimentId`.
+
+| Method and path | Result |
+| --- | --- |
+| `POST /runs` | `200` with `experimentId`, `experimentExecutionId`, `datasetVersionId`, and `runs` containing evaluation run metadata for the execution. |
+| `GET /runs` | `200` with all evaluation run metadata for this experiment, newest first. |
+
+Send an `application/json` body such as `{"concurrency":4,"judgeModel":"gpt-6-luna"}`, or `{}` for defaults. Both settings apply to every selected pipeline version. The experiment needs one selected dataset version and at least one pipeline version. The API validates the complete selection for project ownership, execution compatibility, case count, and source availability. Missing selections, invalid configurations, or unavailable sources fail admission before provider calls. In one transaction, the API saves a run and pending case results for each selected pipeline version and fixes the dataset version if this is the first execution.
+
+Each submission receives a fresh `experimentExecutionId` (also returned in the `Experiment-Execution-Id` header). The existing batch runner executes one pipeline version at a time with up to four concurrent cases. All runs share the ten-minute case admission deadline and thirteen-minute expiration. When time runs out, later cases and batches are recorded as `not_run`, and completed cases remain available. The shared process-wide evaluation slot stays occupied until the experiment's workers settle. Each run's start time reflects shared admission, so its `durationMs` can include waiting for earlier pipeline evaluations. Per-case pipeline latency retains its original meaning.
+
+Inspect the saved run and individual case results through `GET /projects/:projectId/evaluations/:runId`. Experiment history closes expired runs and preserves completed results using the existing interruption and redaction rules. A repeat execution creates new linked runs for the current pipeline selection and the fixed dataset. Earlier run references remain intact while their owning versions exist. [Experiment persistence](../architecture/domain-model.md#implemented-experiment-persistence)
 
 ### Knowledge base API
 

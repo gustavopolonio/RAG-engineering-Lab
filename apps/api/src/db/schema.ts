@@ -259,6 +259,8 @@ export const evaluationRuns = pgTable(
     projectId: uuid("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
+    experimentId: uuid("experiment_id").references(() => experiments.id, { onDelete: "cascade" }),
+    experimentExecutionId: uuid("experiment_execution_id"),
     datasetVersionId: uuid("dataset_version_id").notNull(),
     pipelineVersionId: uuid("pipeline_version_id")
       .notNull()
@@ -283,6 +285,18 @@ export const evaluationRuns = pgTable(
       foreignColumns: [evaluationDatasetVersions.id],
     }).onDelete("cascade"),
     index("evaluation_runs_project_started_idx").on(table.projectId, table.startedAt),
+    index("evaluation_runs_experiment_execution_idx").on(
+      table.experimentId,
+      table.experimentExecutionId,
+    ),
+    unique("evaluation_runs_execution_version_unique").on(
+      table.experimentExecutionId,
+      table.pipelineVersionId,
+    ),
+    check(
+      "evaluation_runs_experiment_execution_pair",
+      sql`(${table.experimentId} IS NULL) = (${table.experimentExecutionId} IS NULL)`,
+    ),
     index("evaluation_runs_dataset_idx").on(table.datasetVersionId),
     index("evaluation_runs_pipeline_idx").on(table.pipelineVersionId),
     index("evaluation_runs_index_idx").on(table.indexVersionId),

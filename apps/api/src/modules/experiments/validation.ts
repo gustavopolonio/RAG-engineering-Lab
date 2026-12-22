@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ApiError } from "../../http/errors.ts";
 import { resourceId, resourceNameInput } from "../../http/validation.ts";
+import { evaluationOptions } from "../evaluation/validation.ts";
 
 const experimentText = resourceNameInput.shape.name.refine(
   (value) => !/[\uD800-\uDFFF]/u.test(value),
@@ -22,6 +23,8 @@ const pipelineSelection = z.strictObject({
 const datasetSelection = z.strictObject({
   datasetVersionId: resourceId.transform((id) => id.toLowerCase()).nullable(),
 });
+
+const experimentExecution = z.strictObject(evaluationOptions);
 
 export type ExperimentInput = z.output<typeof experimentInput>;
 export type ExperimentUpdate = z.output<typeof experimentUpdate>;
@@ -80,4 +83,16 @@ export function readExperimentDatasetVersionId(body: unknown) {
     );
   }
   return result.data.datasetVersionId;
+}
+
+export function readExperimentExecutionInput(body: unknown) {
+  const result = experimentExecution.safeParse(body);
+  if (!result.success) {
+    throw new ApiError(
+      400,
+      "INVALID_EXPERIMENT_EXECUTION",
+      "Optional concurrency must be an integer from 1 to 4 and judgeModel must be supported.",
+    );
+  }
+  return result.data;
 }

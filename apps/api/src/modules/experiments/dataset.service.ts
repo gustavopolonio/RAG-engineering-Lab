@@ -8,7 +8,7 @@ import { setExperimentDatasetVersion } from "./queries.ts";
 import { requireExperiment } from "./service.ts";
 import { readExperimentDatasetVersionId, readExperimentId } from "./validation.ts";
 
-async function requireProjectDatasetVersion(
+export async function requireProjectDatasetVersion(
   db: QueryDatabase,
   projectId: string,
   datasetVersionId: string,

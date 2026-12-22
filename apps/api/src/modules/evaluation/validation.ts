@@ -5,13 +5,17 @@ import { judgeSettings, supportedJudgeModel } from "./judge-settings.ts";
 
 const maxEvaluationConcurrency = 4;
 
+export const evaluationOptions = {
+  concurrency: z.int().min(1).max(maxEvaluationConcurrency).default(maxEvaluationConcurrency),
+  judgeModel: supportedJudgeModel.default(judgeSettings.model),
+};
+
 const batchInput = z.strictObject({
   datasetId: resourceId,
   datasetVersionId: resourceId,
   pipelineId: resourceId,
   pipelineVersionId: resourceId,
-  concurrency: z.int().min(1).max(maxEvaluationConcurrency).default(maxEvaluationConcurrency),
-  judgeModel: supportedJudgeModel.default(judgeSettings.model),
+  ...evaluationOptions,
 });
 
 export function readEvaluationBatchInput(body: unknown) {
