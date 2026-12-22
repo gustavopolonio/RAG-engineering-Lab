@@ -37,6 +37,18 @@ export function readExperimentId(value: string) {
   return result.data;
 }
 
+export function readExperimentExecutionId(value: string) {
+  const result = resourceId.safeParse(value);
+  if (!result.success) {
+    throw new ApiError(
+      400,
+      "INVALID_EXPERIMENT_EXECUTION_ID",
+      "Experiment execution ID must be a valid UUID.",
+    );
+  }
+  return result.data.toLowerCase();
+}
+
 export function readExperimentInput(body: unknown) {
   const result = experimentInput.safeParse(body);
   if (!result.success) {

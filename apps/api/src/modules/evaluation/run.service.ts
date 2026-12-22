@@ -3,14 +3,7 @@ import type { evaluationResults } from "../../db/schema.ts";
 import { ApiError } from "../../http/errors.ts";
 import { findProject } from "../projects/queries.ts";
 import { readProjectId } from "../projects/validation.ts";
-import { summarizeAnswerAccuracy } from "./answer-accuracy.ts";
 import type { createEvaluationCaseService } from "./case.service.ts";
-import { summarizeFaithfulness } from "./faithfulness.ts";
-import {
-  scoreRetrievalPrecisionAtK,
-  summarizeRetrievalPrecisionAtK,
-} from "./retrieval-precision.ts";
-import { summarizeRetrievalRecallAtK } from "./retrieval-recall.ts";
 import {
   findEvaluationRun,
   finishEvaluationRun,
@@ -21,30 +14,10 @@ import {
   skipPendingCases,
   updateEvaluationCase,
 } from "./run.queries.ts";
-import { summarizeSafetyViolations } from "./safety.ts";
-import { summarizeBatchTelemetry } from "./telemetry.ts";
+import { summarizeEvaluationRun, withPrecision } from "./summary.ts";
 import { readEvaluationRunId } from "./validation.ts";
 
 type CaseResult = Awaited<ReturnType<ReturnType<typeof createEvaluationCaseService>>>;
-type SavedResult = Awaited<ReturnType<typeof selectEvaluationResults>>[number];
-
-function withPrecision({ metrics, ...result }: SavedResult) {
-  return {
-    ...result,
-    metrics: metrics
-      ? {
-          ...metrics,
-          precision:
-            metrics.precision ??
-            scoreRetrievalPrecisionAtK(
-              metrics.recall.evidence.expectedDocumentVersionIds,
-              metrics.recall.evidence.rankedChunks,
-              metrics.recall.topK,
-            ),
-        }
-      : null,
-  };
-}
 
 async function requireRunningEvaluation(db: QueryDatabase, runId: string) {
   const run = await lockEvaluationRun(db, runId);
@@ -133,50 +106,6 @@ export function failEvaluationBatch(db: Database, runId: string, error: unknown)
   );
 }
 
-function summarizeBatch(results: readonly ReturnType<typeof withPrecision>[], topK: number) {
-  const scores = results.map(({ status, metrics }) => {
-    if (status === "completed" && metrics) return metrics;
-    if (status !== "execution_failed" && status !== "not_run") {
-      throw new Error("The saved evaluation result is incomplete.");
-    }
-    const missing = { status };
-    return {
-      accuracy: missing,
-      recall: missing,
-      precision: missing,
-      faithfulness: missing,
-      safety: missing,
-    };
-  });
-  const failedCases = results.filter(({ status }) => status === "execution_failed").length;
-  const notRunCases = results.filter(({ status }) => status === "not_run").length;
-  const unknownTelemetry = results.some(
-    ({ status, telemetry }) => status === "execution_failed" && telemetry === null,
-  );
-  return {
-    totalCases: results.length,
-    completedCases: results.length - failedCases - notRunCases,
-    failedCases,
-    notRunCases,
-    accuracy: summarizeAnswerAccuracy(scores.map(({ accuracy }) => accuracy)),
-    recall: summarizeRetrievalRecallAtK(
-      topK,
-      scores.map(({ recall }) => recall),
-    ),
-    precision: summarizeRetrievalPrecisionAtK(
-      topK,
-      scores.map(({ precision }) => precision),
-    ),
-    faithfulness: summarizeFaithfulness(scores.map(({ faithfulness }) => faithfulness)),
-    safety: summarizeSafetyViolations(scores.map(({ safety }) => safety)),
-    telemetry: unknownTelemetry
-      ? null
-      : summarizeBatchTelemetry(
-          results.flatMap(({ telemetry }) => (telemetry === null ? [] : [telemetry])),
-        ),
-  };
-}
-
 export function describeRun({
   id,
   ...run
@@ -212,7 +141,7 @@ export function getEvaluationRun(db: Database, project: string, id: string) {
     return {
       ...describeRun(run),
       cases,
-      summary: run.redactedAt || run.status === "running" ? null : summarizeBatch(cases, run.topK),
+      summary: summarizeEvaluationRun(run, cases),
     };
   });
 }

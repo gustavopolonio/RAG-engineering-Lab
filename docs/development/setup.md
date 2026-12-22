@@ -478,6 +478,14 @@ Each submission receives a fresh `experimentExecutionId` (also returned in the `
 
 Inspect the saved run and individual case results through `GET /projects/:projectId/evaluations/:runId`. Experiment history closes expired runs and preserves completed results using the existing interruption and redaction rules. A repeat execution creates new linked runs for the current pipeline selection and the fixed dataset. Earlier run references remain intact while their owning versions exist. [Experiment persistence](../architecture/domain-model.md#implemented-experiment-persistence)
 
+### Experiment metrics API
+
+Send `GET /projects/:projectId/experiments/:experimentId/executions/:executionId/metrics` using an `experimentExecutionId` from the experiment run history.
+
+The `200` response contains `experimentId`, `experimentExecutionId`, `datasetVersionId`, and `runs`. Each entry in `runs` contains the evaluation run metadata and the same `summary` returned by the individual evaluation history endpoint, including quality metrics with coverage, case counts, and telemetry totals. A running or redacted run has `summary: null`. Expired runs are closed before aggregation and their available completed results are preserved.
+
+The endpoint retrieves only the selected execution's persisted results and calculates the summaries in memory. It returns one entry per surviving evaluation run with its exact pipeline version and recorded retrieval cutoff. Later executions and standalone evaluations have their own results. A malformed execution UUID returns `400`; an unknown or out-of-scope execution returns `404`. [Experiment metric aggregation](../evaluation/metrics.md#experiment-metric-aggregation)
+
 ### Knowledge base API
 
 After applying the [knowledge base migration](../../apps/api/drizzle/0001_create_knowledge_bases.sql), use the following project-scoped routes.

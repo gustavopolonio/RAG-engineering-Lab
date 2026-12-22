@@ -143,8 +143,9 @@ export function selectEvaluationRuns(
   db: QueryDatabase,
   projectId: string,
   scope?: { experimentId: string; experimentExecutionId?: string },
+  lock?: "share",
 ) {
-  return evaluationRunQuery(db)
+  const query = evaluationRunQuery(db)
     .where(
       and(
         eq(evaluationRuns.projectId, projectId),
@@ -155,6 +156,7 @@ export function selectEvaluationRuns(
       ),
     )
     .orderBy(desc(evaluationRuns.startedAt), evaluationRuns.id);
+  return lock ? query.for(lock, { of: evaluationRuns }) : query;
 }
 
 export async function findEvaluationRun(db: QueryDatabase, projectId: string, runId: string) {
@@ -171,6 +173,20 @@ export function selectEvaluationResults(db: QueryDatabase, runId: string) {
     .innerJoin(evaluationTestCases, eq(evaluationTestCases.id, evaluationResults.testCaseId))
     .where(eq(evaluationResults.evaluationRunId, runId))
     .orderBy(asc(evaluationTestCases.position));
+}
+
+export function selectEvaluationResultMetrics(db: QueryDatabase, runIds: string[]) {
+  return db
+    .select({
+      evaluationRunId: evaluationResults.evaluationRunId,
+      status: evaluationResults.status,
+      metrics: evaluationResults.metrics,
+      telemetry: evaluationResults.telemetry,
+    })
+    .from(evaluationResults)
+    .innerJoin(evaluationTestCases, eq(evaluationTestCases.id, evaluationResults.testCaseId))
+    .where(inArray(evaluationResults.evaluationRunId, runIds))
+    .orderBy(evaluationResults.evaluationRunId, evaluationTestCases.position);
 }
 
 export async function invalidateEvaluationRunsForDocuments(

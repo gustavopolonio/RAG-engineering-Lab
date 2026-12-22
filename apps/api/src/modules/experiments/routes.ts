@@ -3,6 +3,7 @@ import type OpenAI from "openai";
 import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { getExperimentDatasetVersion, selectExperimentDatasetVersion } from "./dataset.service.ts";
+import { getExperimentExecutionMetrics } from "./metrics.service.ts";
 import {
   listExperimentPipelineVersions,
   replaceExperimentPipelineVersions,
@@ -18,6 +19,7 @@ import {
 
 type ProjectParams = { projectId: string };
 type ExperimentParams = ProjectParams & { experimentId: string };
+type ExecutionParams = ExperimentParams & { executionId: string };
 const parseJson = json();
 
 export function createExperimentsRouter(db: Database, client?: OpenAI) {
@@ -103,6 +105,15 @@ export function createExperimentsRouter(db: Database, client?: OpenAI) {
       }),
     );
   });
+
+  router.get<ExecutionParams>(
+    "/:experimentId/executions/:executionId/metrics",
+    async (request, response) => {
+      response.set("Cache-Control", "no-store");
+      const { projectId, experimentId, executionId } = request.params;
+      response.json(await getExperimentExecutionMetrics(db, projectId, experimentId, executionId));
+    },
+  );
 
   return router;
 }

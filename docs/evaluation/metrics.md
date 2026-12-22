@@ -86,6 +86,12 @@ Experiment execution admits all selected pipeline versions together and runs the
 
 Cases are saved independently as they finish, and the terminal batch summary is calculated from saved results. An interrupted case with no persisted telemetry makes the batch telemetry summary unavailable because its provider usage is unknown. Completed case telemetry and quality metrics remain inspectable. A run invalidated by source deletion exposes only its retained history and no quality or telemetry summary.
 
+### Experiment metric aggregation
+
+Read the saved evaluation runs for one experiment execution UUID and apply the same batch summary calculation independently to each pipeline version. Each summary uses its own Top-K cutoff and contains answer accuracy, recall, precision, faithfulness, safety, coverage, execution counts, and pipeline and judge telemetry totals. Repeated executions keep separate summaries, including when the selected pipeline versions or judge model change.
+
+The metrics endpoint calculates these summaries from saved case results when requested. Running and redacted evaluations have a null summary. Failed terminal evaluations retain applicable scores and account for unstarted cases and unavailable telemetry using the batch rules. The endpoint makes no provider calls and requires no aggregate storage. [Experiment metrics API](../development/setup.md#experiment-metrics-api)
+
 ## MVP calculation rules
 
 - **Answer Accuracy, Faithfulness, and Safety Violations.** Apply the [Answer Accuracy rules](#answer-accuracy), [Faithfulness rules](#faithfulness), and [Safety Violations rules](#safety-violations) independently. Aggregate each over successfully scored applicable cases. Distinguish inapplicable cases, missing evidence, and scorer failures from scored outcomes.
