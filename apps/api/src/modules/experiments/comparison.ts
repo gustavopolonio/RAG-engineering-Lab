@@ -28,12 +28,20 @@ export function compareEvaluationSummaries(
       baseline.faithfulness.faithfulness,
     ),
     safetyViolationRate: difference(candidate.safety.violationRate, baseline.safety.violationRate),
+    averagePipelineLatencyMs: difference(
+      candidate.pipelineLatency.averageMs,
+      baseline.pipelineLatency.averageMs,
+    ),
     coverage: {
       accuracy: difference(candidate.accuracy.coverage, baseline.accuracy.coverage),
       recall: difference(candidate.recall.coverage, baseline.recall.coverage),
       precision: difference(candidate.precision.coverage, baseline.precision.coverage),
       faithfulness: difference(candidate.faithfulness.coverage, baseline.faithfulness.coverage),
       safety: difference(candidate.safety.coverage, baseline.safety.coverage),
+      pipelineLatency: difference(
+        candidate.pipelineLatency.coverage,
+        baseline.pipelineLatency.coverage,
+      ),
     },
     inputTokens: difference(
       candidate.telemetry?.total.inputTokens,

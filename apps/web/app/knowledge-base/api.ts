@@ -52,6 +52,6 @@ export async function request(path: string, options?: RequestInit): Promise<unkn
   return payload;
 }
 
-export function jsonRequest(method: "POST" | "PATCH", body: object): RequestInit {
+export function jsonRequest(method: "POST" | "PATCH" | "PUT", body: object): RequestInit {
   return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }

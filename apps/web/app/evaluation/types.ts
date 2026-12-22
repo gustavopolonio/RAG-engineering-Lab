@@ -55,6 +55,8 @@ export type EvaluationRun = {
   datasetVersionId: string;
   pipelineId: string;
   pipelineVersionId: string;
+  indexVersionId: string;
+  topK: number;
   judgeModel: string;
   concurrency: number;
   status: "running" | "completed" | "failed";
@@ -105,6 +107,7 @@ export type EvaluationDetail = EvaluationRun & {
     precision: Coverage & { precision: number | null; topK: number };
     faithfulness: Coverage & { faithfulness: number | null };
     safety: Coverage & { violationRate: number | null };
+    pipelineLatency: Coverage & { averageMs: number | null; measuredCases: number };
     telemetry: { pipeline: Usage; judges: Usage; total: Usage } | null;
   } | null;
 };

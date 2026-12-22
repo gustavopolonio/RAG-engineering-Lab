@@ -107,4 +107,6 @@ Deleting a document version invalidates runs whose index contains the source or 
 
 The experiment metrics endpoint reads run metadata and stored case metrics and telemetry for a single execution. It reuses the individual evaluation summary calculation and preserves each run's coverage and availability status. Run rows are locked for the summary read to keep metadata and results consistent with concurrent completion and source redaction. No experiment-level aggregate table is required. [Experiment metric aggregation](../evaluation/metrics.md#experiment-metric-aggregation)
 
+The shared run summary derives average pipeline latency and measurement coverage from the saved per-case telemetry of successful pipeline executions. No additional latency records are needed. [Evaluation latency](../evaluation/metrics.md#evaluation-latency-usage-and-cost)
+
 The comparison endpoint reads the immutable configuration from each evaluation run's referenced pipeline version within the same summary transaction. The selected baseline is an evaluation run ID from that execution. Configuration section changes and signed metric differences are derived from the saved records on each request. [Baseline comparison](../evaluation/metrics.md#baseline-comparison)

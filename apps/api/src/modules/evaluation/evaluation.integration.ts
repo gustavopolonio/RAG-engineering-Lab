@@ -364,6 +364,10 @@ describe("batch evaluation", () => {
       },
     });
     expect(different.deltaFromBaseline.precision).toBeCloseTo(-1 / 3);
+    expect(base.summary.pipelineLatency).toMatchObject({ measuredCases: 3, coverage: 0.75 });
+    expect(different.deltaFromBaseline.averagePipelineLatencyMs).toBe(
+      different.summary.pipelineLatency.averageMs - base.summary.pipelineLatency.averageMs,
+    );
     expect(different.deltaFromBaseline.estimatedCostUsd).toBeGreaterThan(0);
     expect(different.deltaFromBaseline.estimatedCostUsd).toBeCloseTo(
       different.summary.telemetry.total.estimatedCost.amount -

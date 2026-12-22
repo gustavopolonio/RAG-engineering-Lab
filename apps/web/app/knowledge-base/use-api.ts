@@ -71,6 +71,32 @@ export function messageFor(error: unknown) {
   return error instanceof Error ? error.message : "The request could not be completed.";
 }
 
+type Resource<T> =
+  { path: string; value: T; error?: never } | { path: string; error: string; value?: never };
+
+export function useResource<T>(path: string) {
+  const [result, setResult] = useState<Resource<T>>();
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => {
+    setResult(undefined);
+    setRevision((value) => value + 1);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void request<T>(path, { signal: controller.signal })
+      .then((value) => {
+        if (!controller.signal.aborted) setResult({ path, value });
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setResult({ path, error: messageFor(error) });
+      });
+    return () => controller.abort();
+  }, [path, revision]);
+
+  return { resource: result?.path === path ? result : undefined, refresh };
+}
+
 export function useAction() {
   const [pending, setPending] = useState<string>();
   const notify = useToast();

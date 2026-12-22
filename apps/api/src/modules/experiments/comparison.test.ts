@@ -18,6 +18,7 @@ describe("experiment comparison differences", () => {
       precision: null,
       faithfulness: null,
       safetyViolationRate: null,
+      averagePipelineLatencyMs: null,
       coverage: { accuracy: 0, recall: 0, precision: 0, faithfulness: 0, safety: 0 },
       inputTokens: 0,
       outputTokens: 0,

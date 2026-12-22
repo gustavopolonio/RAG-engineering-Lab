@@ -40,6 +40,30 @@ export function canSummarizeEvaluationRun(run: SummaryRun) {
   return run.redactedAt === null && run.status !== "running";
 }
 
+export function summarizePipelineLatency(
+  results: readonly Pick<SummaryCase, "status" | "telemetry">[],
+) {
+  let totalMs = 0;
+  let measuredCases = 0;
+  for (const { status, telemetry } of results) {
+    const latency = telemetry?.pipeline.latencyMs;
+    if (
+      status === "completed" &&
+      typeof latency === "number" &&
+      Number.isFinite(latency) &&
+      latency >= 0
+    ) {
+      totalMs += latency;
+      measuredCases++;
+    }
+  }
+  return {
+    averageMs: measuredCases > 0 ? totalMs / measuredCases : null,
+    measuredCases,
+    coverage: results.length > 0 ? measuredCases / results.length : null,
+  };
+}
+
 export function summarizeEvaluationRun(run: SummaryRun, results: readonly SummaryCase[]) {
   if (!canSummarizeEvaluationRun(run)) return null;
 
@@ -78,6 +102,7 @@ export function summarizeEvaluationRun(run: SummaryRun, results: readonly Summar
     ),
     faithfulness: summarizeFaithfulness(scores.map(({ faithfulness }) => faithfulness)),
     safety: summarizeSafetyViolations(scores.map(({ safety }) => safety)),
+    pipelineLatency: summarizePipelineLatency(results),
     telemetry: unknownTelemetry
       ? null
       : summarizeBatchTelemetry(
