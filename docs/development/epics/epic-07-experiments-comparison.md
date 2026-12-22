@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Experiment metadata management, version selection, comparative evaluation execution, and metric aggregation are implemented. Pipeline configuration comparison is next.
+**Completion status** In progress. Experiment metadata management, version selection, comparative evaluation execution, metric aggregation, and baseline comparison are implemented. Quality, cost, and latency presentation is next.
 
 ## Objective
 
@@ -23,7 +23,7 @@ Experiment and run management, aggregate comparisons, a dashboard, per-case insp
 - [x] **E07-03** Select an evaluation dataset version.
 - [x] **E07-04** Execute evaluation runs.
 - [x] **E07-05** Aggregate evaluation metrics.
-- [ ] **E07-06** Compare multiple pipeline configurations.
+- [x] **E07-06** Compare multiple pipeline configurations.
 - [ ] **E07-07** Display quality, cost, and latency trade-offs.
 - [ ] **E07-08** Display individual test case results.
 - [ ] **E07-09** Inspect failed test cases.
@@ -43,6 +43,8 @@ E07-03 adds an optional single dataset version reference and a persistent datase
 E07-04 links comparative evaluation runs to the experiment and groups each submission by execution UUID. Admission validates and persists all selected runs and locks the dataset in one transaction. The existing batch engine then executes versions sequentially within the shared request deadline and four-case concurrency limit. Integration tests cover repeated comparisons, standalone evaluations, sequential execution, the shared admission guard, rollback of invalid selections, deadline expiry, source deletion, and cascade cleanup. [Experiment execution API](../setup.md#experiment-execution-api)
 
 E07-05 adds read-time aggregation of saved quality metrics, coverage, case counts, and telemetry for the runs in a selected experiment execution. The summary calculation is shared with individual evaluation history. Integration tests verify matching summaries, execution and project isolation, unavailable metrics during active or redacted runs, deadline and interruption handling, and history after pipeline selection changes. The endpoint makes no additional provider calls and adds no database schema changes. [Experiment metrics API](../setup.md#experiment-metrics-api)
+
+E07-06 compares every surviving run in one experiment execution against a user-selected baseline. It includes immutable pipeline configurations, changed configuration sections, saved summaries, and signed score, coverage, token, and cost differences. Unit and integration tests cover three-way comparison, baseline switching, unknown values, project and execution scope, active and redacted runs, and history after the pipeline selection changes. [Experiment comparison API](../setup.md#experiment-comparison-api)
 
 E07-15 lets users inspect an automated judge's verdict, rationale, and supporting evidence and record a corrected score or verdict with an explanation. Preserve the original automated result and distinguish it from the human review in individual results and aggregate comparisons. Apply the [human review reporting decision](../../architecture/decisions/0003-evaluation-and-reporting.md#human-review-amendment).
 

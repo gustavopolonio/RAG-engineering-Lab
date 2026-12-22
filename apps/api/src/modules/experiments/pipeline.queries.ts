@@ -2,6 +2,15 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { QueryDatabase } from "../../db/client.ts";
 import { experimentPipelineVersions, pipelines, pipelineVersions } from "../../db/schema.ts";
 
+const pipelineVersionFields = {
+  pipelineVersionId: pipelineVersions.id,
+  pipelineId: pipelines.id,
+  pipelineName: pipelines.name,
+  version: pipelineVersions.version,
+  indexVersionId: pipelineVersions.indexVersionId,
+  configuration: pipelineVersions.configuration,
+};
+
 export function selectProjectPipelineVersions(
   db: QueryDatabase,
   projectId: string,
@@ -28,14 +37,7 @@ export function selectExperimentPipelineVersions(
   experimentId: string,
 ) {
   return db
-    .select({
-      pipelineVersionId: pipelineVersions.id,
-      pipelineId: pipelines.id,
-      pipelineName: pipelines.name,
-      version: pipelineVersions.version,
-      indexVersionId: pipelineVersions.indexVersionId,
-      configuration: pipelineVersions.configuration,
-    })
+    .select(pipelineVersionFields)
     .from(experimentPipelineVersions)
     .innerJoin(
       pipelineVersions,
@@ -49,6 +51,20 @@ export function selectExperimentPipelineVersions(
       ),
     )
     .orderBy(pipelines.id, pipelineVersions.version);
+}
+
+export function selectComparedPipelineVersions(
+  db: QueryDatabase,
+  projectId: string,
+  pipelineVersionIds: string[],
+) {
+  return db
+    .select(pipelineVersionFields)
+    .from(pipelineVersions)
+    .innerJoin(pipelines, eq(pipelines.id, pipelineVersions.pipelineId))
+    .where(
+      and(eq(pipelines.projectId, projectId), inArray(pipelineVersions.id, pipelineVersionIds)),
+    );
 }
 
 export async function replaceExperimentPipelineVersionRows(

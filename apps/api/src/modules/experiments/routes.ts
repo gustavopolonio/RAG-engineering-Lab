@@ -2,6 +2,7 @@ import { json, Router } from "express";
 import type OpenAI from "openai";
 import type { Database } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
+import { compareExperimentExecution } from "./comparison.service.ts";
 import { getExperimentDatasetVersion, selectExperimentDatasetVersion } from "./dataset.service.ts";
 import { getExperimentExecutionMetrics } from "./metrics.service.ts";
 import {
@@ -112,6 +113,23 @@ export function createExperimentsRouter(db: Database, client?: OpenAI) {
       response.set("Cache-Control", "no-store");
       const { projectId, experimentId, executionId } = request.params;
       response.json(await getExperimentExecutionMetrics(db, projectId, experimentId, executionId));
+    },
+  );
+
+  router.get<ExecutionParams>(
+    "/:experimentId/executions/:executionId/comparison",
+    async (request, response) => {
+      response.set("Cache-Control", "no-store");
+      const { projectId, experimentId, executionId } = request.params;
+      response.json(
+        await compareExperimentExecution(
+          db,
+          projectId,
+          experimentId,
+          executionId,
+          request.query.baselineRunId,
+        ),
+      );
     },
   );
 

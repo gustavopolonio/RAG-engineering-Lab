@@ -1,0 +1,71 @@
+import { isDeepStrictEqual } from "node:util";
+import type { summarizeEvaluationRun } from "../evaluation/summary.ts";
+
+type EvaluationSummary = ReturnType<typeof summarizeEvaluationRun>;
+type EstimatedCost = { amount: number; currency: string } | null | undefined;
+
+function difference(value: number | null | undefined, baseline: number | null | undefined) {
+  return typeof value === "number" && typeof baseline === "number" ? value - baseline : null;
+}
+
+function costDifference(value: EstimatedCost, baseline: EstimatedCost) {
+  return value?.currency === "USD" && baseline?.currency === "USD"
+    ? difference(value.amount, baseline.amount)
+    : null;
+}
+
+export function compareEvaluationSummaries(
+  candidate: EvaluationSummary,
+  baseline: EvaluationSummary,
+) {
+  if (!candidate || !baseline) return null;
+  return {
+    accuracy: difference(candidate.accuracy.accuracy, baseline.accuracy.accuracy),
+    recall: difference(candidate.recall.recall, baseline.recall.recall),
+    precision: difference(candidate.precision.precision, baseline.precision.precision),
+    faithfulness: difference(
+      candidate.faithfulness.faithfulness,
+      baseline.faithfulness.faithfulness,
+    ),
+    safetyViolationRate: difference(candidate.safety.violationRate, baseline.safety.violationRate),
+    coverage: {
+      accuracy: difference(candidate.accuracy.coverage, baseline.accuracy.coverage),
+      recall: difference(candidate.recall.coverage, baseline.recall.coverage),
+      precision: difference(candidate.precision.coverage, baseline.precision.coverage),
+      faithfulness: difference(candidate.faithfulness.coverage, baseline.faithfulness.coverage),
+      safety: difference(candidate.safety.coverage, baseline.safety.coverage),
+    },
+    inputTokens: difference(
+      candidate.telemetry?.total.inputTokens,
+      baseline.telemetry?.total.inputTokens,
+    ),
+    outputTokens: difference(
+      candidate.telemetry?.total.outputTokens,
+      baseline.telemetry?.total.outputTokens,
+    ),
+    estimatedCostUsd: costDifference(
+      candidate.telemetry?.total.estimatedCost,
+      baseline.telemetry?.total.estimatedCost,
+    ),
+    pipelineEstimatedCostUsd: costDifference(
+      candidate.telemetry?.pipeline.estimatedCost,
+      baseline.telemetry?.pipeline.estimatedCost,
+    ),
+    judgeEstimatedCostUsd: costDifference(
+      candidate.telemetry?.judges.estimatedCost,
+      baseline.telemetry?.judges.estimatedCost,
+    ),
+  };
+}
+
+function isConfigurationObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function changedConfigurationSections(candidate: unknown, baseline: unknown) {
+  if (!isConfigurationObject(candidate) || !isConfigurationObject(baseline)) return null;
+  const sections = new Set([...Object.keys(candidate), ...Object.keys(baseline)]);
+  return [...sections]
+    .filter((section) => !isDeepStrictEqual(candidate[section], baseline[section]))
+    .sort();
+}

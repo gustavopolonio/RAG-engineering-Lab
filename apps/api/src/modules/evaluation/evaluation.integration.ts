@@ -273,6 +273,186 @@ describe("batch evaluation", () => {
     return fetch(`${path}/executions/${executionId}/metrics`);
   }
 
+  function experimentComparison(path: string, executionId: string, baselineRunId?: string) {
+    const url = new URL(`${path}/executions/${executionId}/comparison`);
+    if (baselineRunId !== undefined) url.searchParams.set("baselineRunId", baselineRunId);
+    return fetch(url);
+  }
+
+  it("compares three immutable pipeline configurations against either selected baseline", async () => {
+    const { scope, source, datasetVersion, experiment, pipeline, index, version, candidate, path } =
+      await experimentFixture(true);
+    const third = await publishPipelineVersion(database.db, scope.projectId, pipeline.id, {
+      indexVersionId: index.id,
+      topK: 5,
+      minSimilarity: -1,
+    });
+    await replaceExperimentPipelineVersions(database.db, scope.projectId, experiment.id, {
+      pipelineVersionIds: [version.id, candidate.id, third.id],
+    });
+    const executed = await executeExperiment(path, { concurrency: 1 });
+    expect(executed.status).toBe(200);
+    const execution = await executed.json();
+    const baseline = execution.runs.find(
+      (run: { pipelineVersionId: string }) => run.pipelineVersionId === version.id,
+    );
+    const candidateRun = execution.runs.find(
+      (run: { pipelineVersionId: string }) => run.pipelineVersionId === candidate.id,
+    );
+    const thirdRun = execution.runs.find(
+      (run: { pipelineVersionId: string }) => run.pipelineVersionId === third.id,
+    );
+    provider.mockClear();
+    const response = await experimentComparison(
+      path,
+      execution.experimentExecutionId,
+      baseline.runId,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const compared = await response.json();
+    expect(compared).toMatchObject({
+      experimentId: experiment.id,
+      experimentExecutionId: execution.experimentExecutionId,
+      datasetVersionId: datasetVersion.id,
+      baselineRunId: baseline.runId,
+    });
+    expect(compared.runs).toHaveLength(3);
+    const base = compared.runs.find((run: { runId: string }) => run.runId === baseline.runId);
+    const equal = compared.runs.find((run: { runId: string }) => run.runId === candidateRun.runId);
+    const different = compared.runs.find((run: { runId: string }) => run.runId === thirdRun.runId);
+    expect(base).toMatchObject({
+      ...baseline,
+      pipelineName: pipeline.name,
+      version: version.version,
+      configuration: version.configuration,
+      changedConfigurationSections: [],
+      deltaFromBaseline: null,
+    });
+    expect(equal).toMatchObject({
+      ...candidateRun,
+      configuration: candidate.configuration,
+      changedConfigurationSections: ["retrieval"],
+      deltaFromBaseline: {
+        accuracy: 0,
+        recall: 0,
+        precision: 0,
+        faithfulness: 0,
+        safetyViolationRate: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        estimatedCostUsd: 0,
+      },
+    });
+    expect(different).toMatchObject({
+      ...thirdRun,
+      configuration: third.configuration,
+      changedConfigurationSections: ["retrieval"],
+      summary: {
+        accuracy: { accuracy: 0.5 },
+        precision: { precision: 2 / 3, coverage: 0.75 },
+        faithfulness: { faithfulness: 1, coverage: 0.75 },
+      },
+      deltaFromBaseline: {
+        accuracy: -0.5,
+        recall: 0,
+        faithfulness: 0,
+        safetyViolationRate: 0,
+        coverage: { accuracy: 0, precision: 0.25, faithfulness: 0.25 },
+        inputTokens: 200,
+        outputTokens: 40,
+      },
+    });
+    expect(different.deltaFromBaseline.precision).toBeCloseTo(-1 / 3);
+    expect(different.deltaFromBaseline.estimatedCostUsd).toBeGreaterThan(0);
+    expect(different.deltaFromBaseline.estimatedCostUsd).toBeCloseTo(
+      different.summary.telemetry.total.estimatedCost.amount -
+        base.summary.telemetry.total.estimatedCost.amount,
+      12,
+    );
+    const metrics = await (await experimentMetrics(path, execution.experimentExecutionId)).json();
+    for (const run of compared.runs) {
+      const aggregated = metrics.runs.find((item: { runId: string }) => item.runId === run.runId);
+      expect(run.summary).toEqual(aggregated.summary);
+    }
+    const reversed = await (
+      await experimentComparison(path, execution.experimentExecutionId, thirdRun.runId)
+    ).json();
+    expect(reversed.baselineRunId).toBe(thirdRun.runId);
+    expect(
+      reversed.runs.find((run: { runId: string }) => run.runId === thirdRun.runId)
+        .deltaFromBaseline,
+    ).toBeNull();
+    expect(
+      reversed.runs.find((run: { runId: string }) => run.runId === baseline.runId)
+        .deltaFromBaseline,
+    ).toMatchObject({
+      accuracy: 0.5,
+      inputTokens: -200,
+      outputTokens: -40,
+    });
+    expect(provider).not.toHaveBeenCalled();
+
+    await replaceExperimentPipelineVersions(database.db, scope.projectId, experiment.id, {
+      pipelineVersionIds: [third.id],
+    });
+    const repeated = await executeExperiment(path);
+    expect(repeated.status).toBe(200);
+    const retry = await repeated.json();
+    provider.mockClear();
+    const single = await (
+      await experimentComparison(path, retry.experimentExecutionId, retry.runs[0].runId)
+    ).json();
+    expect(single.runs).toHaveLength(1);
+    expect(single.runs[0].deltaFromBaseline).toBeNull();
+    expect(
+      await (
+        await experimentComparison(path, execution.experimentExecutionId, baseline.runId)
+      ).json(),
+    ).toEqual(compared);
+    const wrongExecution = await experimentComparison(
+      path,
+      execution.experimentExecutionId,
+      retry.runs[0].runId,
+    );
+    expect(wrongExecution.status).toBe(404);
+    expect(await wrongExecution.json()).toMatchObject({
+      error: { code: "EXPERIMENT_BASELINE_RUN_NOT_FOUND" },
+    });
+    for (const invalidId of [undefined, "invalid"]) {
+      const invalid = await experimentComparison(path, execution.experimentExecutionId, invalidId);
+      expect(invalid.status).toBe(400);
+      expect(await invalid.json()).toMatchObject({
+        error: { code: "INVALID_EXPERIMENT_BASELINE_RUN_ID" },
+      });
+    }
+    const [foreign] = await database.db.insert(projects).values({ name: "Foreign" }).returning();
+    const foreignPath = `${database.baseUrl}/projects/${foreign.id}/experiments/${experiment.id}`;
+    expect(
+      (await experimentComparison(foreignPath, execution.experimentExecutionId, baseline.runId))
+        .status,
+    ).toBe(404);
+    expect(provider).not.toHaveBeenCalled();
+
+    await deleteDocumentVersion(database.db, directory, {
+      ...scope,
+      documentId: source.documentId,
+      documentVersionId: source.documentVersionId,
+    });
+    const redacted = await (
+      await experimentComparison(path, execution.experimentExecutionId, baseline.runId)
+    ).json();
+    expect(redacted.runs).toHaveLength(3);
+    for (const run of redacted.runs) {
+      expect(run).toMatchObject({
+        summary: null,
+        deltaFromBaseline: null,
+        redactedAt: expect.any(String),
+      });
+    }
+    expect(provider).not.toHaveBeenCalled();
+  });
+
   it("aggregates only the selected execution's saved results using the same scoring rules as run history", async () => {
     const { scope, source, datasetVersion, candidate, experiment, path } =
       await experimentFixture(true);
@@ -491,6 +671,13 @@ describe("batch evaluation", () => {
       expect(activeMetrics.runs).toHaveLength(2);
       for (const run of activeMetrics.runs) {
         expect(run).toMatchObject({ status: "running", summary: null });
+      }
+      const activeComparison = await (
+        await experimentComparison(path, first.experimentExecutionId, first.runId)
+      ).json();
+      expect(activeComparison.runs).toHaveLength(2);
+      for (const run of activeComparison.runs) {
+        expect(run).toMatchObject({ status: "running", summary: null, deltaFromBaseline: null });
       }
       for (const busy of [await run(scope.projectId, input), await executeExperiment(path)]) {
         expect(busy.status).toBe(409);

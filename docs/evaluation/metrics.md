@@ -92,6 +92,14 @@ Read the saved evaluation runs for one experiment execution UUID and apply the s
 
 The metrics endpoint calculates these summaries from saved case results when requested. Running and redacted evaluations have a null summary. Failed terminal evaluations retain applicable scores and account for unstarted cases and unavailable telemetry using the batch rules. The endpoint makes no provider calls and requires no aggregate storage. [Experiment metrics API](../development/setup.md#experiment-metrics-api)
 
+### Baseline comparison
+
+Select one evaluation run from a single experiment execution as the baseline. All other surviving runs from that execution are candidates. Retrieve their exact persisted pipeline configurations and aggregate summaries, and identify the changed top-level configuration sections by comparing their stored values. The retrieval cutoff and coverage remain visible for each run.
+
+For accuracy, recall, precision, faithfulness, the safety violation rate, and their coverage values, calculate the candidate value minus the baseline value. These differences use the original ratio units. A difference of `0.10` represents ten percentage points. Token differences use token counts. Estimated cost differences use USD amounts and include pipeline, judge, and combined costs. A positive safety violation rate difference indicates more violations. Retain the original summary values so the reader can interpret differences in light of scoring coverage and execution failures.
+
+The baseline's difference is null. A candidate with an unavailable summary, or a comparison against an unavailable baseline summary, also has a null difference. Within available summaries, a difference is null for a metric that is unavailable on either side. Known zero values participate in the calculation. The response is calculated from saved results when requested. [Experiment comparison API](../development/setup.md#experiment-comparison-api)
+
 ## MVP calculation rules
 
 - **Answer Accuracy, Faithfulness, and Safety Violations.** Apply the [Answer Accuracy rules](#answer-accuracy), [Faithfulness rules](#faithfulness), and [Safety Violations rules](#safety-violations) independently. Aggregate each over successfully scored applicable cases. Distinguish inapplicable cases, missing evidence, and scorer failures from scored outcomes.

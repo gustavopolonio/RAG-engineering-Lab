@@ -486,6 +486,16 @@ The `200` response contains `experimentId`, `experimentExecutionId`, `datasetVer
 
 The endpoint retrieves only the selected execution's persisted results and calculates the summaries in memory. It returns one entry per surviving evaluation run with its exact pipeline version and recorded retrieval cutoff. Later executions and standalone evaluations have their own results. A malformed execution UUID returns `400`; an unknown or out-of-scope execution returns `404`. [Experiment metric aggregation](../evaluation/metrics.md#experiment-metric-aggregation)
 
+### Experiment comparison API
+
+Send `GET /projects/:projectId/experiments/:experimentId/executions/:executionId/comparison?baselineRunId=<evaluation-run-uuid>` to compare a selected execution against one of its saved evaluation runs.
+
+The response extends the [experiment metrics response](#experiment-metrics-api) with the selected `baselineRunId`. Every run includes the pipeline's current display name (`pipelineName`), immutable version number (`version`), and saved `configuration`. The `changedConfigurationSections` array lists the top-level configuration keys whose values differ from the baseline. Each run retains its full summary and version references.
+
+For candidate runs, `deltaFromBaseline` contains the signed differences for `accuracy`, `recall`, `precision`, `faithfulness`, `safetyViolationRate`, their `coverage`, `inputTokens`, `outputTokens`, and the combined, pipeline, and judge cost fields `estimatedCostUsd`, `pipelineEstimatedCostUsd`, and `judgeEstimatedCostUsd`. Ratios use the original 0–1 score units. Cost differences use USD and token differences use token counts. The baseline has a null difference, and unavailable metrics retain null differences. A single surviving run can be returned as the baseline without candidates.
+
+The baseline UUID is required. A missing or invalid UUID returns `400 INVALID_EXPERIMENT_BASELINE_RUN_ID`; a baseline outside the selected execution returns `404 EXPERIMENT_BASELINE_RUN_NOT_FOUND`. Change the baseline by sending another run ID from the same execution. Earlier comparisons use the pipeline versions saved with their runs even after the current experiment selection changes. [Baseline comparison rules](../evaluation/metrics.md#baseline-comparison)
+
 ### Knowledge base API
 
 After applying the [knowledge base migration](../../apps/api/drizzle/0001_create_knowledge_bases.sql), use the following project-scoped routes.

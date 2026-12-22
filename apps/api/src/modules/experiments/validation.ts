@@ -49,6 +49,18 @@ export function readExperimentExecutionId(value: string) {
   return result.data.toLowerCase();
 }
 
+export function readComparisonBaselineRunId(value: unknown) {
+  const result = resourceId.safeParse(value);
+  if (!result.success) {
+    throw new ApiError(
+      400,
+      "INVALID_EXPERIMENT_BASELINE_RUN_ID",
+      "Provide baselineRunId as an evaluation run UUID.",
+    );
+  }
+  return result.data.toLowerCase();
+}
+
 export function readExperimentInput(body: unknown) {
   const result = experimentInput.safeParse(body);
   if (!result.success) {
