@@ -166,13 +166,13 @@ export async function findEvaluationRun(db: QueryDatabase, projectId: string, ru
   return run;
 }
 
-export function selectEvaluationResults(db: QueryDatabase, runId: string) {
+export function selectEvaluationResults(db: QueryDatabase, runIds: string[]) {
   return db
     .select({ ...getTableColumns(evaluationResults), caseId: evaluationTestCases.caseId })
     .from(evaluationResults)
     .innerJoin(evaluationTestCases, eq(evaluationTestCases.id, evaluationResults.testCaseId))
-    .where(eq(evaluationResults.evaluationRunId, runId))
-    .orderBy(asc(evaluationTestCases.position));
+    .where(inArray(evaluationResults.evaluationRunId, runIds))
+    .orderBy(evaluationResults.evaluationRunId, asc(evaluationTestCases.position));
 }
 
 export function selectEvaluationResultMetrics(db: QueryDatabase, runIds: string[]) {

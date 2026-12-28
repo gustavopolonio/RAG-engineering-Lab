@@ -148,6 +148,8 @@ Open **Experiments** to create or select an experiment. In **Configure compariso
 
 Below the comparison, **Individual test case results** shows one row per question and one column per pipeline run. Select **Use as baseline** above to reorder both tables and update the differences. Scroll horizontally to compare more runs while keeping the question visible. [Experiment case results API](#experiment-case-results-api)
 
+Choose **Export JSON** or **Export CSV** above the comparison to download the selected execution with the current baseline. JSON includes the comparison and detailed case records. CSV gives one row per case and pipeline run for spreadsheet analysis. [Experiment export API](#experiment-export-api)
+
 Select **Inspect** in a pipeline column to review a completed, failed, or skipped case. For completed cases, follow a citation in the answer to the exact passage under **Model context**. Expand **Retrieved chunks** to see all ranked matches and similarity scores, including chunks excluded by the context budget. With empty context, the dialog shows the saved insufficient-evidence response.
 
 The dialog also shows saved explanations for zero scores, safety violations, and scorer errors. For failed executions with a linked pipeline run, it shows stage statuses and any available earlier evidence. Use **Close** or Escape to return to the comparison. Redacted runs hide inspection details.
@@ -511,6 +513,14 @@ The baseline UUID is required. A missing or invalid UUID returns `400 INVALID_EX
 Each result includes the result and pipeline run IDs, execution status, failure code, and metric summaries. A missing result is `null`. Metrics are `null` when unavailable or redacted. This read uses saved results and requires no model calls.
 
 **Inspect** loads the [evaluation run](#batch-evaluation-api) on demand and matches the result ID and test case snapshot ID. For a completed or failed case with a pipeline run ID, it also reads the [pipeline run](#pipeline-run-api). The dialog uses `generation.result` for the answer, `context.sources` for the passages supplied to the model, and `retrieval.matches` for the ranked list. When generation was skipped for empty context, the evaluation case holds the abstention text. Both reads use saved data.
+
+### Experiment export API
+
+`GET /projects/:projectId/experiments/:experimentId/executions/:executionId/export?format=json&baselineRunId=<runId>` returns an attachment named `experiment-<executionId>.json`. Set `format=csv` for a UTF-8 CSV attachment with the same filename stem. Both query parameters are required. Invalid parameters return `400`. A missing or out-of-scope experiment, execution, or baseline returns `404`.
+
+JSON contains the [comparison](#experiment-comparison-api) with a `cases` array for each run. Each case includes the dataset position, question, category, saved result, generation, metrics, and telemetry. CSV includes execution, dataset, baseline and pipeline identifiers, the case status, answer, citation IDs, metric values and statuses, judge rationales, latency, token counts, and estimated USD costs. Positions are zero-based. Unavailable values use blank cells. Numeric zero and boolean false are preserved. Text is quoted and spreadsheet-sensitive prefixes are escaped with an apostrophe.
+
+Both downloads read saved data for one execution. Running cases retain their current statuses and active runs have no aggregate summary. Redacted runs retain identifiers and statuses with generation, metrics, telemetry, and summary cleared. Exporting makes no model calls. Human review provenance is planned in E07-15.
 
 ### Knowledge base API
 

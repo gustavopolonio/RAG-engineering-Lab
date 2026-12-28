@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Experiment management, comparative evaluation execution, metric aggregation, baseline comparison, trade-offs, and individual case inspection with answers and evidence are implemented. JSON and CSV export is next.
+**Completion status** In progress. Experiment management, comparative evaluation execution, metric aggregation, baseline comparison, trade-offs, individual case inspection, and JSON and CSV export are implemented. The experiment comparison dashboard is next.
 
 ## Objective
 
@@ -28,7 +28,7 @@ Experiment and run management, aggregate comparisons, a dashboard, per-case insp
 - [x] **E07-08** Display individual test case results.
 - [x] **E07-09** Inspect failed test cases.
 - [x] **E07-10** Display retrieved context and generated responses.
-- [ ] **E07-11** Export evaluation results as JSON or CSV.
+- [x] **E07-11** Export evaluation results as JSON or CSV.
 - [ ] **E07-12** Create an experiment comparison dashboard.
 - [ ] **E07-13** Report Latency P50 and P95 in experiment comparisons.
 - [ ] **E07-14** Report Error Rate in experiment comparisons.
@@ -54,7 +54,9 @@ E07-09 adds **Inspect** to affected results in the comparison table. The dialog 
 
 E07-10 extends **Inspect** to completed cases and reuses the Playground answer and context views. Citations link to the exact passages supplied to generation. The expandable ranking shows all retrieved chunks and similarity scores. Failed runs expose any completed retrieval and context stages. A production-build browser check with a mocked API verified citation navigation, a ranked chunk excluded from context, empty context, failed generation, redaction, mobile sizing, and the Playground. [Experiment case results API](../setup.md#experiment-case-results-api)
 
-E07-15 lets users inspect an automated judge's verdict, rationale, and supporting evidence and record a corrected score or verdict with an explanation. Preserve the original automated result and distinguish it from the human review in individual results and aggregate comparisons. Apply the [human review reporting decision](../../architecture/decisions/0003-evaluation-and-reporting.md#human-review-amendment).
+E07-11 adds downloads for the selected execution and baseline. JSON includes the comparison and detailed results. CSV contains one row per case and pipeline run. Unit tests cover CSV escaping and missing values. Integration tests cover scope, comparison parity, active runs, and redaction. A production-build browser check with a mocked API verified both downloads after switching the baseline, mobile layout, and retry after a failed request. [Experiment export API](../setup.md#experiment-export-api)
+
+E07-15 lets users inspect an automated judge's verdict, rationale, and supporting evidence and record a corrected score or verdict with an explanation. Preserve the original automated result and distinguish it from the human review in individual results and aggregate comparisons. Include review provenance in both export formats. Apply the [human review reporting decision](../../architecture/decisions/0003-evaluation-and-reporting.md#human-review-amendment).
 
 ## Acceptance criteria
 

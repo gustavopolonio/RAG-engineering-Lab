@@ -61,6 +61,20 @@ export function readComparisonBaselineRunId(value: unknown) {
   return result.data.toLowerCase();
 }
 
+export function readExperimentExportQuery(query: unknown) {
+  const result = z
+    .strictObject({ format: z.enum(["json", "csv"]), baselineRunId: resourceId })
+    .safeParse(query);
+  if (!result.success) {
+    throw new ApiError(
+      400,
+      "INVALID_EXPERIMENT_EXPORT",
+      "Provide format as json or csv and baselineRunId as an evaluation run UUID.",
+    );
+  }
+  return { format: result.data.format, baselineRunId: result.data.baselineRunId.toLowerCase() };
+}
+
 export function readExperimentInput(body: unknown) {
   const result = experimentInput.safeParse(body);
   if (!result.success) {

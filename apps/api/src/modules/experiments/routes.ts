@@ -5,6 +5,7 @@ import { ApiError } from "../../http/errors.ts";
 import { listExperimentCaseResults } from "./case.service.ts";
 import { compareExperimentExecution } from "./comparison.service.ts";
 import { getExperimentDatasetVersion, selectExperimentDatasetVersion } from "./dataset.service.ts";
+import { exportExperimentExecution } from "./export.service.ts";
 import { getExperimentExecutionMetrics } from "./metrics.service.ts";
 import {
   listExperimentPipelineVersions,
@@ -140,6 +141,22 @@ export function createExperimentsRouter(db: Database, client?: OpenAI) {
       response.set("Cache-Control", "no-store");
       const { projectId, experimentId, executionId } = request.params;
       response.json(await listExperimentCaseResults(db, projectId, experimentId, executionId));
+    },
+  );
+
+  router.get<ExecutionParams>(
+    "/:experimentId/executions/:executionId/export",
+    async (request, response) => {
+      response.set("Cache-Control", "no-store");
+      const { projectId, experimentId, executionId } = request.params;
+      const file = await exportExperimentExecution(
+        db,
+        projectId,
+        experimentId,
+        executionId,
+        request.query,
+      );
+      response.attachment(file.filename).type(file.contentType).send(file.content);
     },
   );
 

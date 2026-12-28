@@ -2,11 +2,46 @@
 
 import { useState } from "react";
 import type { EvaluationRun } from "../evaluation/types";
+import { requestFile } from "../knowledge-base/api";
 import { LoadError } from "../knowledge-base/feedback";
-import { useResource } from "../knowledge-base/use-api";
+import { useAction, useResource } from "../knowledge-base/use-api";
 import { CaseComparisonTable } from "./case-comparison-table";
 import { ComparisonTable } from "./comparison-table";
 import type { ExperimentCaseResults, ExperimentComparison } from "./types";
+
+function ExportControls({ path, comparison }: { path: string; comparison: ExperimentComparison }) {
+  const action = useAction();
+
+  function download(format: "json" | "csv") {
+    void action.run(format, async () => {
+      const params = new URLSearchParams({ format, baselineRunId: comparison.baselineRunId });
+      const file = await requestFile(`${path}/export?${params}`);
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `experiment-${comparison.experimentExecutionId}.${format}`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return `${format.toUpperCase()} download started.`;
+    });
+  }
+
+  return (
+    <div className="button-row" role="group" aria-label="Export this execution">
+      {(["json", "csv"] as const).map((format) => (
+        <button
+          type="button"
+          key={format}
+          className="button"
+          disabled={!!action.pending}
+          onClick={() => download(format)}
+        >
+          {action.pending === format ? "Preparing…" : `Export ${format.toUpperCase()}`}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function ComparisonPanel({
   projectPath,
@@ -61,6 +96,7 @@ export function ComparisonPanel({
       )}
       {comparison && (
         <>
+          <ExportControls path={path} comparison={comparison} />
           <dl className="pipeline-settings">
             <div>
               <dt>Judge model</dt>

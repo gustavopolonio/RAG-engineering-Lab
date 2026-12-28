@@ -25,17 +25,26 @@ export async function readExperimentExecutionMetrics(
   const { runs } = execution;
   const runIds = runs.filter(canSummarizeEvaluationRun).map(({ id }) => id);
   const results = await selectEvaluationResultMetrics(tx, runIds);
-  type Result = (typeof results)[number];
-  const resultsByRun = new Map<string, Result[]>();
+  return summarizeExperimentExecution(execution, groupResultsByRun(results));
+}
+
+export function groupResultsByRun<T extends { evaluationRunId: string }>(results: T[]) {
+  const resultsByRun = new Map<string, T[]>();
   for (const result of results) {
     const group = resultsByRun.get(result.evaluationRunId) ?? [];
     group.push(result);
     resultsByRun.set(result.evaluationRunId, group);
   }
+  return resultsByRun;
+}
 
+export function summarizeExperimentExecution(
+  execution: Awaited<ReturnType<typeof requireExperimentExecutionRuns>>,
+  resultsByRun: Map<string, Awaited<ReturnType<typeof selectEvaluationResultMetrics>>>,
+) {
   return {
     ...execution,
-    runs: runs.map((run) => ({
+    runs: execution.runs.map((run) => ({
       ...describeRun(run),
       summary: summarizeEvaluationRun(run, (resultsByRun.get(run.id) ?? []).map(withPrecision)),
     })),

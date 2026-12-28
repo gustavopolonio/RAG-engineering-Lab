@@ -415,6 +415,82 @@ describe("batch evaluation", () => {
     return fetch(url);
   }
 
+  function exportResults(path: string, executionId: string, baselineRunId: string, format: string) {
+    const params = new URLSearchParams({ format, baselineRunId });
+    return fetch(`${path}/executions/${executionId}/export?${params}`);
+  }
+
+  it("exports one saved comparison with full JSON results and one CSV row per run and case", async () => {
+    const { path, scope, source, experiment } = await experimentFixture(true);
+    const execution = await (await executeExperiment(path)).json();
+    const { experimentExecutionId: id, runs } = execution;
+    const baseline = runs[1].runId;
+    provider.mockClear();
+    const comparison = await (await experimentComparison(path, id, baseline)).json();
+    const json = await exportResults(path, id, baseline, "json");
+    expect(json.status).toBe(200);
+    expect(json.headers.get("content-type")).toContain("application/json");
+    expect(json.headers.get("content-disposition")).toBe(
+      `attachment; filename=experiment-${id}.json`,
+    );
+    expect(json.headers.get("cache-control")).toBe("no-store");
+    const report = await json.json();
+    expect(report).toMatchObject(comparison);
+    for (const run of report.runs) {
+      const saved = await (await history(scope.projectId, run.runId)).json();
+      expect(run.cases).toMatchObject(saved.cases);
+      expect(run.cases.map((item: { position: number }) => item.position)).toEqual([0, 1, 2, 3]);
+      expect(run.cases[0]).toMatchObject({
+        question: "What is the return window?",
+        generation: { answer, citations: [{ sourceId: "S1" }] },
+        metrics: { accuracy: { score: 1 }, safety: { violation: false } },
+      });
+    }
+
+    const csv = await exportResults(path, id, baseline, "csv");
+    expect(csv.status).toBe(200);
+    expect(csv.headers.get("content-type")).toContain("text/csv");
+    expect(csv.headers.get("content-disposition")).toBe(
+      `attachment; filename=experiment-${id}.csv`,
+    );
+    expect(csv.headers.get("cache-control")).toBe("no-store");
+    const [header, ...rows] = (await csv.text()).trimEnd().split("\r\n");
+    expect(rows).toHaveLength(8);
+    const columns = header.split(",");
+    const cell = (row: number, name: string) => rows[row].split(",")[columns.indexOf(name)];
+    expect(cell(0, "baselineRunId")).toBe(`"${baseline}"`);
+    expect(cell(0, "answer")).toBe(`"${answer}"`);
+    expect(cell(0, "safetyViolation")).toBe("false");
+    expect(cell(1, "failureCode")).toBe('"GENERATION_INVALID_RESPONSE"');
+    expect(cell(1, "accuracy")).toBe("");
+    expect(cell(2, "recallStatus")).toBe('"unscored"');
+    expect(cell(3, "accuracyStatus")).toBe('"scorer_failed"');
+    expect(cell(4, "evaluationRunId")).toBe(`"${report.runs[1].runId}"`);
+    expect((await exportResults(path, id, baseline, "xml")).status).toBe(400);
+    expect((await exportResults(path, id, "bad", "json")).status).toBe(400);
+    expect((await exportResults(path, id, randomUUID(), "csv")).status).toBe(404);
+    expect((await exportResults(path, randomUUID(), baseline, "json")).status).toBe(404);
+    const foreignPath = `${database.baseUrl}/projects/${randomUUID()}/experiments/${experiment.id}`;
+    expect((await exportResults(foreignPath, id, baseline, "csv")).status).toBe(404);
+
+    await deleteDocumentVersion(database.db, directory, {
+      ...scope,
+      documentId: source.documentId,
+      documentVersionId: source.documentVersionId,
+    });
+    const redacted = await (await exportResults(path, id, baseline, "json")).json();
+    for (const run of redacted.runs) {
+      expect(run.summary).toBeNull();
+      for (const item of run.cases) {
+        expect(item).toMatchObject({ generation: null, telemetry: null, metrics: null });
+      }
+    }
+    const redactedCsv = await (await exportResults(path, id, baseline, "csv")).text();
+    expect(redactedCsv).not.toContain(answer);
+    expect(redactedCsv).not.toContain("The return window matches.");
+    expect(provider).not.toHaveBeenCalled();
+  });
+
   it("compares three immutable pipeline configurations against either selected baseline", async () => {
     const { scope, source, datasetVersion, experiment, pipeline, index, version, candidate, path } =
       await experimentFixture(true);
@@ -825,6 +901,23 @@ describe("batch evaluation", () => {
       const activeComparison = await (
         await experimentComparison(path, first.experimentExecutionId, first.runId)
       ).json();
+      const activeExport = await (
+        await exportResults(path, first.experimentExecutionId, first.runId, "json")
+      ).json();
+      expect(activeExport.runs).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            runId: first.runId,
+            summary: null,
+            cases: [expect.objectContaining({ status: "running" })],
+          }),
+          expect.objectContaining({
+            runId: second.runId,
+            summary: null,
+            cases: [expect.objectContaining({ status: "pending" })],
+          }),
+        ]),
+      );
       expect(activeComparison.runs).toHaveLength(2);
       for (const run of activeComparison.runs) {
         expect(run).toMatchObject({ status: "running", summary: null, deltaFromBaseline: null });

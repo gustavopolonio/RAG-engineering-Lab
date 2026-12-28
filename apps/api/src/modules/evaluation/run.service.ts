@@ -137,7 +137,7 @@ export function getEvaluationRun(db: Database, project: string, id: string) {
     await interruptExpiredEvaluationRuns(tx, projectId);
     const run = await findEvaluationRun(tx, projectId, runId);
     if (!run) throw new ApiError(404, "EVALUATION_RUN_NOT_FOUND", "Evaluation run not found.");
-    const cases = (await selectEvaluationResults(tx, runId)).map(withPrecision);
+    const cases = (await selectEvaluationResults(tx, [runId])).map(withPrecision);
     return {
       ...describeRun(run),
       cases,
