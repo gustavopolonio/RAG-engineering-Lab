@@ -28,6 +28,7 @@ export function compareEvaluationSummaries(
       baseline.faithfulness.faithfulness,
     ),
     safetyViolationRate: difference(candidate.safety.violationRate, baseline.safety.violationRate),
+    errorRate: difference(candidate.errorRate.rate, baseline.errorRate.rate),
     averagePipelineLatencyMs: difference(
       candidate.pipelineLatency.averageMs,
       baseline.pipelineLatency.averageMs,
@@ -46,6 +47,7 @@ export function compareEvaluationSummaries(
       precision: difference(candidate.precision.coverage, baseline.precision.coverage),
       faithfulness: difference(candidate.faithfulness.coverage, baseline.faithfulness.coverage),
       safety: difference(candidate.safety.coverage, baseline.safety.coverage),
+      errorRate: difference(candidate.errorRate.coverage, baseline.errorRate.coverage),
       pipelineLatency: difference(
         candidate.pipelineLatency.coverage,
         baseline.pipelineLatency.coverage,

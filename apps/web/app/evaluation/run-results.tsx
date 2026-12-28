@@ -170,6 +170,11 @@ function Summary({ summary }: { summary: NonNullable<EvaluationDetail["summary"]
       value: summary.safety.violationRate,
       coverage: summary.safety.coverage,
     },
+    {
+      label: "Pipeline error rate",
+      value: summary.errorRate.rate,
+      coverage: summary.errorRate.coverage,
+    },
   ];
   return (
     <>
@@ -182,6 +187,10 @@ function Summary({ summary }: { summary: NonNullable<EvaluationDetail["summary"]
         </span>
         <span>
           <strong>{summary.notRunCases}</strong> not run
+        </span>
+        <span>
+          <strong>{summary.scorerFailures}</strong> scorer{" "}
+          {summary.scorerFailures === 1 ? "failure" : "failures"}
         </span>
       </div>
       <div className="evaluation-metric-grid">

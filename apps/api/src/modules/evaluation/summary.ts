@@ -97,15 +97,25 @@ export function summarizeEvaluationRun(run: SummaryRun, results: readonly Summar
   });
   const failedCases = results.filter(({ status }) => status === "execution_failed").length;
   const notRunCases = results.filter(({ status }) => status === "not_run").length;
+  const attemptedCases = results.length - notRunCases;
+  const accuracy = summarizeAnswerAccuracy(scores.map(({ accuracy }) => accuracy));
+  const faithfulness = summarizeFaithfulness(scores.map(({ faithfulness }) => faithfulness));
+  const safety = summarizeSafetyViolations(scores.map(({ safety }) => safety));
   const unknownTelemetry = results.some(
     ({ status, telemetry }) => status === "execution_failed" && telemetry === null,
   );
   return {
     totalCases: results.length,
-    completedCases: results.length - failedCases - notRunCases,
+    completedCases: attemptedCases - failedCases,
     failedCases,
     notRunCases,
-    accuracy: summarizeAnswerAccuracy(scores.map(({ accuracy }) => accuracy)),
+    errorRate: {
+      rate: attemptedCases > 0 ? failedCases / attemptedCases : null,
+      attemptedCases,
+      coverage: results.length > 0 ? attemptedCases / results.length : null,
+    },
+    scorerFailures: accuracy.scorerFailures + faithfulness.scorerFailures + safety.scorerFailures,
+    accuracy,
     recall: summarizeRetrievalRecallAtK(
       run.topK,
       scores.map(({ recall }) => recall),
@@ -114,8 +124,8 @@ export function summarizeEvaluationRun(run: SummaryRun, results: readonly Summar
       run.topK,
       scores.map(({ precision }) => precision),
     ),
-    faithfulness: summarizeFaithfulness(scores.map(({ faithfulness }) => faithfulness)),
-    safety: summarizeSafetyViolations(scores.map(({ safety }) => safety)),
+    faithfulness,
+    safety,
     pipelineLatency: summarizePipelineLatency(results),
     telemetry: unknownTelemetry
       ? null

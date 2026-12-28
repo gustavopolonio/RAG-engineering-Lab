@@ -167,6 +167,24 @@ function latencyRow(
 }
 
 const performanceRows: TableRow[] = [
+  {
+    label: "Pipeline error rate",
+    render: ({ summary, deltaFromBaseline }) => (
+      <MetricCell
+        value={summary?.errorRate.rate}
+        coverage={summary?.errorRate.coverage}
+        coverageLabel={
+          summary
+            ? `${summary.failedCases}/${summary.errorRate.attemptedCases} failed · ${show(summary.errorRate.coverage, percentValue)} coverage`
+            : undefined
+        }
+        delta={deltaFromBaseline?.errorRate}
+        format={percentValue}
+        formatDelta={percentDelta}
+        lowerIsBetter
+      />
+    ),
+  },
   latencyRow("Average pipeline latency", "averageMs", "averagePipelineLatencyMs"),
   latencyRow("Pipeline latency P50", "p50Ms", "p50PipelineLatencyMs"),
   latencyRow("Pipeline latency P95", "p95Ms", "p95PipelineLatencyMs"),
@@ -360,6 +378,12 @@ export function ComparisonTable({
                           {run.summary.failedCases} failed · {run.summary.notRunCases} not run
                         </small>
                       )}
+                    {run.summary && run.summary.scorerFailures > 0 && (
+                      <small>
+                        {run.summary.scorerFailures} scorer{" "}
+                        {run.summary.scorerFailures === 1 ? "failure" : "failures"}
+                      </small>
+                    )}
                     {!isBaseline && !!run.changedConfigurationSections?.length && (
                       <small>Changed: {run.changedConfigurationSections.join(", ")}</small>
                     )}
@@ -370,7 +394,7 @@ export function ComparisonTable({
           </tr>
         </thead>
         <TableSection title="Quality" rows={qualityRows} runs={runs} />
-        <TableSection title="Cost and latency" rows={performanceRows} runs={runs} />
+        <TableSection title="Reliability, latency and cost" rows={performanceRows} runs={runs} />
         <TableSection title="Configuration" rows={configurationRows} runs={runs} />
       </table>
     </div>

@@ -104,6 +104,8 @@ export type EvaluationDetail = EvaluationRun & {
     completedCases: number;
     failedCases: number;
     notRunCases: number;
+    errorRate: Coverage & { rate: number | null; attemptedCases: number };
+    scorerFailures: number;
     accuracy: Coverage & { accuracy: number | null };
     recall: Coverage & { recall: number | null; topK: number };
     precision: Coverage & { precision: number | null; topK: number };

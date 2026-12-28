@@ -459,6 +459,14 @@ describe("batch evaluation", () => {
     const columns = header.split(",");
     const cell = (row: number, name: string) => rows[row].split(",")[columns.indexOf(name)];
     expect(cell(0, "baselineRunId")).toBe(`"${baseline}"`);
+    expect(cell(0, "errorRate")).toBe("0.25");
+    expect(cell(0, "attemptedCases")).toBe("4");
+    expect(cell(0, "failedCases")).toBe("1");
+    expect(cell(0, "notRunCases")).toBe("0");
+    expect(cell(0, "errorRateCoverage")).toBe("1");
+    expect(cell(0, "errorRateDeltaFromBaseline")).toBe("0");
+    expect(cell(0, "scorerFailures")).toBe("1");
+    expect(cell(4, "errorRateDeltaFromBaseline")).toBe("");
     expect(cell(0, "p50PipelineLatencyMs")).toBe(
       String(report.runs[0].summary.pipelineLatency.p50Ms),
     );
@@ -499,6 +507,8 @@ describe("batch evaluation", () => {
     const redactedCsv = await (await exportResults(path, id, baseline, "csv")).text();
     expect(redactedCsv).not.toContain(answer);
     expect(redactedCsv).not.toContain("The return window matches.");
+    const [redactedHeader, firstRow] = redactedCsv.split("\r\n");
+    expect(firstRow.split(",")[redactedHeader.split(",").indexOf("errorRate")]).toBe("");
     expect(provider).not.toHaveBeenCalled();
   });
 
@@ -578,6 +588,7 @@ describe("batch evaluation", () => {
       },
       deltaFromBaseline: {
         accuracy: -0.5,
+        errorRate: 0,
         recall: 0,
         faithfulness: 0,
         safetyViolationRate: 0,
@@ -727,6 +738,8 @@ describe("batch evaluation", () => {
           completedCases: 3,
           failedCases: 1,
           notRunCases: 0,
+          errorRate: { rate: 0.25, attemptedCases: 4, coverage: 1 },
+          scorerFailures: 1,
           accuracy: { accuracy: 1, coverage: 0.5, scorerFailures: 1, executionFailures: 1 },
           recall: { recall: 1, coverage: 0.5, topK: detail.topK },
           precision: { precision: 1, coverage: 0.5, topK: detail.topK },
@@ -1083,6 +1096,7 @@ describe("batch evaluation", () => {
             summary: expect.objectContaining({
               completedCases: 0,
               notRunCases: 1,
+              errorRate: { rate: null, attemptedCases: 0, coverage: 0 },
               accuracy: expect.objectContaining({ accuracy: null, coverage: 0 }),
               recall: expect.objectContaining({ recall: null, coverage: 0 }),
               precision: expect.objectContaining({ precision: null, coverage: 0 }),
@@ -1720,6 +1734,7 @@ describe("batch evaluation", () => {
           completedCases: 1,
           failedCases: 0,
           notRunCases: 2,
+          errorRate: { rate: 0, attemptedCases: 1, coverage: 1 / 3 },
           accuracy: { accuracy: 1, coverage: 1 / 3, executionFailures: 0, notRunCases: 2 },
           recall: { coverage: 0, executionFailures: 0, notRunCases: 2 },
           precision: { coverage: 0, executionFailures: 0, notRunCases: 2 },
@@ -1795,6 +1810,7 @@ describe("batch evaluation", () => {
           completedCases: 1,
           failedCases: 1,
           notRunCases: 2,
+          errorRate: { rate: 0.5, attemptedCases: 2, coverage: 0.5 },
           accuracy: { accuracy: 1, coverage: 0.25 },
           telemetry: null,
         },

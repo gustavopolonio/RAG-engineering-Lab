@@ -18,16 +18,27 @@ describe("experiment comparison differences", () => {
       precision: null,
       faithfulness: null,
       safetyViolationRate: null,
+      errorRate: null,
       averagePipelineLatencyMs: null,
       p50PipelineLatencyMs: null,
       p95PipelineLatencyMs: null,
-      coverage: { accuracy: 0, recall: 0, precision: 0, faithfulness: 0, safety: 0 },
+      coverage: { accuracy: 0, recall: 0, precision: 0, faithfulness: 0, safety: 0, errorRate: 0 },
       inputTokens: 0,
       outputTokens: 0,
       estimatedCostUsd: 0,
       pipelineEstimatedCostUsd: 0,
       judgeEstimatedCostUsd: 0,
     });
+  });
+
+  it("keeps error rate unavailable for unstarted cases and compares coverage independently", () => {
+    expect(unstarted?.errorRate).toEqual({ rate: null, attemptedCases: 0, coverage: 0 });
+    expect(interrupted?.errorRate).toEqual({ rate: 1, attemptedCases: 1, coverage: 1 });
+    expect(compareEvaluationSummaries(interrupted, unstarted)).toMatchObject({
+      errorRate: null,
+      coverage: { errorRate: 1 },
+    });
+    expect(compareEvaluationSummaries(interrupted, interrupted)).toMatchObject({ errorRate: 0 });
   });
 
   it("compares each percentile independently and reverses signs when the baseline changes", () => {
