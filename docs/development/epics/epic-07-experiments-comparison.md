@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Experiment management, comparative evaluation execution, metric aggregation, baseline comparison, trade-offs, and individual test case results are implemented. Failed case inspection is next.
+**Completion status** In progress. Experiment management, comparative evaluation execution, metric aggregation, baseline comparison, trade-offs, individual test case results, and failure inspection are implemented. Retrieved context and generated responses are next.
 
 ## Objective
 
@@ -26,7 +26,7 @@ Experiment and run management, aggregate comparisons, a dashboard, per-case insp
 - [x] **E07-06** Compare multiple pipeline configurations.
 - [x] **E07-07** Display quality, cost, and latency trade-offs.
 - [x] **E07-08** Display individual test case results.
-- [ ] **E07-09** Inspect failed test cases.
+- [x] **E07-09** Inspect failed test cases.
 - [ ] **E07-10** Display retrieved context and generated responses.
 - [ ] **E07-11** Export evaluation results as JSON or CSV.
 - [ ] **E07-12** Create an experiment comparison dashboard.
@@ -49,6 +49,8 @@ E07-06 compares every surviving run in one experiment execution against a user-s
 E07-07 adds the Experiments workspace with creation, saved configuration selection, execution history, and a responsive baseline comparison table. The shared summary computes average pipeline latency and measurement coverage from completed case telemetry. The UI presents quality, coverage, latency, token usage, configuration settings, and separate pipeline and judge costs. Unit and integration tests verify latency aggregation and signed differences. An isolated production-build browser smoke test with a mocked API verifies experiment creation, dataset and pipeline selection, execution, baseline switching, and mobile table scrolling. Per-case inspection, export, percentiles, Error Rate, and the remaining dashboard work follow in the later tasks. [Web app](../setup.md#web-app)
 
 E07-08 aligns saved results by test case within one execution. The Experiments screen shows each question, execution status, quality scores, safety verdict, and changes from the selected baseline below the aggregate table. Integration tests cover scoped access, historical runs, incomplete results, and redaction. A production-build browser check with a mocked API verified baseline switching, failure labels, and mobile scrolling. [Experiment case results API](../setup.md#experiment-case-results-api)
+
+E07-09 adds **Inspect** to affected results in the comparison table. The dialog distinguishes failed and skipped executions, scorer errors, zero scores, and safety violations. It reads saved rationales and error codes on demand and shows stage history for linked failed pipeline runs. A production-build browser check with mocked API responses verified failure details, retry, Escape dismissal, mobile sizing, and redaction. [Experiment case results API](../setup.md#experiment-case-results-api)
 
 E07-15 lets users inspect an automated judge's verdict, rationale, and supporting evidence and record a corrected score or verdict with an explanation. Preserve the original automated result and distinguish it from the human review in individual results and aggregate comparisons. Apply the [human review reporting decision](../../architecture/decisions/0003-evaluation-and-reporting.md#human-review-amendment).
 

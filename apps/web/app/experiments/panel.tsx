@@ -282,6 +282,7 @@ export function ExperimentPanel({
               </label>
               <ComparisonPanel
                 key={selectedExecution.id}
+                projectPath={projectPath}
                 path={path + "/executions/" + encodeURIComponent(selectedExecution.id)}
                 runs={selectedExecution.runs}
               />

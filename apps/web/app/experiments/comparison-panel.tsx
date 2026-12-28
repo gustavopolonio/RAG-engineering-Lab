@@ -8,7 +8,15 @@ import { CaseComparisonTable } from "./case-comparison-table";
 import { ComparisonTable } from "./comparison-table";
 import type { ExperimentCaseResults, ExperimentComparison } from "./types";
 
-export function ComparisonPanel({ path, runs }: { path: string; runs: EvaluationRun[] }) {
+export function ComparisonPanel({
+  projectPath,
+  path,
+  runs,
+}: {
+  projectPath: string;
+  path: string;
+  runs: EvaluationRun[];
+}) {
   const [baselineId, setBaselineId] = useState(runs[0]?.runId ?? "");
   const baselineRunId =
     runs.find(({ runId }) => runId === baselineId)?.runId ?? runs[0]?.runId ?? "";
@@ -82,7 +90,13 @@ export function ComparisonPanel({ path, runs }: { path: string; runs: Evaluation
                 Loading test case results…
               </p>
             )}
-            {cases?.value && <CaseComparisonTable comparison={comparison} results={cases.value} />}
+            {cases?.value && (
+              <CaseComparisonTable
+                projectPath={projectPath}
+                comparison={comparison}
+                results={cases.value}
+              />
+            )}
           </section>
         </>
       )}

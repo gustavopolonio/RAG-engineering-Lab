@@ -1472,6 +1472,56 @@ select:disabled {
 .experiment-case-scorer-failed {
   color: var(--danger);
 }
+.experiment-case-cell > .text-button {
+  justify-self: start;
+}
+.experiment-inspection {
+  margin: auto;
+  padding: 22px;
+  width: min(520px, calc(100% - 32px));
+  max-height: 85dvh;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 18px 60px #20243a33;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.experiment-inspection::backdrop {
+  background: #20243a66;
+}
+.experiment-inspection h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.experiment-inspection-question {
+  margin-bottom: 18px;
+  white-space: pre-wrap;
+  color: var(--muted);
+}
+.experiment-inspection .evaluation-score-row {
+  padding-block: 12px;
+}
+.experiment-inspection code {
+  font-size: 12px;
+  color: var(--danger);
+}
+.experiment-inspection-stages {
+  margin-top: 14px;
+}
+.experiment-inspection-stages li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.experiment-inspection-stages strong,
+.experiment-inspection-stages .status {
+  text-transform: capitalize;
+}
 @media (max-width: 640px) {
   .experiment-comparison-table th,
   .experiment-comparison-table td {

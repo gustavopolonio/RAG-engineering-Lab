@@ -14,8 +14,9 @@
 2. In the dataset's **Evaluate** view, select a published pipeline version, judge model, and concurrency. Execute the dataset version and review its saved metrics, individual case results, and run history.
 3. In **Experiments**, create or select an experiment and save a dataset version and pipeline versions. Run the comparison, select a saved execution, and choose a baseline run. Review the configurations, quality scores, costs, and average pipeline latency side by side. Starting the first evaluation fixes the dataset version for that experiment. Create another experiment to evaluate a different dataset version.
 4. Select an execution in **Experiments** and compare each question across runs under **Individual test case results**. Change the baseline to see which scores improved or declined. Adjust pipeline configurations and repeat the comparison using the same dataset.
-5. Planned work includes inspecting failures, evidence, context, and responses and exporting results as JSON or CSV.
-5. When a judge's verdict is disputed, review the original rationale and evidence, record a corrected score or verdict with a reason, and inspect the effect on the experiment's aggregate metrics. [Planned human review](../development/epics/epic-07-experiments-comparison.md#tasks)
+5. Select **Inspect** in the affected pipeline column to read the saved scorer explanation or check the execution error and stage history. [Experiment case results](../development/setup.md#experiment-case-results-api)
+6. Planned work includes inspecting evidence, context, and responses and exporting results as JSON or CSV.
+7. When a judge's verdict is disputed, review the original rationale and evidence, record a corrected score or verdict with a reason, and inspect the effect on the experiment's aggregate metrics. [Planned human review](../development/epics/epic-07-experiments-comparison.md#tasks)
 
 The initial interface prioritizes functionality, usability, and clear visibility into pipeline behavior. The [PRD](prd.md) owns scope and the [roadmap](../development/roadmap.md) owns delivery order.
 

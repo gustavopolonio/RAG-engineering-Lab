@@ -148,6 +148,8 @@ Open **Experiments** to create or select an experiment. In **Configure compariso
 
 Below the comparison, **Individual test case results** shows one row per question and one column per pipeline run. Select **Use as baseline** above to reorder both tables and update the differences. Scroll horizontally to compare more runs while keeping the question visible. [Experiment case results API](#experiment-case-results-api)
 
+Select **Inspect** in a pipeline column to see why a case failed, was skipped, received a zero score, triggered a safety violation, or had a scorer error. The dialog shows the saved error code or scoring rationale. For failed executions with a linked pipeline run, it also shows the status of retrieval, context, and generation. Use **Close** or Escape to return to the comparison. Redacted runs hide inspection details.
+
 Action confirmations and errors appear in the top-right corner for three seconds. Hover over a notification or focus its close button to pause dismissal.
 
 ### API
@@ -505,6 +507,8 @@ The baseline UUID is required. A missing or invalid UUID returns `400 INVALID_EX
 `GET /projects/:projectId/experiments/:experimentId/executions/:executionId/cases` reads the saved execution within the specified project and experiment. It returns the experiment, execution and dataset version IDs, the runs, and the cases in dataset order. Each case includes its snapshot ID (`testCaseId`), stable identity (`caseId`), position, question, category, and a `results` map keyed by evaluation run ID.
 
 Each result includes the result and pipeline run IDs, execution status, failure code, and metric summaries. A missing result is `null`. Metrics are `null` when unavailable or redacted. This read uses saved results and requires no model calls.
+
+**Inspect** loads the [evaluation run](#batch-evaluation-api) on demand and matches the result ID and test case snapshot ID. A failed execution with a pipeline run ID also loads the [pipeline run](#pipeline-run-api) to identify the failed stage. Both reads use saved data.
 
 ### Knowledge base API
 

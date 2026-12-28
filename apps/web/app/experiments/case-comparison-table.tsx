@@ -1,9 +1,11 @@
 import type { CaseStatus } from "../evaluation/types";
+import { CaseInspection } from "./case-inspection";
 import type {
   ComparedCaseResult,
   ComparedCaseSafety,
   ComparedCaseScore,
   ComparedRun,
+  ComparedTestCase,
   ExperimentCaseResults,
   ExperimentComparison,
 } from "./types";
@@ -94,10 +96,16 @@ function SafetyScore({
 }
 
 function CaseCell({
+  projectPath,
+  run,
+  testCase,
   result,
   baseline,
   redacted,
 }: {
+  projectPath: string;
+  run: ComparedRun;
+  testCase: ComparedTestCase;
   result: ComparedCaseResult | null | undefined;
   baseline: ComparedCaseResult | null | undefined;
   redacted: boolean;
@@ -136,6 +144,9 @@ function CaseCell({
       {!redacted && !metrics && result.status === "completed" && (
         <small className="muted">Scores unavailable</small>
       )}
+      {!redacted && (
+        <CaseInspection projectPath={projectPath} run={run} testCase={testCase} result={result} />
+      )}
     </div>
   );
 }
@@ -158,9 +169,11 @@ function CaseColumnHeading({ run, baselineRunId }: { run: ComparedRun; baselineR
 }
 
 export function CaseComparisonTable({
+  projectPath,
   comparison,
   results,
 }: {
+  projectPath: string;
   comparison: ExperimentComparison;
   results: ExperimentCaseResults;
 }) {
@@ -206,6 +219,9 @@ export function CaseComparisonTable({
               {comparison.runs.map((run) => (
                 <td key={run.runId}>
                   <CaseCell
+                    projectPath={projectPath}
+                    run={run}
+                    testCase={testCase}
                     result={testCase.results[run.runId]}
                     baseline={
                       run.runId === comparison.baselineRunId || baselineRedacted
