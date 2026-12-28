@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type OpenAI from "openai";
-import type { Database } from "../../db/client.ts";
+import type { Database, QueryDatabase } from "../../db/client.ts";
 import { ApiError } from "../../http/errors.ts";
 import { withEvaluationAdmission, type EvaluationAdmission } from "../evaluation/admission.ts";
 import {
@@ -91,6 +91,32 @@ function readExperimentRuns(
       describeRun,
     );
   });
+}
+
+export async function requireExperimentExecutionRuns(
+  tx: QueryDatabase,
+  projectId: string,
+  experimentId: string,
+  experimentExecutionId: string,
+) {
+  const experiment = await requireExperiment(tx, projectId, experimentId);
+  await interruptExpiredEvaluationRuns(tx, projectId);
+  // Serialize reads of case results with run completion and source redaction.
+  const runs = await selectEvaluationRuns(
+    tx,
+    projectId,
+    { experimentId, experimentExecutionId },
+    "share",
+  );
+  if (!runs.length) {
+    throw new ApiError(404, "EXPERIMENT_EXECUTION_NOT_FOUND", "Experiment execution not found.");
+  }
+  return {
+    experimentId: experiment.id,
+    experimentExecutionId,
+    datasetVersionId: runs[0].datasetVersionId,
+    runs,
+  };
 }
 
 export function listExperimentEvaluationRuns(db: Database, project: string, id: string) {

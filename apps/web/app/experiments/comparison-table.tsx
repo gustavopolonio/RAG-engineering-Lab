@@ -296,15 +296,7 @@ export function ComparisonTable({
   comparison: ExperimentComparison;
   onBaselineChange: (id: string) => void;
 }) {
-  const runs = [...comparison.runs].sort((first, second) => {
-    const firstIsBaseline = first.runId === comparison.baselineRunId;
-    const secondIsBaseline = second.runId === comparison.baselineRunId;
-    return (
-      Number(secondIsBaseline) - Number(firstIsBaseline) ||
-      first.pipelineName.localeCompare(second.pipelineName) ||
-      first.version - second.version
-    );
-  });
+  const { runs } = comparison;
   return (
     <div
       className="experiment-table-scroll"

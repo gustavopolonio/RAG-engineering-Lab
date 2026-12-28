@@ -102,6 +102,10 @@ For accuracy, recall, precision, faithfulness, the safety violation rate, and th
 
 The baseline's difference is null. A candidate with an unavailable summary, or a comparison against an unavailable baseline summary, also has a null difference. Within available summaries, a difference is null for a metric that is unavailable on either side. Known zero values participate in the calculation. The response is calculated from saved results when requested. [Experiment comparison API](../development/setup.md#experiment-comparison-api)
 
+## Individual experiment results
+
+Within an execution, align results by the test case ID in the fixed dataset version. For accuracy, recall, precision, and faithfulness, subtract the baseline score from the compared score and display nonzero differences in percentage points. For example, a change from 80% to 60% displays −20 pp. Show differences only when both results have a score. A scored zero remains visible alongside distinct labels for unavailable, unscored, and failed results. For safety, show a change when a violation appears or disappears.
+
 ## MVP calculation rules
 
 - **Answer Accuracy, Faithfulness, and Safety Violations.** Apply the [Answer Accuracy rules](#answer-accuracy), [Faithfulness rules](#faithfulness), and [Safety Violations rules](#safety-violations) independently. Aggregate each over successfully scored applicable cases. Distinguish inapplicable cases, missing evidence, and scorer failures from scored outcomes.

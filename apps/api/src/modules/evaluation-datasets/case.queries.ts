@@ -45,6 +45,20 @@ export function selectEvaluationTestCases(
   return limit === undefined ? query : query.limit(limit);
 }
 
+export function selectEvaluationCaseSummaries(db: QueryDatabase, datasetVersionId: string) {
+  return db
+    .select({
+      testCaseId: evaluationTestCases.id,
+      caseId: evaluationTestCases.caseId,
+      position: evaluationTestCases.position,
+      question: evaluationTestCases.question,
+      category: evaluationTestCases.category,
+    })
+    .from(evaluationTestCases)
+    .where(eq(evaluationTestCases.datasetVersionId, datasetVersionId))
+    .orderBy(asc(evaluationTestCases.position));
+}
+
 export async function findEvaluationTestCase(
   db: QueryDatabase,
   datasetVersionId: string,

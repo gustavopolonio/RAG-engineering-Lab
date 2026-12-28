@@ -1,10 +1,5 @@
 import type { Database, QueryDatabase } from "../../db/client.ts";
-import { ApiError } from "../../http/errors.ts";
-import {
-  interruptExpiredEvaluationRuns,
-  selectEvaluationResultMetrics,
-  selectEvaluationRuns,
-} from "../evaluation/run.queries.ts";
+import { selectEvaluationResultMetrics } from "../evaluation/run.queries.ts";
 import { describeRun } from "../evaluation/run.service.ts";
 import {
   canSummarizeEvaluationRun,
@@ -12,7 +7,7 @@ import {
   withPrecision,
 } from "../evaluation/summary.ts";
 import { readProjectId } from "../projects/validation.ts";
-import { requireExperiment } from "./service.ts";
+import { requireExperimentExecutionRuns } from "./run.service.ts";
 import { readExperimentExecutionId, readExperimentId } from "./validation.ts";
 
 export async function readExperimentExecutionMetrics(
@@ -21,18 +16,13 @@ export async function readExperimentExecutionMetrics(
   experimentId: string,
   experimentExecutionId: string,
 ) {
-  const experiment = await requireExperiment(tx, projectId, experimentId);
-  await interruptExpiredEvaluationRuns(tx, projectId);
-  // Keep run state and metric evidence consistent with concurrent redaction and completion.
-  const runs = await selectEvaluationRuns(
+  const execution = await requireExperimentExecutionRuns(
     tx,
     projectId,
-    { experimentId, experimentExecutionId },
-    "share",
+    experimentId,
+    experimentExecutionId,
   );
-  if (runs.length === 0) {
-    throw new ApiError(404, "EXPERIMENT_EXECUTION_NOT_FOUND", "Experiment execution not found.");
-  }
+  const { runs } = execution;
   const runIds = runs.filter(canSummarizeEvaluationRun).map(({ id }) => id);
   const results = await selectEvaluationResultMetrics(tx, runIds);
   type Result = (typeof results)[number];
@@ -44,9 +34,7 @@ export async function readExperimentExecutionMetrics(
   }
 
   return {
-    experimentId: experiment.id,
-    experimentExecutionId,
-    datasetVersionId: runs[0].datasetVersionId,
+    ...execution,
     runs: runs.map((run) => ({
       ...describeRun(run),
       summary: summarizeEvaluationRun(run, (resultsByRun.get(run.id) ?? []).map(withPrecision)),

@@ -1389,6 +1389,89 @@ select:disabled {
   background: #ffedf0;
   color: #8e293d;
 }
+.experiment-case-comparison {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  margin-top: 8px;
+}
+.experiment-case-table-scroll {
+  max-height: 660px;
+  overflow: auto;
+}
+.experiment-case-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.experiment-case-table thead tr > th:first-child {
+  z-index: 3;
+}
+.experiment-case-table th,
+.experiment-case-table td {
+  min-width: 184px;
+}
+.experiment-case-table tr > th:first-child {
+  min-width: 205px;
+  max-width: 250px;
+}
+.experiment-case-question {
+  display: grid;
+  gap: 6px;
+  line-height: 1.4;
+}
+.experiment-case-question small {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.experiment-case-question span {
+  font-size: 13px;
+  font-weight: 650;
+  white-space: pre-wrap;
+}
+.experiment-case-cell {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.experiment-case-cell > .status {
+  justify-self: start;
+}
+.experiment-case-scores {
+  display: grid;
+  gap: 5px;
+}
+.experiment-case-score {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 7px;
+  font-size: 12px;
+}
+.experiment-case-score > span,
+.experiment-case-score small {
+  color: var(--muted);
+}
+.experiment-case-score > div {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+  gap: 3px;
+}
+.experiment-case-score strong {
+  font-weight: 680;
+}
+.experiment-case-score .experiment-delta {
+  justify-self: end;
+  padding: 1px 5px;
+  font-size: 11px;
+}
+.experiment-case-scorer-failed {
+  color: var(--danger);
+}
 @media (max-width: 640px) {
   .experiment-comparison-table th,
   .experiment-comparison-table td {
@@ -1398,6 +1481,14 @@ select:disabled {
   .experiment-comparison-table tr > th:first-child:not([colspan]) {
     min-width: 112px;
     max-width: 120px;
+  }
+  .experiment-case-table th,
+  .experiment-case-table td {
+    min-width: 160px;
+  }
+  .experiment-case-table tr > th:first-child:not([colspan]) {
+    min-width: 132px;
+    max-width: 148px;
   }
 }
 .import-reference {

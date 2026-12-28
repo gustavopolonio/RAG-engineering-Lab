@@ -146,6 +146,8 @@ Open the dataset's **Evaluate** view, choose a pipeline version with an index, s
 
 Open **Experiments** to create or select an experiment. In **Configure comparison**, choose and save an evaluation dataset version, then select and save one or more published pipeline versions. Choose a judge model and concurrency and select **Run comparison**. The execution fixes the dataset version and evaluates the saved pipeline versions sequentially within the shared deadline. The execution history groups the saved runs by execution. Select **Use as baseline** on any pipeline column to recalculate the signed differences. The comparison table shows configuration settings, quality scores and their coverage, average pipeline latency and measured cases, pipeline and judge costs, and token usage. Refresh history or the comparison to inspect ongoing or recovered runs. [Experiment comparison API](#experiment-comparison-api)
 
+Below the comparison, **Individual test case results** shows one row per question and one column per pipeline run. Select **Use as baseline** above to reorder both tables and update the differences. Scroll horizontally to compare more runs while keeping the question visible. [Experiment case results API](#experiment-case-results-api)
+
 Action confirmations and errors appear in the top-right corner for three seconds. Hover over a notification or focus its close button to pause dismissal.
 
 ### API
@@ -497,6 +499,12 @@ The response extends the [experiment metrics response](#experiment-metrics-api) 
 For candidate runs, `deltaFromBaseline` contains the signed differences for `accuracy`, `recall`, `precision`, `faithfulness`, `safetyViolationRate`, `averagePipelineLatencyMs`, their `coverage`, `inputTokens`, `outputTokens`, and the combined, pipeline, and judge cost fields `estimatedCostUsd`, `pipelineEstimatedCostUsd`, and `judgeEstimatedCostUsd`. Ratios use the original 0–1 score units. Latency differences use milliseconds, cost differences use USD, and token differences use token counts. The baseline has a null difference, and unavailable metrics retain null differences. A single surviving run can be returned as the baseline without candidates.
 
 The baseline UUID is required. A missing or invalid UUID returns `400 INVALID_EXPERIMENT_BASELINE_RUN_ID`; a baseline outside the selected execution returns `404 EXPERIMENT_BASELINE_RUN_NOT_FOUND`. Change the baseline by sending another run ID from the same execution. Earlier comparisons use the pipeline versions saved with their runs even after the current experiment selection changes. [Baseline comparison rules](../evaluation/metrics.md#baseline-comparison)
+
+### Experiment case results API
+
+`GET /projects/:projectId/experiments/:experimentId/executions/:executionId/cases` reads the saved execution within the specified project and experiment. It returns the experiment, execution and dataset version IDs, the runs, and the cases in dataset order. Each case includes its snapshot ID (`testCaseId`), stable identity (`caseId`), position, question, category, and a `results` map keyed by evaluation run ID.
+
+Each result includes the result and pipeline run IDs, execution status, failure code, and metric summaries. A missing result is `null`. Metrics are `null` when unavailable or redacted. This read uses saved results and requires no model calls.
 
 ### Knowledge base API
 

@@ -189,6 +189,31 @@ export function selectEvaluationResultMetrics(db: QueryDatabase, runIds: string[
     .orderBy(evaluationResults.evaluationRunId, evaluationTestCases.position);
 }
 
+export function selectEvaluationCaseResults(
+  db: QueryDatabase,
+  datasetVersionId: string,
+  runIds: string[],
+) {
+  return db
+    .select({
+      evaluationRunId: evaluationResults.evaluationRunId,
+      testCaseId: evaluationResults.testCaseId,
+      resultId: evaluationResults.id,
+      pipelineRunId: evaluationResults.pipelineRunId,
+      status: evaluationResults.status,
+      failureCode: evaluationResults.failureCode,
+      metrics: evaluationResults.metrics,
+    })
+    .from(evaluationResults)
+    .innerJoin(evaluationTestCases, eq(evaluationTestCases.id, evaluationResults.testCaseId))
+    .where(
+      and(
+        inArray(evaluationResults.evaluationRunId, runIds),
+        eq(evaluationTestCases.datasetVersionId, datasetVersionId),
+      ),
+    );
+}
+
 export async function invalidateEvaluationRunsForDocuments(
   db: QueryDatabase,
   versionIds: string[],

@@ -1,4 +1,4 @@
-import type { EvaluationDetail, EvaluationRun } from "../evaluation/types";
+import type { CaseResult, CaseStatus, EvaluationDetail, EvaluationRun } from "../evaluation/types";
 import type { PipelineVersion } from "../pipelines/types";
 
 export type Experiment = {
@@ -61,3 +61,31 @@ export type ExperimentComparison = Omit<ExperimentExecution, "runs"> & {
   baselineRunId: string;
   runs: ComparedRun[];
 };
+
+type CaseMetrics = NonNullable<CaseResult["metrics"]>;
+export type ComparedCaseScore = Pick<CaseMetrics["accuracy"], "status" | "score">;
+export type ComparedCaseSafety = Pick<CaseMetrics["safety"], "status" | "violation">;
+export type ComparedCaseResult = {
+  resultId: string;
+  pipelineRunId: string | null;
+  status: CaseStatus;
+  failureCode: string | null;
+  metrics: {
+    accuracy: ComparedCaseScore;
+    recall: ComparedCaseScore;
+    precision: ComparedCaseScore;
+    faithfulness: ComparedCaseScore;
+    safety: ComparedCaseSafety;
+  } | null;
+};
+
+export type ComparedTestCase = {
+  testCaseId: string;
+  caseId: string;
+  position: number;
+  question: string;
+  category: string | null;
+  results: Record<string, ComparedCaseResult | null>;
+};
+
+export type ExperimentCaseResults = ExperimentExecution & { cases: ComparedTestCase[] };
