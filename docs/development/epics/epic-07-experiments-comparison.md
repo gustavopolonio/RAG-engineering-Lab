@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Experiment management, comparative evaluation execution, metric aggregation, baseline comparison, trade-offs, individual case inspection, and JSON and CSV export are implemented. The experiment comparison dashboard is next.
+**Completion status** In progress. Experiment management, comparative evaluation execution, metric aggregation, baseline comparison, trade-offs, individual case inspection, and JSON and CSV export are implemented. Latency percentiles are next. The dashboard is deferred pending design references from the owner.
 
 ## Objective
 
@@ -29,7 +29,7 @@ Experiment and run management, aggregate comparisons, a dashboard, per-case insp
 - [x] **E07-09** Inspect failed test cases.
 - [x] **E07-10** Display retrieved context and generated responses.
 - [x] **E07-11** Export evaluation results as JSON or CSV.
-- [ ] **E07-12** Create an experiment comparison dashboard.
+- [ ] **E07-12** Create an experiment comparison dashboard. Deferred pending design references.
 - [ ] **E07-13** Report Latency P50 and P95 in experiment comparisons.
 - [ ] **E07-14** Report Error Rate in experiment comparisons.
 - [ ] **E07-15** Implement human review and score correction.
