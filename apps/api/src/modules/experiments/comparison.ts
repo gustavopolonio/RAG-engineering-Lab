@@ -32,6 +32,14 @@ export function compareEvaluationSummaries(
       candidate.pipelineLatency.averageMs,
       baseline.pipelineLatency.averageMs,
     ),
+    p50PipelineLatencyMs: difference(
+      candidate.pipelineLatency.p50Ms,
+      baseline.pipelineLatency.p50Ms,
+    ),
+    p95PipelineLatencyMs: difference(
+      candidate.pipelineLatency.p95Ms,
+      baseline.pipelineLatency.p95Ms,
+    ),
     coverage: {
       accuracy: difference(candidate.accuracy.coverage, baseline.accuracy.coverage),
       recall: difference(candidate.recall.coverage, baseline.recall.coverage),

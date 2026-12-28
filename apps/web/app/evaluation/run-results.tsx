@@ -143,7 +143,7 @@ export function RunResults({ path, cases }: { path: string; cases: TestCase[] })
 }
 
 function Summary({ summary }: { summary: NonNullable<EvaluationDetail["summary"]> }) {
-  const { telemetry } = summary;
+  const { telemetry, pipelineLatency } = summary;
   const metrics = [
     {
       label: "Answer accuracy",
@@ -194,6 +194,24 @@ function Summary({ summary }: { summary: NonNullable<EvaluationDetail["summary"]
         ))}
       </div>
       <dl className="pipeline-settings">
+        <div>
+          <dt>Average pipeline latency</dt>
+          <dd>{duration(pipelineLatency.averageMs)}</dd>
+        </div>
+        <div>
+          <dt>Pipeline latency P50</dt>
+          <dd>{duration(pipelineLatency.p50Ms)}</dd>
+        </div>
+        <div>
+          <dt>Pipeline latency P95</dt>
+          <dd>{duration(pipelineLatency.p95Ms)}</dd>
+        </div>
+        <div>
+          <dt>Cases measured</dt>
+          <dd>
+            {pipelineLatency.measuredCases}/{summary.totalCases}
+          </dd>
+        </div>
         <div>
           <dt>Pipeline cost</dt>
           <dd>{cost(telemetry?.pipeline.estimatedCost)}</dd>

@@ -19,12 +19,37 @@ describe("experiment comparison differences", () => {
       faithfulness: null,
       safetyViolationRate: null,
       averagePipelineLatencyMs: null,
+      p50PipelineLatencyMs: null,
+      p95PipelineLatencyMs: null,
       coverage: { accuracy: 0, recall: 0, precision: 0, faithfulness: 0, safety: 0 },
       inputTokens: 0,
       outputTokens: 0,
       estimatedCostUsd: 0,
       pipelineEstimatedCostUsd: 0,
       judgeEstimatedCostUsd: 0,
+    });
+  });
+
+  it("compares each percentile independently and reverses signs when the baseline changes", () => {
+    const baseline = {
+      ...unstarted!,
+      pipelineLatency: { averageMs: 400, p50Ms: 300, p95Ms: 800, measuredCases: 5, coverage: 1 },
+    };
+    const candidate = {
+      ...baseline,
+      pipelineLatency: { ...baseline.pipelineLatency, p50Ms: 250, p95Ms: 900 },
+    };
+    expect(compareEvaluationSummaries(candidate, baseline)).toMatchObject({
+      p50PipelineLatencyMs: -50,
+      p95PipelineLatencyMs: 100,
+    });
+    expect(compareEvaluationSummaries(baseline, candidate)).toMatchObject({
+      p50PipelineLatencyMs: 50,
+      p95PipelineLatencyMs: -100,
+    });
+    expect(compareEvaluationSummaries(candidate, unstarted)).toMatchObject({
+      p50PipelineLatencyMs: null,
+      p95PipelineLatencyMs: null,
     });
   });
 

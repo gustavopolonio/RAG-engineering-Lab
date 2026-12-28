@@ -141,25 +141,35 @@ const qualityRows: TableRow[] = [
   },
 ];
 
-const performanceRows: TableRow[] = [
-  {
-    label: "Average pipeline latency",
+function latencyRow(
+  label: string,
+  field: "averageMs" | "p50Ms" | "p95Ms",
+  difference: "averagePipelineLatencyMs" | "p50PipelineLatencyMs" | "p95PipelineLatencyMs",
+): TableRow {
+  return {
+    label,
     render: ({ summary, deltaFromBaseline }) => (
       <MetricCell
-        value={summary?.pipelineLatency.averageMs}
+        value={summary?.pipelineLatency[field]}
         coverage={summary?.pipelineLatency.coverage}
         coverageLabel={
           summary
             ? `${summary.pipelineLatency.measuredCases}/${summary.totalCases} cases measured`
             : undefined
         }
-        delta={deltaFromBaseline?.averagePipelineLatencyMs}
+        delta={deltaFromBaseline?.[difference]}
         format={milliseconds}
         formatDelta={millisecondsDelta}
         lowerIsBetter
       />
     ),
-  },
+  };
+}
+
+const performanceRows: TableRow[] = [
+  latencyRow("Average pipeline latency", "averageMs", "averagePipelineLatencyMs"),
+  latencyRow("Pipeline latency P50", "p50Ms", "p50PipelineLatencyMs"),
+  latencyRow("Pipeline latency P95", "p95Ms", "p95PipelineLatencyMs"),
   {
     label: "Total estimated cost",
     render: ({ summary, deltaFromBaseline }) => (

@@ -459,6 +459,17 @@ describe("batch evaluation", () => {
     const columns = header.split(",");
     const cell = (row: number, name: string) => rows[row].split(",")[columns.indexOf(name)];
     expect(cell(0, "baselineRunId")).toBe(`"${baseline}"`);
+    expect(cell(0, "p50PipelineLatencyMs")).toBe(
+      String(report.runs[0].summary.pipelineLatency.p50Ms),
+    );
+    expect(cell(0, "p95PipelineLatencyMs")).toBe(
+      String(report.runs[0].summary.pipelineLatency.p95Ms),
+    );
+    expect(cell(0, "latencyMeasuredCases")).toBe("3");
+    expect(cell(0, "p95DeltaFromBaselineMs")).toBe(
+      String(report.runs[0].deltaFromBaseline.p95PipelineLatencyMs),
+    );
+    expect(cell(4, "p50DeltaFromBaselineMs")).toBe("");
     expect(cell(0, "answer")).toBe(`"${answer}"`);
     expect(cell(0, "safetyViolation")).toBe("false");
     expect(cell(1, "failureCode")).toBe('"GENERATION_INVALID_RESPONSE"');
@@ -577,6 +588,24 @@ describe("batch evaluation", () => {
     });
     expect(different.deltaFromBaseline.precision).toBeCloseTo(-1 / 3);
     expect(base.summary.pipelineLatency).toMatchObject({ measuredCases: 3, coverage: 0.75 });
+    const baseDetail = await (await history(scope.projectId, baseline.runId)).json();
+    const latencies = baseDetail.cases
+      .filter((item: { status: string }) => item.status === "completed")
+      .map(
+        (item: { telemetry: { pipeline: { latencyMs: number } } }) =>
+          item.telemetry.pipeline.latencyMs,
+      )
+      .sort((a: number, b: number) => a - b);
+    expect(base.summary.pipelineLatency.p50Ms).toBe(latencies[1]);
+    expect(base.summary.pipelineLatency.p95Ms).toBeCloseTo(
+      latencies[1] + 0.9 * (latencies[2] - latencies[1]),
+    );
+    expect(different.deltaFromBaseline.p50PipelineLatencyMs).toBe(
+      different.summary.pipelineLatency.p50Ms - base.summary.pipelineLatency.p50Ms,
+    );
+    expect(different.deltaFromBaseline.p95PipelineLatencyMs).toBe(
+      different.summary.pipelineLatency.p95Ms - base.summary.pipelineLatency.p95Ms,
+    );
     expect(different.deltaFromBaseline.averagePipelineLatencyMs).toBe(
       different.summary.pipelineLatency.averageMs - base.summary.pipelineLatency.averageMs,
     );

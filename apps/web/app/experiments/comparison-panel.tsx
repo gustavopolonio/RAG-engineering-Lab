@@ -108,8 +108,8 @@ export function ComparisonPanel({
             </div>
           </dl>
           <p className="muted">
-            Signed differences are relative to the baseline. Average latency uses successful cases
-            with measured pipeline execution time.
+            Signed differences are relative to the baseline. Latency uses completed cases with
+            measured pipeline execution time. P50 is the median and P95 reflects slower responses.
           </p>
           <ComparisonTable comparison={comparison} onBaselineChange={setBaselineId} />
           <section

@@ -40,11 +40,21 @@ export function canSummarizeEvaluationRun(run: SummaryRun) {
   return run.redactedAt === null && run.status !== "running";
 }
 
+function latencyPercentile(sortedMs: readonly number[], percentile: 50 | 95) {
+  if (sortedMs.length === 0) return null;
+  // Zero-based rank in hundredths keeps the interpolation weights exact.
+  const rank = (sortedMs.length - 1) * percentile;
+  const lower = Math.floor(rank / 100);
+  const weight = rank % 100;
+  if (weight === 0) return sortedMs[lower];
+  return sortedMs[lower] + ((sortedMs[lower + 1] - sortedMs[lower]) * weight) / 100;
+}
+
 export function summarizePipelineLatency(
   results: readonly Pick<SummaryCase, "status" | "telemetry">[],
 ) {
   let totalMs = 0;
-  let measuredCases = 0;
+  const latencies: number[] = [];
   for (const { status, telemetry } of results) {
     const latency = telemetry?.pipeline.latencyMs;
     if (
@@ -54,11 +64,15 @@ export function summarizePipelineLatency(
       latency >= 0
     ) {
       totalMs += latency;
-      measuredCases++;
+      latencies.push(latency);
     }
   }
+  latencies.sort((a, b) => a - b);
+  const measuredCases = latencies.length;
   return {
     averageMs: measuredCases > 0 ? totalMs / measuredCases : null,
+    p50Ms: latencyPercentile(latencies, 50),
+    p95Ms: latencyPercentile(latencies, 95),
     measuredCases,
     coverage: results.length > 0 ? measuredCases / results.length : null,
   };

@@ -109,7 +109,12 @@ export type EvaluationDetail = EvaluationRun & {
     precision: Coverage & { precision: number | null; topK: number };
     faithfulness: Coverage & { faithfulness: number | null };
     safety: Coverage & { violationRate: number | null };
-    pipelineLatency: Coverage & { averageMs: number | null; measuredCases: number };
+    pipelineLatency: Coverage & {
+      averageMs: number | null;
+      p50Ms: number | null;
+      p95Ms: number | null;
+      measuredCases: number;
+    };
     telemetry: { pipeline: Usage; judges: Usage; total: Usage } | null;
   } | null;
 };

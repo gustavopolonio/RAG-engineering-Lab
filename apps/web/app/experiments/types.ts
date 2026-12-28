@@ -41,6 +41,8 @@ export type ComparisonDelta = {
   faithfulness: number | null;
   safetyViolationRate: number | null;
   averagePipelineLatencyMs: number | null;
+  p50PipelineLatencyMs: number | null;
+  p95PipelineLatencyMs: number | null;
   inputTokens: number | null;
   outputTokens: number | null;
   estimatedCostUsd: number | null;
