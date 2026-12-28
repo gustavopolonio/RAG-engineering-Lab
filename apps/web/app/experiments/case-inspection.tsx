@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import type { EvaluationDetail } from "../evaluation/types";
+import type { CaseResult, EvaluationDetail } from "../evaluation/types";
 import { LoadError } from "../knowledge-base/feedback";
 import { useResource } from "../knowledge-base/use-api";
+import { RunAnswer, RunContext, type SavedRunDetails } from "../pipelines/run-details";
+import { RankedMatches } from "../retrieval/ranked-matches";
 import type { ComparedCaseResult, ComparedRun, ComparedTestCase } from "./types";
 
 type InspectionProps = {
@@ -37,8 +39,7 @@ function scoreIssues(metrics: ComparedCaseResult["metrics"]) {
 export function CaseInspection(props: InspectionProps) {
   const [open, setOpen] = useState(false);
   const { result, testCase, run } = props;
-  const failed = result.status === "execution_failed" || result.status === "not_run";
-  if (!failed && scoreIssues(result.metrics).length === 0) return null;
+  if (result.status === "pending" || result.status === "running") return null;
 
   return (
     <>
@@ -83,12 +84,12 @@ function InspectionDialog({ onClose, ...props }: InspectionProps & { onClose: ()
         </button>
       </div>
       <p className="experiment-inspection-question">{testCase.question}</p>
-      <FailureDetails {...props} />
+      <CaseDetails {...props} />
     </dialog>
   );
 }
 
-function FailureDetails({ projectPath, run, testCase, result }: InspectionProps) {
+function CaseDetails({ projectPath, run, testCase, result }: InspectionProps) {
   const path = projectPath + "/evaluations/" + encodeURIComponent(run.runId);
   const { resource, refresh } = useResource<EvaluationDetail>(path);
   if (resource?.error) return <LoadError message={resource.error} retry={refresh} />;
@@ -100,25 +101,34 @@ function FailureDetails({ projectPath, run, testCase, result }: InspectionProps)
   );
   if (detail.redactedAt || !saved) return <p className="muted">Result details unavailable.</p>;
 
-  if (saved.status === "execution_failed" || saved.status === "not_run") {
-    const code = saved.failureCode ?? detail.failureCode;
-    return (
-      <>
+  const failed = saved.status === "execution_failed" || saved.status === "not_run";
+  const code = saved.failureCode ?? detail.failureCode;
+  return (
+    <>
+      {failed && (
         <div className="notice error">
           <strong>{saved.status === "not_run" ? "Not run" : "Execution failed"}</strong>
           {code && <code>{code}</code>}
         </div>
-        {saved.status === "execution_failed" && saved.pipelineRunId && (
-          <PipelineStages projectPath={projectPath} run={run} pipelineRunId={saved.pipelineRunId} />
-        )}
-      </>
-    );
-  }
+      )}
+      {saved.metrics && <ScoreIssues metrics={saved.metrics} />}
+      {saved.pipelineRunId && saved.status !== "not_run" && (
+        <CaseEvidence
+          projectPath={projectPath}
+          run={run}
+          pipelineRunId={saved.pipelineRunId}
+          saved={saved}
+        />
+      )}
+      {!saved.pipelineRunId && saved.status === "completed" && (
+        <p className="muted">Pipeline details unavailable.</p>
+      )}
+    </>
+  );
+}
 
-  const issues = scoreIssues(saved.metrics);
-  if (!saved.metrics || !issues.length) return <p className="muted">No saved failure details.</p>;
-  const metrics = saved.metrics;
-  return issues.map(({ key, verdict }) => (
+function ScoreIssues({ metrics }: { metrics: NonNullable<CaseResult["metrics"]> }) {
+  return scoreIssues(metrics).map(({ key, verdict }) => (
     <div className="evaluation-score-row" key={key}>
       <div className="section-heading">
         <strong>{metricLabels[key]}</strong>
@@ -130,17 +140,16 @@ function FailureDetails({ projectPath, run, testCase, result }: InspectionProps)
   ));
 }
 
-const stages = ["retrieval", "context", "generation"] as const;
-type StageHistory = Record<(typeof stages)[number], { status: string; reasonCode: string | null }>;
-
-function PipelineStages({
+function CaseEvidence({
   projectPath,
   run,
   pipelineRunId,
+  saved,
 }: {
   projectPath: string;
   run: ComparedRun;
   pipelineRunId: string;
+  saved: CaseResult;
 }) {
   const path =
     projectPath +
@@ -150,11 +159,47 @@ function PipelineStages({
     encodeURIComponent(run.pipelineVersionId) +
     "/runs/" +
     encodeURIComponent(pipelineRunId);
-  const { resource, refresh } = useResource<StageHistory>(path);
+  const { resource, refresh } = useResource<SavedRunDetails>(path);
   if (resource?.error) return <LoadError message={resource.error} retry={refresh} />;
-  if (!resource?.value) return <p role="status">Loading pipeline stages…</p>;
+  if (!resource?.value) return <p role="status">Loading pipeline details…</p>;
 
   const history = resource.value;
+  const { generation, context, retrieval } = history;
+  if (retrieval.reasonCode === "INDEX_VERSION_UNAVAILABLE") {
+    return <p className="muted">Evidence unavailable because a source was deleted.</p>;
+  }
+  const skipped = generation.status === "skipped" && generation.reasonCode === "EMPTY_CONTEXT";
+  const answer = skipped ? { ...generation, result: saved.generation } : generation;
+  return (
+    <div className="experiment-evidence">
+      {saved.status === "execution_failed" && <PipelineStages history={history} />}
+      {saved.status === "completed" && (
+        <RunAnswer generation={answer} sources={context.sources} runId={pipelineRunId} />
+      )}
+      {context.status === "completed" && (
+        <RunContext sources={context.sources} runId={pipelineRunId} />
+      )}
+      {retrieval.status === "completed" && (
+        <section className="retrieval-card retrieval-results">
+          {retrieval.matches === null ? (
+            <p className="muted">Saved retrieval results are unavailable.</p>
+          ) : retrieval.matches.length === 0 ? (
+            <p className="muted">No chunks matched this run.</p>
+          ) : (
+            <details>
+              <summary>Retrieved chunks ({retrieval.matches.length})</summary>
+              <RankedMatches matches={retrieval.matches} />
+            </details>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+const stages = ["retrieval", "context", "generation"] as const;
+
+function PipelineStages({ history }: { history: SavedRunDetails }) {
   return (
     <ol className="experiment-inspection-stages">
       {stages.map((stage) => {

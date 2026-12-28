@@ -7,6 +7,7 @@ import { messageFor } from "../knowledge-base/use-api";
 import { RankedMatches } from "../retrieval/ranked-matches";
 import type { SearchResult } from "../retrieval/types";
 import { RunMetrics, type GenerationMetrics } from "./run-metrics";
+import type { Citation } from "./types";
 
 type SavedRetrieval = {
   status: StageStatus;
@@ -17,14 +18,6 @@ type SavedRetrieval = {
 };
 
 type StageStatus = "pending" | "running" | "completed" | "failed" | "skipped" | "unavailable";
-
-type Citation = {
-  sourceId: string;
-  chunkId: string;
-  filename: string;
-  startByte: number;
-  endByte: number;
-};
 
 type ContextSource = Citation & { content: string };
 type SavedGeneration = {
@@ -38,11 +31,11 @@ type SavedGeneration = {
   } | null;
 };
 
-type SavedRunDetails = {
+export type SavedRunDetails = {
   indexVersionId: string;
   durationMs: number | null;
   retrieval: SavedRetrieval;
-  context: { sources: ContextSource[] | null };
+  context: { status: StageStatus; reasonCode: string | null; sources: ContextSource[] | null };
   generation: SavedGeneration;
 };
 
@@ -105,8 +98,7 @@ export function PipelineRunDetails({
           generation={state.generation}
           sources={state.context.sources}
           runId={runId}
-          versionNumber={versionNumber}
-          query={query}
+          description={`Version ${versionNumber} · ${query}`}
         />
       )}
       <RunMetrics
@@ -124,18 +116,16 @@ function contextAnchor(runId: string, sourceId: string) {
   return `run-${runId}-source-${sourceId}`;
 }
 
-function RunAnswer({
+export function RunAnswer({
   generation,
   sources,
   runId,
-  versionNumber,
-  query,
+  description,
 }: {
   generation: SavedGeneration;
   sources: ContextSource[] | null;
   runId: string;
-  versionNumber: number;
-  query: string;
+  description?: string;
 }) {
   const { result } = generation;
   const skipped = generation.status === "skipped" && generation.reasonCode === "EMPTY_CONTEXT";
@@ -145,11 +135,11 @@ function RunAnswer({
   return (
     <section className="retrieval-card pipeline-card" aria-labelledby="pipeline-answer-heading">
       <h3 id="pipeline-answer-heading">{insufficient ? "Insufficient evidence" : "Answer"}</h3>
-      <p className="muted">
-        Version {versionNumber} · {query}
-      </p>
+      {description && <p className="muted">{description}</p>}
       {result && <p className="playground-answer">{result.answer}</p>}
-      {skipped && <p className="muted">There were no context passages to support an answer.</p>}
+      {skipped && !result && (
+        <p className="muted">There were no context passages to support an answer.</p>
+      )}
       {!result && !skipped && (
         <p className="muted">
           {generation.reasonCode === "INDEX_VERSION_UNAVAILABLE"
@@ -261,7 +251,7 @@ function RunRetrieval({
   );
 }
 
-function RunContext({ sources, runId }: { sources: ContextSource[] | null; runId: string }) {
+export function RunContext({ sources, runId }: { sources: ContextSource[] | null; runId: string }) {
   return (
     <section
       className="retrieval-card pipeline-card retrieval-results"

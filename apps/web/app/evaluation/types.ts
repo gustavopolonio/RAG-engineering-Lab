@@ -1,3 +1,5 @@
+import type { Citation } from "../pipelines/types";
+
 export type EvaluationDataset = { id: string; name: string };
 export type DatasetVersion = { id: string; datasetId: string; version: number; createdAt: string };
 export type Outcome = "answered" | "insufficient_evidence";
@@ -77,7 +79,7 @@ export type CaseResult = {
   generation: {
     answer: string;
     status: Outcome;
-    citations: { filename: string; sourceId: string }[];
+    citations: Citation[];
   } | null;
   metrics: {
     accuracy: Score;

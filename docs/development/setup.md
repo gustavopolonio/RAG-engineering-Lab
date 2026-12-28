@@ -148,7 +148,9 @@ Open **Experiments** to create or select an experiment. In **Configure compariso
 
 Below the comparison, **Individual test case results** shows one row per question and one column per pipeline run. Select **Use as baseline** above to reorder both tables and update the differences. Scroll horizontally to compare more runs while keeping the question visible. [Experiment case results API](#experiment-case-results-api)
 
-Select **Inspect** in a pipeline column to see why a case failed, was skipped, received a zero score, triggered a safety violation, or had a scorer error. The dialog shows the saved error code or scoring rationale. For failed executions with a linked pipeline run, it also shows the status of retrieval, context, and generation. Use **Close** or Escape to return to the comparison. Redacted runs hide inspection details.
+Select **Inspect** in a pipeline column to review a completed, failed, or skipped case. For completed cases, follow a citation in the answer to the exact passage under **Model context**. Expand **Retrieved chunks** to see all ranked matches and similarity scores, including chunks excluded by the context budget. With empty context, the dialog shows the saved insufficient-evidence response.
+
+The dialog also shows saved explanations for zero scores, safety violations, and scorer errors. For failed executions with a linked pipeline run, it shows stage statuses and any available earlier evidence. Use **Close** or Escape to return to the comparison. Redacted runs hide inspection details.
 
 Action confirmations and errors appear in the top-right corner for three seconds. Hover over a notification or focus its close button to pause dismissal.
 
@@ -508,7 +510,7 @@ The baseline UUID is required. A missing or invalid UUID returns `400 INVALID_EX
 
 Each result includes the result and pipeline run IDs, execution status, failure code, and metric summaries. A missing result is `null`. Metrics are `null` when unavailable or redacted. This read uses saved results and requires no model calls.
 
-**Inspect** loads the [evaluation run](#batch-evaluation-api) on demand and matches the result ID and test case snapshot ID. A failed execution with a pipeline run ID also loads the [pipeline run](#pipeline-run-api) to identify the failed stage. Both reads use saved data.
+**Inspect** loads the [evaluation run](#batch-evaluation-api) on demand and matches the result ID and test case snapshot ID. For a completed or failed case with a pipeline run ID, it also reads the [pipeline run](#pipeline-run-api). The dialog uses `generation.result` for the answer, `context.sources` for the passages supplied to the model, and `retrieval.matches` for the ranked list. When generation was skipped for empty context, the evaluation case holds the abstention text. Both reads use saved data.
 
 ### Knowledge base API
 

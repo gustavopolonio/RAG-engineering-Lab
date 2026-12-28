@@ -1477,8 +1477,8 @@ select:disabled {
 }
 .experiment-inspection {
   margin: auto;
-  padding: 22px;
-  width: min(520px, calc(100% - 32px));
+  padding: 0 22px 22px;
+  width: min(720px, calc(100% - 32px));
   max-height: 85dvh;
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -1490,6 +1490,29 @@ select:disabled {
 }
 .experiment-inspection::backdrop {
   background: #20243a66;
+}
+.experiment-inspection > .section-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.experiment-inspection .run-context-source {
+  scroll-margin-block-start: 100px;
+}
+.experiment-evidence {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.experiment-evidence summary {
+  cursor: pointer;
+  font-weight: 680;
+}
+.experiment-evidence .pipeline-card {
+  padding: 14px;
 }
 .experiment-inspection h3 {
   font-size: 16px;
@@ -1503,12 +1526,11 @@ select:disabled {
 .experiment-inspection .evaluation-score-row {
   padding-block: 12px;
 }
-.experiment-inspection code {
+.experiment-inspection .notice code,
+.experiment-inspection .evaluation-score-row code,
+.experiment-inspection-stages code {
   font-size: 12px;
   color: var(--danger);
-}
-.experiment-inspection-stages {
-  margin-top: 14px;
 }
 .experiment-inspection-stages li {
   display: flex;

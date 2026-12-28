@@ -19,3 +19,11 @@ export type PipelineVersion = {
 export type PipelineRunResult = {
   runId: string;
 };
+
+export type Citation = {
+  sourceId: string;
+  chunkId: string;
+  filename: string;
+  startByte: number;
+  endByte: number;
+};
