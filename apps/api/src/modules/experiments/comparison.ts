@@ -28,6 +28,20 @@ export function compareEvaluationSummaries(
       baseline.faithfulness.faithfulness,
     ),
     safetyViolationRate: difference(candidate.safety.violationRate, baseline.safety.violationRate),
+    reviewed: {
+      accuracy: difference(
+        candidate.reviewed.accuracy.accuracy,
+        baseline.reviewed.accuracy.accuracy,
+      ),
+      faithfulness: difference(
+        candidate.reviewed.faithfulness.faithfulness,
+        baseline.reviewed.faithfulness.faithfulness,
+      ),
+      safetyViolationRate: difference(
+        candidate.reviewed.safety.violationRate,
+        baseline.reviewed.safety.violationRate,
+      ),
+    },
     errorRate: difference(candidate.errorRate.rate, baseline.errorRate.rate),
     averagePipelineLatencyMs: difference(
       candidate.pipelineLatency.averageMs,

@@ -10,6 +10,7 @@ import {
   indexVersionMembers,
   pipelineVersions,
 } from "../../db/schema.ts";
+import { attachReviews, deleteRunReviews } from "./review.queries.ts";
 
 const now = sql`clock_timestamp()`;
 const running = eq(evaluationRuns.status, "running");
@@ -166,18 +167,20 @@ export async function findEvaluationRun(db: QueryDatabase, projectId: string, ru
   return run;
 }
 
-export function selectEvaluationResults(db: QueryDatabase, runIds: string[]) {
-  return db
+export async function selectEvaluationResults(db: QueryDatabase, runIds: string[]) {
+  const results = await db
     .select({ ...getTableColumns(evaluationResults), caseId: evaluationTestCases.caseId })
     .from(evaluationResults)
     .innerJoin(evaluationTestCases, eq(evaluationTestCases.id, evaluationResults.testCaseId))
     .where(inArray(evaluationResults.evaluationRunId, runIds))
     .orderBy(evaluationResults.evaluationRunId, asc(evaluationTestCases.position));
+  return attachReviews(db, results);
 }
 
-export function selectEvaluationResultMetrics(db: QueryDatabase, runIds: string[]) {
-  return db
+export async function selectEvaluationResultMetrics(db: QueryDatabase, runIds: string[]) {
+  const results = await db
     .select({
+      id: evaluationResults.id,
       evaluationRunId: evaluationResults.evaluationRunId,
       status: evaluationResults.status,
       metrics: evaluationResults.metrics,
@@ -187,18 +190,19 @@ export function selectEvaluationResultMetrics(db: QueryDatabase, runIds: string[
     .innerJoin(evaluationTestCases, eq(evaluationTestCases.id, evaluationResults.testCaseId))
     .where(inArray(evaluationResults.evaluationRunId, runIds))
     .orderBy(evaluationResults.evaluationRunId, evaluationTestCases.position);
+  return attachReviews(db, results);
 }
 
-export function selectEvaluationCaseResults(
+export async function selectEvaluationCaseResults(
   db: QueryDatabase,
   datasetVersionId: string,
   runIds: string[],
 ) {
-  return db
+  const results = await db
     .select({
       evaluationRunId: evaluationResults.evaluationRunId,
       testCaseId: evaluationResults.testCaseId,
-      resultId: evaluationResults.id,
+      id: evaluationResults.id,
       pipelineRunId: evaluationResults.pipelineRunId,
       status: evaluationResults.status,
       failureCode: evaluationResults.failureCode,
@@ -212,6 +216,7 @@ export function selectEvaluationCaseResults(
         eq(evaluationTestCases.datasetVersionId, datasetVersionId),
       ),
     );
+  return attachReviews(db, results);
 }
 
 export async function invalidateEvaluationRunsForDocuments(
@@ -256,6 +261,7 @@ export async function invalidateEvaluationRunsForDocuments(
   const runIds = invalidated.map(({ id }) => id);
   if (runIds.length === 0) return;
   await closeOpenCases(db, runIds, failureCode);
+  await deleteRunReviews(db, runIds);
   await db
     .update(evaluationResults)
     .set({ generation: null, metrics: null, telemetry: null })

@@ -12,7 +12,8 @@ export function csvCell(value: string | number | boolean | null | undefined) {
 function caseRows(report: ExperimentExport) {
   return report.runs.flatMap((run) =>
     run.cases.map((item) => {
-      const { metrics, generation, telemetry } = item;
+      const { metrics, generation, telemetry, reviews } = item;
+      const reviewed = run.summary?.reviewed;
       return {
         projectId: run.projectId,
         experimentId: report.experimentId,
@@ -60,6 +61,21 @@ function caseRows(report: ExperimentExport) {
         safetyViolation: metrics?.safety.violation,
         safetyStatus: metrics?.safety.status,
         safetyRationale: metrics?.safety.rationale,
+        accuracyReviewVerdict: reviews.accuracy?.verdict,
+        accuracyReviewReason: reviews.accuracy?.reason,
+        accuracyReviewedAt: reviews.accuracy?.updatedAt.toISOString(),
+        reviewedAccuracy: reviewed?.accuracy.accuracy,
+        accuracyReviewCoverage: reviewed?.accuracy.reviewCoverage,
+        faithfulnessReviewVerdict: reviews.faithfulness?.verdict,
+        faithfulnessReviewReason: reviews.faithfulness?.reason,
+        faithfulnessReviewedAt: reviews.faithfulness?.updatedAt.toISOString(),
+        reviewedFaithfulness: reviewed?.faithfulness.faithfulness,
+        faithfulnessReviewCoverage: reviewed?.faithfulness.reviewCoverage,
+        safetyReviewVerdict: reviews.safety?.verdict,
+        safetyReviewReason: reviews.safety?.reason,
+        safetyReviewedAt: reviews.safety?.updatedAt.toISOString(),
+        reviewedSafetyViolationRate: reviewed?.safety.violationRate,
+        safetyReviewCoverage: reviewed?.safety.reviewCoverage,
         pipelineLatencyMs: telemetry?.pipeline.latencyMs,
         p50PipelineLatencyMs: run.summary?.pipelineLatency.p50Ms,
         p95PipelineLatencyMs: run.summary?.pipelineLatency.p95Ms,

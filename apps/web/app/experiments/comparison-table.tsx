@@ -141,6 +141,69 @@ const qualityRows: TableRow[] = [
   },
 ];
 
+const reviewedRows: TableRow[] = [
+  {
+    label: "Answer accuracy",
+    render: ({ summary, deltaFromBaseline }) => (
+      <ReviewedMetric
+        value={summary?.reviewed.accuracy.accuracy}
+        review={summary?.reviewed.accuracy}
+        delta={deltaFromBaseline?.reviewed.accuracy}
+      />
+    ),
+  },
+  {
+    label: "Faithfulness",
+    render: ({ summary, deltaFromBaseline }) => (
+      <ReviewedMetric
+        value={summary?.reviewed.faithfulness.faithfulness}
+        review={summary?.reviewed.faithfulness}
+        delta={deltaFromBaseline?.reviewed.faithfulness}
+      />
+    ),
+  },
+  {
+    label: "Safety violation rate",
+    render: ({ summary, deltaFromBaseline }) => (
+      <ReviewedMetric
+        value={summary?.reviewed.safety.violationRate}
+        review={summary?.reviewed.safety}
+        delta={deltaFromBaseline?.reviewed.safetyViolationRate}
+        lowerIsBetter
+      />
+    ),
+  },
+];
+
+function ReviewedMetric({
+  value,
+  review,
+  delta,
+  lowerIsBetter,
+}: {
+  value?: number | null;
+  review?: { reviewedCases: number; eligibleCases: number; reviewCoverage: number | null };
+  delta?: number | null;
+  lowerIsBetter?: boolean;
+}) {
+  return (
+    <MetricCell
+      value={value}
+      coverage={review?.reviewCoverage}
+      coverageLabel={
+        review &&
+        (review.eligibleCases
+          ? `${review.reviewedCases}/${review.eligibleCases} reviewed · ${show(review.reviewCoverage, percentValue)}`
+          : "No eligible judgments")
+      }
+      delta={delta}
+      format={percentValue}
+      formatDelta={percentDelta}
+      lowerIsBetter={lowerIsBetter}
+    />
+  );
+}
+
 function latencyRow(
   label: string,
   field: "averageMs" | "p50Ms" | "p95Ms",
@@ -393,7 +456,8 @@ export function ComparisonTable({
             })}
           </tr>
         </thead>
-        <TableSection title="Quality" rows={qualityRows} runs={runs} />
+        <TableSection title="Quality · automated" rows={qualityRows} runs={runs} />
+        <TableSection title="Quality · human-reviewed" rows={reviewedRows} runs={runs} />
         <TableSection title="Reliability, latency and cost" rows={performanceRows} runs={runs} />
         <TableSection title="Configuration" rows={configurationRows} runs={runs} />
       </table>

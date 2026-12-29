@@ -16,7 +16,7 @@
 4. Select an execution in **Experiments** and compare each question across runs under **Individual test case results**. Change the baseline to see which scores improved or declined. Adjust pipeline configurations and repeat the comparison using the same dataset.
 5. Select **Inspect** in a pipeline column to read the saved answer and follow its citations to the passages sent to the model. Expand **Retrieved chunks** to compare the full ranking with the model context. Check scoring explanations or execution failures in the same dialog. [Experiment case results](../development/setup.md#experiment-case-results-api)
 6. Select **Export JSON** to save the comparison with individual results or **Export CSV** for one row per case and pipeline run. Both include the selected baseline. [Experiment export API](../development/setup.md#experiment-export-api)
-7. When a judge's verdict is disputed, review the original rationale and evidence, record a corrected score or verdict with a reason, and inspect the effect on the experiment's aggregate metrics. [Planned human review](../development/epics/epic-07-experiments-comparison.md#tasks)
+7. When a judge's verdict is disputed, use **Inspect** to review the original rationale and evidence. Save a verdict with a reason and compare automated and human-reviewed metrics. [Human review](../evaluation/metrics.md#human-review)
 
 The initial interface prioritizes functionality, usability, and clear visibility into pipeline behavior. The [PRD](prd.md) owns scope and the [roadmap](../development/roadmap.md) owns delivery order.
 

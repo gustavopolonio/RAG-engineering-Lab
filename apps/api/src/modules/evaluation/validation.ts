@@ -37,3 +37,30 @@ export function readEvaluationRunId(value: string) {
   }
   return result.data;
 }
+
+export function readReviewInput(resultId: string, metric: string, body: unknown) {
+  const input = z
+    .strictObject({
+      verdict: z.enum(["pass", "fail"]),
+      reason: z
+        .string()
+        .trim()
+        .min(1)
+        .refine((value) => !/[\uD800-\uDFFF]/u.test(value) && !value.includes("\u0000")),
+    })
+    .safeParse(body);
+  const target = z
+    .object({
+      evaluationResultId: resourceId,
+      metric: z.enum(["accuracy", "faithfulness", "safety"]),
+    })
+    .safeParse({ evaluationResultId: resultId, metric });
+  if (!target.success || !input.success) {
+    throw new ApiError(
+      400,
+      "INVALID_EVALUATION_REVIEW",
+      "Provide a result ID, a reviewable metric, a pass or fail verdict, and a nonblank reason.",
+    );
+  }
+  return { ...target.data, ...input.data };
+}

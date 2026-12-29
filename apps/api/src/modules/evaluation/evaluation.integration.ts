@@ -9,6 +9,7 @@ import { startDatabaseTestServer } from "../../../test/database-server.ts";
 import { embeddingSettings } from "../../ai/embeddings.ts";
 import {
   evaluationResults,
+  evaluationResultReviews,
   evaluationRuns,
   knowledgeBases,
   pipelineRuns,
@@ -419,6 +420,136 @@ describe("batch evaluation", () => {
     const params = new URLSearchParams({ format, baselineRunId });
     return fetch(`${path}/executions/${executionId}/export?${params}`);
   }
+
+  it("preserves judge verdicts and applies one current human review per result and metric", async () => {
+    const { path, scope, source } = await experimentFixture(true);
+    const execution = await (await executeExperiment(path)).json();
+    const [candidate, baseline] = execution.runs;
+    const id = execution.experimentExecutionId;
+    const original = await (await history(scope.projectId, candidate.runId)).json();
+    const [first, failed, deterministic, scorerFailed] = original.cases;
+    provider.mockClear();
+    const endpoint = `${database.baseUrl}/projects/${scope.projectId}/evaluations/${candidate.runId}/results`;
+    const correction = { verdict: "fail", reason: "The claim lacks support." };
+    function review(resultId: string, metric: string, body: object = correction, base = endpoint) {
+      return fetch(`${base}/${resultId}/reviews/${metric}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    }
+    for (const body of [
+      { verdict: "fail", reason: " " },
+      { verdict: "unknown", reason: "bad" },
+      { ...correction, score: 1 },
+    ]) {
+      expect((await review(first.id, "accuracy", body)).status).toBe(400);
+    }
+    expect((await review(first.id, "recall")).status).toBe(400);
+    expect(
+      (
+        await review(
+          first.id,
+          "accuracy",
+          correction,
+          endpoint.replace(scope.projectId, randomUUID()),
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await review(
+          first.id,
+          "accuracy",
+          correction,
+          endpoint.replace(candidate.runId, baseline.runId),
+        )
+      ).status,
+    ).toBe(404);
+    expect((await review(failed.id, "accuracy")).status).toBe(409);
+    expect((await review(deterministic.id, "accuracy")).status).toBe(409);
+    expect((await review(deterministic.id, "faithfulness")).status).toBe(409);
+    expect((await review(scorerFailed.id, "accuracy")).status).toBe(409);
+    expect((await review(scorerFailed.id, "safety")).status).toBe(409);
+    const created = await review(first.id, "faithfulness", {
+      verdict: "pass",
+      reason: "Confirmed.",
+    });
+    expect(created.status).toBe(200);
+    const saved = await (await review(first.id, "faithfulness")).json();
+    expect(saved).toMatchObject({
+      ...correction,
+      metric: "faithfulness",
+      evaluationResultId: first.id,
+    });
+    expect(await (await review(first.id, "faithfulness")).json()).toEqual(saved);
+    for (const metric of ["accuracy", "safety"]) {
+      expect((await review(first.id, metric)).status).toBe(200);
+    }
+    expect(
+      await database.db.$count(
+        evaluationResultReviews,
+        eq(evaluationResultReviews.evaluationResultId, first.id),
+      ),
+    ).toBe(3);
+    const detail = await (await history(scope.projectId, candidate.runId)).json();
+    expect(detail.cases[0].metrics).toEqual(first.metrics);
+    expect(detail.cases[0].reviews.faithfulness).toEqual({
+      ...correction,
+      updatedAt: saved.updatedAt,
+    });
+    expect(detail.cases[1].reviews).toEqual({});
+    expect(detail.summary.accuracy).toEqual(original.summary.accuracy);
+    expect(detail.summary.faithfulness).toEqual(original.summary.faithfulness);
+    expect(detail.summary.safety).toEqual(original.summary.safety);
+    expect(detail.summary.reviewed).toMatchObject({
+      accuracy: { accuracy: 0.5, eligibleCases: 1, reviewedCases: 1, reviewCoverage: 1 },
+      faithfulness: { faithfulness: 0.5, eligibleCases: 2, reviewedCases: 1, reviewCoverage: 0.5 },
+      safety: { violationRate: 1, eligibleCases: 1, reviewedCases: 1, reviewCoverage: 1 },
+    });
+    const comparison = await (await experimentComparison(path, id, baseline.runId)).json();
+    expect(comparison.runs[0].summary).toEqual(detail.summary);
+    expect(comparison.runs[1].summary.reviewed.faithfulness).toMatchObject({
+      faithfulness: 1,
+      reviewedCases: 0,
+    });
+    expect(comparison.runs[0].deltaFromBaseline).toMatchObject({
+      accuracy: 0,
+      faithfulness: 0,
+      safetyViolationRate: 0,
+      reviewed: { accuracy: -0.5, faithfulness: -0.5, safetyViolationRate: 1 },
+    });
+    const matrix = await (await experimentCases(path, id)).json();
+    expect(matrix.cases[0].results[candidate.runId].reviewVerdicts).toEqual({
+      accuracy: "fail",
+      faithfulness: "fail",
+      safety: "fail",
+    });
+    expect(matrix.cases[0].results[baseline.runId].reviewVerdicts).toEqual({});
+    const json = await (await exportResults(path, id, baseline.runId, "json")).json();
+    expect(json.runs[0].cases[0].reviews).toEqual(detail.cases[0].reviews);
+    expect(json.runs[0].summary.reviewed).toEqual(detail.summary.reviewed);
+    const csv = await (await exportResults(path, id, baseline.runId, "csv")).text();
+    expect(csv).toContain("faithfulnessReviewReason");
+    expect(csv).toContain(correction.reason);
+    expect(csv).toContain(saved.updatedAt);
+    await deleteDocumentVersion(database.db, directory, {
+      ...scope,
+      documentId: source.documentId,
+      documentVersionId: source.documentVersionId,
+    });
+    expect(
+      await database.db.$count(
+        evaluationResultReviews,
+        eq(evaluationResultReviews.evaluationResultId, first.id),
+      ),
+    ).toBe(0);
+    expect((await review(first.id, "faithfulness")).status).toBe(409);
+    expect(await (await exportResults(path, id, baseline.runId, "csv")).text()).not.toContain(
+      correction.reason,
+    );
+    expect(provider).not.toHaveBeenCalled();
+  });
 
   it("exports one saved comparison with full JSON results and one CSV row per run and case", async () => {
     const { path, scope, source, experiment } = await experimentFixture(true);

@@ -111,6 +111,10 @@ export function ComparisonPanel({
             Signed differences are relative to the baseline. Latency uses completed cases with
             measured pipeline execution time. P50 is the median and P95 reflects slower responses.
           </p>
+          <p className="muted">
+            Human-reviewed scores use saved corrections and keep the original scores for other
+            cases. Review coverage counts only scored LLM judgments.
+          </p>
           <ComparisonTable comparison={comparison} onBaselineChange={setBaselineId} />
           <section
             className="experiment-case-comparison"
@@ -131,6 +135,7 @@ export function ComparisonPanel({
                 projectPath={projectPath}
                 comparison={comparison}
                 results={cases.value}
+                onReviewed={refreshComparison}
               />
             )}
           </section>

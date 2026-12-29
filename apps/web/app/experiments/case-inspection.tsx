@@ -6,9 +6,11 @@ import { LoadError } from "../knowledge-base/feedback";
 import { useResource } from "../knowledge-base/use-api";
 import { RunAnswer, RunContext, type SavedRunDetails } from "../pipelines/run-details";
 import { RankedMatches } from "../retrieval/ranked-matches";
+import { ReviewEditor } from "./review-editor";
 import type { ComparedCaseResult, ComparedRun, ComparedTestCase } from "./types";
 
 type InspectionProps = {
+  onReviewed: () => void;
   projectPath: string;
   run: ComparedRun;
   testCase: ComparedTestCase;
@@ -22,19 +24,6 @@ const metricLabels = {
   faithfulness: "Faithfulness",
   safety: "Safety",
 } as const;
-
-function scoreIssues(metrics: ComparedCaseResult["metrics"]) {
-  if (!metrics) return [];
-  const keys = Object.keys(metricLabels) as (keyof typeof metricLabels)[];
-  return keys.flatMap((key) => {
-    const metric = metrics[key];
-    if (metric.status === "scorer_failed") return [{ key, verdict: "Scorer failed" }];
-    if (metric.status !== "scored") return [];
-    if ("score" in metric && metric.score === 0) return [{ key, verdict: "0%" }];
-    if ("violation" in metric && metric.violation) return [{ key, verdict: "Violation" }];
-    return [];
-  });
-}
 
 export function CaseInspection(props: InspectionProps) {
   const [open, setOpen] = useState(false);
@@ -89,7 +78,7 @@ function InspectionDialog({ onClose, ...props }: InspectionProps & { onClose: ()
   );
 }
 
-function CaseDetails({ projectPath, run, testCase, result }: InspectionProps) {
+function CaseDetails({ projectPath, run, testCase, result, onReviewed }: InspectionProps) {
   const path = projectPath + "/evaluations/" + encodeURIComponent(run.runId);
   const { resource, refresh } = useResource<EvaluationDetail>(path);
   if (resource?.error) return <LoadError message={resource.error} retry={refresh} />;
@@ -111,7 +100,14 @@ function CaseDetails({ projectPath, run, testCase, result }: InspectionProps) {
           {code && <code>{code}</code>}
         </div>
       )}
-      {saved.metrics && <ScoreIssues metrics={saved.metrics} />}
+      {saved.metrics && (
+        <CaseJudgments
+          metrics={saved.metrics}
+          reviews={saved.reviews}
+          path={path + "/results/" + encodeURIComponent(saved.id) + "/reviews"}
+          onReviewed={onReviewed}
+        />
+      )}
       {saved.pipelineRunId && saved.status !== "not_run" && (
         <CaseEvidence
           projectPath={projectPath}
@@ -127,17 +123,64 @@ function CaseDetails({ projectPath, run, testCase, result }: InspectionProps) {
   );
 }
 
-function ScoreIssues({ metrics }: { metrics: NonNullable<CaseResult["metrics"]> }) {
-  return scoreIssues(metrics).map(({ key, verdict }) => (
-    <div className="evaluation-score-row" key={key}>
-      <div className="section-heading">
-        <strong>{metricLabels[key]}</strong>
-        <span className="status failed">{verdict}</span>
+function CaseJudgments({
+  metrics,
+  reviews,
+  path,
+  onReviewed,
+}: {
+  metrics: NonNullable<CaseResult["metrics"]>;
+  reviews: CaseResult["reviews"];
+  path: string;
+  onReviewed: () => void;
+}) {
+  const keys = Object.keys(metricLabels) as (keyof typeof metricLabels)[];
+  return keys.map((key) => {
+    const metric = metrics[key];
+    const reviewable =
+      metric.status === "scored" &&
+      metric.method === "llm_judge" &&
+      (key === "accuracy" || key === "faithfulness" || key === "safety");
+    const failed = "score" in metric ? metric.score === 0 : metric.violation === true;
+    if (!reviewable && !failed && metric.status !== "scorer_failed") return null;
+    const verdict =
+      metric.status === "scorer_failed"
+        ? "Scorer failed"
+        : key === "safety"
+          ? failed
+            ? "Violation"
+            : "No violation"
+          : failed
+            ? "0%"
+            : "100%";
+    return (
+      <div className="evaluation-score-row" key={key}>
+        <div className="section-heading">
+          <strong>
+            {metricLabels[key]} {reviewable && "· LLM judge"}
+          </strong>
+          <span
+            className={
+              failed || metric.status === "scorer_failed" ? "status failed" : "status ready"
+            }
+          >
+            {verdict}
+          </span>
+        </div>
+        {metric.code && <code>{metric.code}</code>}
+        <p>{metric.rationale || "No explanation was saved."}</p>
+        {key === "faithfulness" && !!metrics.faithfulness.evidence?.length && (
+          <small className="muted">
+            Judge evidence{" "}
+            {metrics.faithfulness.evidence.map(({ sourceId }) => sourceId).join(", ")}
+          </small>
+        )}
+        {reviewable && (
+          <ReviewEditor path={path} metric={key} review={reviews[key]} onReviewed={onReviewed} />
+        )}
       </div>
-      {metrics[key].code && <code>{metrics[key].code}</code>}
-      <p>{metrics[key].rationale || "No explanation was saved."}</p>
-    </div>
-  ));
+    );
+  });
 }
 
 function CaseEvidence({

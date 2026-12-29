@@ -34,6 +34,7 @@ export type EvaluationSource = {
 export type CaseStatus = "pending" | "running" | "completed" | "execution_failed" | "not_run";
 
 type Metric = {
+  method: "llm_judge" | "deterministic" | null;
   status: "scored" | "unscored" | "scorer_failed";
   rationale: string;
   code?: string;
@@ -69,7 +70,11 @@ export type EvaluationRun = {
   redactedAt: string | null;
 };
 
+export type ReviewMetric = "accuracy" | "faithfulness" | "safety";
+export type Review = { verdict: "pass" | "fail"; reason: string; updatedAt: string };
+
 export type CaseResult = {
+  reviews: Partial<Record<ReviewMetric, Review>>;
   id: string;
   testCaseId: string;
   caseId: string;
@@ -85,7 +90,7 @@ export type CaseResult = {
     accuracy: Score;
     recall: Score;
     precision: Score;
-    faithfulness: Score;
+    faithfulness: Score & { evidence?: { sourceId: string }[] };
     safety: Safety;
   } | null;
   telemetry: {
@@ -96,6 +101,11 @@ export type CaseResult = {
 };
 
 type Coverage = { coverage: number | null };
+type ReviewCoverage = {
+  eligibleCases: number;
+  reviewedCases: number;
+  reviewCoverage: number | null;
+};
 
 export type EvaluationDetail = EvaluationRun & {
   cases: CaseResult[];
@@ -111,6 +121,11 @@ export type EvaluationDetail = EvaluationRun & {
     precision: Coverage & { precision: number | null; topK: number };
     faithfulness: Coverage & { faithfulness: number | null };
     safety: Coverage & { violationRate: number | null };
+    reviewed: {
+      accuracy: ReviewCoverage & { accuracy: number | null };
+      faithfulness: ReviewCoverage & { faithfulness: number | null };
+      safety: ReviewCoverage & { violationRate: number | null };
+    };
     pipelineLatency: Coverage & {
       averageMs: number | null;
       p50Ms: number | null;

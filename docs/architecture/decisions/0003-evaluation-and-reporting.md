@@ -22,10 +22,10 @@ Select the supported judge model, write versioned rubrics and prompts against th
 
 ## Human review amendment
 
-**Status** Accepted by the owner on 2026-12-20. Implementation planned in E07-15.
+**Status** Accepted by the owner on 2026-12-20. Implemented in E07-15.
 
 LLM judges may disagree with a human assessment of the same answer and evidence. Allow human corrections to judge-based answer accuracy, faithfulness, and safety verdicts. Retain the original automated score, rationale, and evidence. Store the human-assigned verdict and reason separately and expose both in the result.
 
-Support automated aggregates and human-reviewed aggregates that use the correction where one exists and the original score for other cases. Identify the score basis and review coverage in comparisons. Include review provenance in exported results so reported metrics remain reproducible. The implementation will define the persistent review representation and API.
+Support automated aggregates and human-reviewed aggregates that use the correction where one exists and the original score for other cases. Identify the score basis and review coverage in comparisons. Include review provenance in exported results so reported metrics remain reproducible. [Review persistence](../domain-model.md#implemented-evaluation-run-persistence) · [Review API](../../development/setup.md#evaluation-review-api)
 
 See [E07-15](../../development/epics/epic-07-experiments-comparison.md#tasks).

@@ -102,6 +102,12 @@ For accuracy, recall, precision, faithfulness, the safety violation rate, the pi
 
 The baseline's difference is null. A candidate with an unavailable summary, or a comparison against an unavailable baseline summary, also has a null difference. Within available summaries, a difference is null for a metric that is unavailable on either side. Known zero values participate in the calculation. The response is calculated from saved results when requested. [Experiment comparison API](../development/setup.md#experiment-comparison-api)
 
+### Human review
+
+The automated summary uses the original scores. The human-reviewed summary substitutes the current review for each corrected judgment and uses original scores for all other cases. A pass counts as 1 for accuracy or faithfulness. A fail counts as 0 for those metrics and as a violation for safety. Each comparison subtracts the baseline on the same score basis.
+
+Review coverage divides reviewed judgments by scored LLM judgments for that metric. It is unavailable when there are no eligible judgments. A deterministic outcome check still contributes to accuracy but is ineligible for review. Scorer errors and unscored cases remain outside the review denominator. For example, if two out of five scored accuracy cases used an LLM judge and one was reviewed, review coverage is 50% and the reviewed accuracy uses all five cases.
+
 ## Individual experiment results
 
 Within an execution, align results by the test case ID in the fixed dataset version. For accuracy, recall, precision, and faithfulness, subtract the baseline score from the compared score and display nonzero differences in percentage points. For example, a change from 80% to 60% displays −20 pp. Show differences only when both results have a score. A scored zero remains visible alongside distinct labels for unavailable, unscored, and failed results. For safety, show a change when a violation appears or disappears.

@@ -1,4 +1,11 @@
-import type { CaseResult, CaseStatus, EvaluationDetail, EvaluationRun } from "../evaluation/types";
+import type {
+  CaseResult,
+  CaseStatus,
+  EvaluationDetail,
+  EvaluationRun,
+  Review,
+  ReviewMetric,
+} from "../evaluation/types";
 import type { PipelineVersion } from "../pipelines/types";
 
 export type Experiment = {
@@ -40,6 +47,11 @@ export type ComparisonDelta = {
   precision: number | null;
   faithfulness: number | null;
   safetyViolationRate: number | null;
+  reviewed: {
+    accuracy: number | null;
+    faithfulness: number | null;
+    safetyViolationRate: number | null;
+  };
   errorRate: number | null;
   averagePipelineLatencyMs: number | null;
   p50PipelineLatencyMs: number | null;
@@ -69,6 +81,7 @@ type CaseMetrics = NonNullable<CaseResult["metrics"]>;
 export type ComparedCaseScore = Pick<CaseMetrics["accuracy"], "status" | "score">;
 export type ComparedCaseSafety = Pick<CaseMetrics["safety"], "status" | "violation">;
 export type ComparedCaseResult = {
+  reviewVerdicts: Partial<Record<ReviewMetric, Review["verdict"]>>;
   resultId: string;
   pipelineRunId: string | null;
   status: CaseStatus;

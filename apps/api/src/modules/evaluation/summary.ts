@@ -8,12 +8,27 @@ import {
 } from "./retrieval-precision.ts";
 import { summarizeRetrievalRecallAtK } from "./retrieval-recall.ts";
 import { summarizeSafetyViolations } from "./safety.ts";
+import type { Reviews } from "./review.queries.ts";
 import { summarizeBatchTelemetry } from "./telemetry.ts";
 
 type SummaryRun = Pick<typeof evaluationRuns.$inferSelect, "status" | "redactedAt" | "topK">;
 type SummaryCase = Pick<typeof evaluationResults.$inferSelect, "status" | "telemetry"> & {
   metrics: EvaluationMetrics | null;
+  reviews?: Reviews;
 };
+
+function reviewCoverage(results: readonly SummaryCase[], metric: keyof Reviews) {
+  const eligibleCases = results.filter(
+    ({ metrics }) =>
+      metrics?.[metric].status === "scored" && metrics[metric].method === "llm_judge",
+  ).length;
+  const reviewedCases = results.filter(({ reviews }) => reviews?.[metric]).length;
+  return {
+    eligibleCases,
+    reviewedCases,
+    reviewCoverage: eligibleCases ? reviewedCases / eligibleCases : null,
+  };
+}
 
 export function withPrecision<T extends { metrics: StoredEvaluationMetrics | null }>({
   metrics,
@@ -101,6 +116,20 @@ export function summarizeEvaluationRun(run: SummaryRun, results: readonly Summar
   const accuracy = summarizeAnswerAccuracy(scores.map(({ accuracy }) => accuracy));
   const faithfulness = summarizeFaithfulness(scores.map(({ faithfulness }) => faithfulness));
   const safety = summarizeSafetyViolations(scores.map(({ safety }) => safety));
+  const reviewed = scores.map((original, index) => {
+    const reviews = results[index].reviews;
+    return {
+      accuracy: reviews?.accuracy
+        ? ({ status: "scored", score: reviews.accuracy.verdict === "pass" ? 1 : 0 } as const)
+        : original.accuracy,
+      faithfulness: reviews?.faithfulness
+        ? ({ status: "scored", score: reviews.faithfulness.verdict === "pass" ? 1 : 0 } as const)
+        : original.faithfulness,
+      safety: reviews?.safety
+        ? ({ status: "scored", violation: reviews.safety.verdict === "fail" } as const)
+        : original.safety,
+    };
+  });
   const unknownTelemetry = results.some(
     ({ status, telemetry }) => status === "execution_failed" && telemetry === null,
   );
@@ -126,6 +155,20 @@ export function summarizeEvaluationRun(run: SummaryRun, results: readonly Summar
     ),
     faithfulness,
     safety,
+    reviewed: {
+      accuracy: {
+        ...summarizeAnswerAccuracy(reviewed.map((item) => item.accuracy)),
+        ...reviewCoverage(results, "accuracy"),
+      },
+      faithfulness: {
+        ...summarizeFaithfulness(reviewed.map((item) => item.faithfulness)),
+        ...reviewCoverage(results, "faithfulness"),
+      },
+      safety: {
+        ...summarizeSafetyViolations(reviewed.map((item) => item.safety)),
+        ...reviewCoverage(results, "safety"),
+      },
+    },
     pipelineLatency: summarizePipelineLatency(results),
     telemetry: unknownTelemetry
       ? null

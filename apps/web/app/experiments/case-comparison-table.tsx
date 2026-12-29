@@ -96,6 +96,7 @@ function SafetyScore({
 }
 
 function CaseCell({
+  onReviewed,
   projectPath,
   run,
   testCase,
@@ -103,6 +104,7 @@ function CaseCell({
   baseline,
   redacted,
 }: {
+  onReviewed: () => void;
   projectPath: string;
   run: ComparedRun;
   testCase: ComparedTestCase;
@@ -144,8 +146,20 @@ function CaseCell({
       {!redacted && !metrics && result.status === "completed" && (
         <small className="muted">Scores unavailable</small>
       )}
+      {!redacted &&
+        Object.entries(result.reviewVerdicts).map(([metric, verdict]) => (
+          <small key={metric} className="experiment-review-verdict">
+            Reviewed {metric} · {verdict}
+          </small>
+        ))}
       {!redacted && (
-        <CaseInspection projectPath={projectPath} run={run} testCase={testCase} result={result} />
+        <CaseInspection
+          projectPath={projectPath}
+          run={run}
+          testCase={testCase}
+          result={result}
+          onReviewed={onReviewed}
+        />
       )}
     </div>
   );
@@ -169,10 +183,12 @@ function CaseColumnHeading({ run, baselineRunId }: { run: ComparedRun; baselineR
 }
 
 export function CaseComparisonTable({
+  onReviewed,
   projectPath,
   comparison,
   results,
 }: {
+  onReviewed: () => void;
   projectPath: string;
   comparison: ExperimentComparison;
   results: ExperimentCaseResults;
@@ -190,7 +206,7 @@ export function CaseComparisonTable({
     >
       <table className="experiment-comparison-table experiment-case-table">
         <caption className="sr-only">
-          Individual test case scores and execution statuses for each pipeline run
+          Automated scores, human verdicts and execution statuses for each pipeline run
         </caption>
         <thead>
           <tr>
@@ -219,6 +235,7 @@ export function CaseComparisonTable({
               {comparison.runs.map((run) => (
                 <td key={run.runId}>
                   <CaseCell
+                    onReviewed={onReviewed}
                     projectPath={projectPath}
                     run={run}
                     testCase={testCase}

@@ -43,7 +43,7 @@ async function readExport(
         cases: (resultsByRun.get(run.runId) ?? []).map((result) => ({
           ...casesById.get(result.testCaseId),
           ...withPrecision(result),
-          ...(run.redactedAt && { generation: null, metrics: null, telemetry: null }),
+          ...(run.redactedAt && { generation: null, metrics: null, telemetry: null, reviews: {} }),
         })),
       })),
     };

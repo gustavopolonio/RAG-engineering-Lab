@@ -1526,6 +1526,31 @@ select:disabled {
 .experiment-inspection .evaluation-score-row {
   padding-block: 12px;
 }
+.experiment-review {
+  margin-top: 8px;
+}
+.experiment-review summary {
+  cursor: pointer;
+  color: var(--accent-dark);
+  font-weight: 650;
+}
+.experiment-review form {
+  margin-top: 10px;
+}
+.experiment-review-verdict {
+  color: var(--accent-dark);
+  text-transform: capitalize;
+}
+.experiment-review .experiment-review-verdict {
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+.experiment-review-verdict p {
+  white-space: pre-wrap;
+  text-transform: none;
+}
 .experiment-inspection .notice code,
 .experiment-inspection .evaluation-score-row code,
 .experiment-inspection-stages code {

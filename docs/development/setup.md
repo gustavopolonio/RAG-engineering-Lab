@@ -156,6 +156,8 @@ The dialog also shows saved explanations for zero scores, safety violations, and
 
 Action confirmations and errors appear in the top-right corner for three seconds. Hover over a notification or focus its close button to pause dismissal.
 
+In **Inspect**, expand **Review verdict** below a scored LLM judgment, choose Pass or Fail, explain the decision, and select **Save review**. Use **Edit review** to replace the current correction. The comparison refreshes after saving. The automated and human-reviewed rows show their own baseline differences. [Evaluation review API](#evaluation-review-api)
+
 ### API
 
 Set `DATABASE_URL` using the ignored root `.env` or your process environment, then run `pnpm --filter @rag-lab/api dev`. The [environment validator](../../apps/api/src/env.ts) checks that `DATABASE_URL` is a PostgreSQL URL and `PORT` is an integer from 0 to 65535. The port defaults to 3001 when unset. Use port 0 to have the OS choose a port for a smoke test. Configuration errors identify the affected variables without exposing their values.
@@ -435,6 +437,12 @@ The case metrics and terminal summary include Retrieval Precision@K alongside Re
 
 Affected evaluations retain their run and case identities after source deletion, with `redactedAt` set and generation, metrics, telemetry, and summary cleared. Pipeline retrieval and context traces remain accessible through the [pipeline run API](#pipeline-run-api) while their sources are available. [Evaluation persistence](../architecture/domain-model.md#implemented-evaluation-run-persistence) · [Batch evaluation metrics](../evaluation/metrics.md#batch-evaluation)
 
+### Evaluation review API
+
+`PUT /projects/:projectId/evaluations/:runId/results/:resultId/reviews/:metric` accepts JSON with `verdict` (`pass` or `fail`) and a nonblank `reason`. The metric is `accuracy`, `faithfulness`, or `safety`. The response includes the result ID, metric, verdict, reason, and update time. Sending the same review again preserves its timestamp. Invalid inputs return `400`, results outside the project or run return `404`, and ineligible or redacted results return `409`.
+
+Run details return case-level `reviews` keyed by metric. The comparison matrix exposes `reviewVerdicts` alongside automated metrics. The run summary includes `reviewed` aggregates with eligible and reviewed counts and review coverage. Candidate differences appear under `deltaFromBaseline.reviewed`. [Human review rules](../evaluation/metrics.md#human-review)
+
 ### Experiment API
 
 Apply the migrations through [migration 0025](../../apps/api/drizzle/0025_bind_experiments_to_dataset_versions.sql) to use the project-scoped collection at `/projects/:projectId/experiments`.
@@ -520,7 +528,7 @@ Each result includes the result and pipeline run IDs, execution status, failure 
 
 JSON contains the [comparison](#experiment-comparison-api) with a `cases` array for each run. Each case includes the dataset position, question, category, saved result, generation, metrics, and telemetry. CSV includes execution, dataset, baseline and pipeline identifiers, the case status, answer, citation IDs, metric values and statuses, judge rationales, latency, token counts, and estimated USD costs. Each CSV row repeats the run’s error rate, attempted, failed and unstarted case counts, scorer failures, P50 and P95 in milliseconds, measured case count, coverage, and differences from the selected baseline for error rate and percentiles. Positions are zero-based. Unavailable values use blank cells. Numeric zero and boolean false are preserved. Text is quoted and spreadsheet-sensitive prefixes are escaped with an apostrophe.
 
-Both downloads read saved data for one execution. Running cases retain their current statuses and active runs have no aggregate summary. Redacted runs retain identifiers and statuses with generation, metrics, telemetry, and summary cleared. Exporting makes no model calls. Human review provenance is planned in E07-15.
+Both downloads include the original judgments, review verdicts, reasons, timestamps, reviewed aggregates, and review coverage. Running cases retain their current statuses and active runs have no aggregate summary. Redacted runs retain identifiers and statuses with generation, metrics, telemetry, reviews, and summary cleared. Exporting makes no model calls.
 
 ### Knowledge base API
 

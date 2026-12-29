@@ -354,6 +354,28 @@ export const evaluationResults = pgTable(
   ],
 );
 
+export const evaluationResultReviews = pgTable(
+  "evaluation_result_reviews",
+  {
+    evaluationResultId: uuid("evaluation_result_id")
+      .notNull()
+      .references(() => evaluationResults.id, { onDelete: "cascade" }),
+    metric: text("metric", { enum: ["accuracy", "faithfulness", "safety"] }).notNull(),
+    verdict: text("verdict", { enum: ["pass", "fail"] }).notNull(),
+    reason: text("reason").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.evaluationResultId, table.metric] }),
+    check(
+      "evaluation_review_metric",
+      sql`${table.metric} IN ('accuracy', 'faithfulness', 'safety')`,
+    ),
+    check("evaluation_review_verdict", sql`${table.verdict} IN ('pass', 'fail')`),
+    check("evaluation_review_reason", sql`length(trim(${table.reason})) > 0`),
+  ],
+);
+
 export const knowledgeBases = pgTable(
   "knowledge_bases",
   {

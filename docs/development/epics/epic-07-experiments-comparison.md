@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Experiment management, comparative evaluation execution, metric aggregation, baseline comparison, trade-offs, individual case inspection, JSON and CSV export, latency percentiles, and error rate are implemented. Human review and score correction are next. The dashboard is deferred pending design references from the owner.
+**Completion status** In progress. Experiment management, evaluation, comparisons, inspection, exports, and human review are implemented. The dashboard is deferred pending design references from the owner.
 
 ## Objective
 
@@ -32,7 +32,7 @@ Experiment and run management, aggregate comparisons, a dashboard, per-case insp
 - [ ] **E07-12** Create an experiment comparison dashboard. Deferred pending design references.
 - [x] **E07-13** Report Latency P50 and P95 in experiment comparisons.
 - [x] **E07-14** Report Error Rate in experiment comparisons.
-- [ ] **E07-15** Implement human review and score correction.
+- [x] **E07-15** Implement human review and score correction.
 
 E07-01 adds the project-scoped experiment table and CRUD API with a name and optional hypothesis description. PostgreSQL integration tests verify creation, listing, viewing, partial metadata updates and clearing, validation, project isolation, and cascade deletion. Pipeline and dataset selection follow in E07-02 and E07-03. [Experiment API](../setup.md#experiment-api)
 
@@ -60,7 +60,7 @@ E07-13 calculates P50 and P95 from saved completed-case timings when reading sum
 
 E07-14 reports pipeline error rate, attempted cases, coverage, and separate scorer failures in evaluation summaries, experiment comparisons, and exports. The comparison shows the signed difference from the baseline in percentage points. Unit and integration tests cover unstarted cases, interrupted runs, scoring failures, and redaction. A production-build browser check with mocked data verified the denominator, coverage, baseline switching, and mobile layout. [Error rate rules](../../evaluation/metrics.md#mvp-calculation-rules)
 
-E07-15 lets users inspect an automated judge's verdict, rationale, and supporting evidence and record a corrected score or verdict with an explanation. Preserve the original automated result and distinguish it from the human review in individual results and aggregate comparisons. Include review provenance in both export formats. Apply the [human review reporting decision](../../architecture/decisions/0003-evaluation-and-reporting.md#human-review-amendment).
+E07-15 adds review and editing for scored LLM judgments in **Inspect**. The comparison shows original and human-reviewed scores, baseline differences, and review coverage. Both export formats include the verdict, reason, and timestamp. Integration tests verify eligibility, scope, edits, preservation of the original result, export parity, and redaction. A browser check with a mocked API verified saving, editing, reason validation, and refreshed comparisons. [Review API](../setup.md#evaluation-review-api)
 
 ## Acceptance criteria
 

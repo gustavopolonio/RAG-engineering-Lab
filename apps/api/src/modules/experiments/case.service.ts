@@ -55,7 +55,7 @@ export function listExperimentCaseResults(
           runs.map((run) => {
             const result = resultsByCase.get(testCase.testCaseId)?.get(run.id);
             if (!result) return [run.id, null] as const;
-            const { resultId, pipelineRunId, status, failureCode } = result;
+            const { id: resultId, pipelineRunId, status, failureCode, reviews } = result;
             return [
               run.id,
               {
@@ -63,6 +63,13 @@ export function listExperimentCaseResults(
                 pipelineRunId,
                 status,
                 failureCode,
+                reviewVerdicts: run.redactedAt
+                  ? {}
+                  : {
+                      accuracy: reviews.accuracy?.verdict,
+                      faithfulness: reviews.faithfulness?.verdict,
+                      safety: reviews.safety?.verdict,
+                    },
                 metrics: run.redactedAt
                   ? null
                   : summarizeCaseMetrics(withPrecision(result).metrics),
