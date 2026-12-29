@@ -2,7 +2,7 @@
 
 **Phase** 1 · MVP
 
-**Completion status** In progress. Experiment management, evaluation, comparisons, inspection, exports, and human review are implemented. The dashboard is deferred pending design references from the owner.
+**Completion status** Complete. Experiment management, evaluation, the comparison dashboard, inspection, exports, and human review are implemented.
 
 ## Objective
 
@@ -29,7 +29,7 @@ Experiment and run management, aggregate comparisons, a dashboard, per-case insp
 - [x] **E07-09** Inspect failed test cases.
 - [x] **E07-10** Display retrieved context and generated responses.
 - [x] **E07-11** Export evaluation results as JSON or CSV.
-- [ ] **E07-12** Create an experiment comparison dashboard. Deferred pending design references.
+- [x] **E07-12** Create an experiment comparison dashboard.
 - [x] **E07-13** Report Latency P50 and P95 in experiment comparisons.
 - [x] **E07-14** Report Error Rate in experiment comparisons.
 - [x] **E07-15** Implement human review and score correction.
@@ -55,6 +55,8 @@ E07-09 adds **Inspect** to affected results in the comparison table. The dialog 
 E07-10 extends **Inspect** to completed cases and reuses the Playground answer and context views. Citations link to the exact passages supplied to generation. The expandable ranking shows all retrieved chunks and similarity scores. Failed runs expose any completed retrieval and context stages. A production-build browser check with a mocked API verified citation navigation, a ranked chunk excluded from context, empty context, failed generation, redaction, mobile sizing, and the Playground. [Experiment case results API](../setup.md#experiment-case-results-api)
 
 E07-11 adds downloads for the selected execution and baseline. JSON includes the comparison and detailed results. CSV contains one row per case and pipeline run. Unit tests cover CSV escaping and missing values. Integration tests cover scope, comparison parity, active runs, and redaction. A production-build browser check with a mocked API verified both downloads after switching the baseline, mobile layout, and retry after a failed request. [Experiment export API](../setup.md#experiment-export-api)
+
+E07-12 rebuilds the web app from the owner's approved design and presents each execution as a dashboard with Overview, Test cases, and Configuration views. The overview combines headline metrics, a quality plot, and the questions that changed against the baseline. Browser checks at desktop and phone widths ran the web app against the API and PostgreSQL with a stand-in for OpenAI. They covered every section, failed and redacted runs, human review, and both exports. [Web app](../setup.md#web-app)
 
 E07-13 calculates P50 and P95 from saved completed-case timings when reading summaries. Evaluation results, experiment comparisons, and both export formats show the percentiles with measurement counts. Comparisons include signed differences from the selected baseline. Unit and integration tests cover interpolation, unavailable measurements, and export parity. A production-build browser check with mocked results verified baseline changes and mobile layout. [Latency rules](../../evaluation/metrics.md#evaluation-latency-usage-and-cost)
 
