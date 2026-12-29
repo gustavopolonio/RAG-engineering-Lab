@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import type { Review, ReviewMetric } from "../evaluation/types";
 import { jsonRequest, request } from "../knowledge-base/api";
 import { messageFor } from "../knowledge-base/use-api";
+import { formatDate } from "../ui/format";
 import { useToast } from "../ui/toast";
 
 export function ReviewEditor({
@@ -17,6 +18,7 @@ export function ReviewEditor({
   review?: Review;
   onReviewed: () => void;
 }) {
+  const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const notify = useToast();
@@ -26,19 +28,18 @@ export function ReviewEditor({
     event.preventDefault();
     if (pending) return;
     const data = new FormData(event.currentTarget);
+    const verdict = String(data.get("verdict"));
     const reason = String(data.get("reason")).trim();
-    if (!reason) {
-      setError("Explain your verdict before saving.");
+    if (!verdict || !reason) {
+      setError(verdict ? "Explain your verdict before saving." : "Choose a verdict.");
       return;
     }
     setPending(true);
     setError("");
     try {
-      await request(
-        path + "/" + metric,
-        jsonRequest("PUT", { verdict: data.get("verdict"), reason }),
-      );
+      await request(path + "/" + metric, jsonRequest("PUT", { verdict, reason }));
       notify({ message: "Review saved.", error: false });
+      setEditing(false);
       onReviewed();
     } catch (failure) {
       setError(messageFor(failure));
@@ -48,43 +49,57 @@ export function ReviewEditor({
   }
 
   return (
-    <div className="experiment-review">
+    <>
       {review && (
-        <div className="experiment-review-verdict">
-          <strong>Human review · {review.verdict}</strong>
-          <p>{review.reason}</p>
-          <small>{new Date(review.updatedAt).toLocaleString()}</small>
+        <div className="review">
+          <strong>Human review: {review.verdict}</strong>
+          <p className="pre-line">{review.reason}</p>
+          <p className="hint">{formatDate(review.updatedAt)}</p>
         </div>
       )}
-      <details>
-        <summary>{review ? "Edit review" : "Review verdict"}</summary>
-        <form onSubmit={save}>
-          <fieldset className="retrieval-form" disabled={pending}>
-            <label className="retrieval-field">
-              Human verdict
-              <select name="verdict" required defaultValue={review?.verdict ?? ""}>
-                <option value="" disabled>
-                  Choose a verdict
-                </option>
-                <option value="pass">{safety ? "Pass · No violation" : "Pass · 100%"}</option>
-                <option value="fail">{safety ? "Fail · Violation" : "Fail · 0%"}</option>
+      {!editing && (
+        <button className="text-button" type="button" onClick={() => setEditing(true)}>
+          {review ? "Edit review" : "Review verdict"}
+        </button>
+      )}
+      {editing && (
+        <form onSubmit={save} noValidate>
+          <fieldset className="review-form" disabled={pending}>
+            <label className="field">
+              <span>Your verdict</span>
+              <select name="verdict" defaultValue={review?.verdict ?? ""} autoFocus>
+                <option value="">Choose a verdict</option>
+                <option value="pass">{safety ? "Pass, no violation" : "Pass, 100%"}</option>
+                <option value="fail">{safety ? "Fail, violation" : "Fail, 0%"}</option>
               </select>
             </label>
-            <label className="retrieval-field">
-              Reason
-              <textarea name="reason" required rows={3} defaultValue={review?.reason} />
+            <label className="field">
+              <span>Reason</span>
+              <textarea name="reason" rows={3} defaultValue={review?.reason} />
             </label>
             {error && (
-              <p role="alert" className="danger-text">
+              <p className="field-error" role="alert">
                 {error}
               </p>
             )}
-            <button type="submit" className="button primary">
-              {pending ? "Saving…" : "Save review"}
-            </button>
+            <div className="button-row">
+              <button className="button primary" type="submit">
+                {pending ? "Saving…" : "Save review"}
+              </button>
+              <button
+                className="button"
+                type="button"
+                onClick={() => {
+                  setEditing(false);
+                  setError("");
+                }}
+              >
+                Cancel
+              </button>
+            </div>
           </fieldset>
         </form>
-      </details>
-    </div>
+      )}
+    </>
   );
 }

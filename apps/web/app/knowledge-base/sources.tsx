@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { ConfirmDialog } from "../ui/dialog";
+import { Busy, Chip, EmptyState, LoadError, type Tone } from "../ui/feedback";
 import { request, type IngestionRun, type SourceDocument } from "./api";
-import { LoadError } from "./feedback";
 import { DocumentInspector } from "./inspector";
 import { useAction, useCollection } from "./use-api";
 
@@ -19,14 +20,14 @@ function fileSize(bytes: number) {
     : (bytes / 1024).toLocaleString("en", { maximumFractionDigits: 1 }) + " KB";
 }
 
-function statusLabel(document: SourceDocument) {
-  if (document.deletedAt) return "Cleanup pending";
+function documentStatus(document: SourceDocument): { label: string; tone?: Tone } {
+  if (document.deletedAt) return { label: "Cleanup pending", tone: "red" };
   const run = document.latestRun;
-  if (!run) return "Uploaded";
-  if (run.status === "processing") return stageLabels[run.stage];
+  if (!run) return { label: "Uploaded" };
+  if (run.status === "processing") return { label: stageLabels[run.stage], tone: "blue" };
   if (run.status === "failed")
-    return run.failureReason === "interrupted" ? "Interrupted" : "Failed";
-  return "Ready";
+    return { label: run.failureReason === "interrupted" ? "Interrupted" : "Failed", tone: "red" };
+  return { label: "Ready", tone: "green" };
 }
 
 export function SourcePanel({ path }: { path: string }) {
@@ -35,14 +36,13 @@ export function SourcePanel({ path }: { path: string }) {
     path + "/events",
   );
   const [fileName, setFileName] = useState("");
-  const [confirming, setConfirming] = useState("");
+  const [removing, setRemoving] = useState<SourceDocument>();
   const [inspectingId, setInspectingId] = useState("");
-  const inspectButton = useRef<HTMLButtonElement>(null);
   const action = useAction();
   const documents = collection?.items ?? [];
-  const inspected = documents.find(
-    (document) => document.documentVersionId === inspectingId && !document.deletedAt,
-  );
+  const available = documents.filter(({ deletedAt }) => !deletedAt);
+  const inspected =
+    available.find(({ documentVersionId }) => documentVersionId === inspectingId) ?? available[0];
   const nextDeadline = documents.reduce((earliest, { latestRun }) => {
     if (latestRun?.status !== "processing") return earliest;
     return Math.min(earliest, Date.parse(latestRun.deadlineAt));
@@ -100,180 +100,180 @@ export function SourcePanel({ path }: { path: string }) {
         "/versions/" +
         encodeURIComponent(document.documentVersionId);
       await request<void>(versionUrl, { method: "DELETE" });
-      setConfirming("");
+      setRemoving(undefined);
       return document.filename + " removed.";
     });
   }
 
   return (
-    <div className="sources">
-      <form className="upload-panel" onSubmit={upload}>
-        <span className="file-icon" aria-hidden="true" />
-        <div className="upload-details">
-          <h3>Add source files</h3>
-          <p>TXT, Markdown, or PDF with selectable text, up to 1 MiB per file.</p>
-          <label htmlFor="source-file" className="sr-only">
-            Source file
-          </label>
-          <input
-            id="source-file"
-            name="file"
-            type="file"
-            accept=".txt,.md,.pdf"
-            required
-            disabled={!!action.pending}
-            onChange={(event) => setFileName(event.target.files?.[0]?.name ?? "")}
-          />
+    <>
+      <form className="upload" onSubmit={upload}>
+        <div>
+          <h2>{fileName || "Add source files"}</h2>
+          <p className="muted">TXT, Markdown, or PDF with selectable text, up to 1 MiB per file.</p>
         </div>
-        <button className="button primary" type="submit" disabled={!fileName || !!action.pending}>
-          {action.pending === "upload" ? "Uploading…" : "Upload file"}
-        </button>
+        <div className="button-row">
+          <label className="button">
+            {fileName ? "Change file" : "Choose file"}
+            <input
+              className="sr-only"
+              name="file"
+              type="file"
+              accept=".txt,.md,.pdf"
+              disabled={!!action.pending}
+              onChange={(event) => setFileName(event.target.files?.[0]?.name ?? "")}
+            />
+          </label>
+          <button className="button primary" type="submit" disabled={!fileName || !!action.pending}>
+            {action.pending === "upload" ? "Uploading…" : "Upload file"}
+          </button>
+        </div>
       </form>
-      <div className="sources-heading">
-        <h3>Source files</h3>
-        {collection && !collection.error && (
-          <span>
-            {documents.length} {documents.length === 1 ? "file" : "files"}
-          </span>
-        )}
-      </div>
       {collection?.error && <LoadError message={collection.error} retry={refresh} />}
       {updatesPaused && !collection?.error && (
-        <p className="notice" role="status">
-          Live updates paused.{" "}
+        <div className="notice amber" role="status">
+          <span>Live updates paused.</span>
           <button className="text-button" type="button" onClick={refresh}>
             Refresh files
           </button>
-        </p>
-      )}
-      {!collection && (
-        <p className="muted" role="status">
-          Loading source files…
-        </p>
-      )}
-      {collection && !collection.error && documents.length === 0 && (
-        <div className="source-empty">
-          <p>No source files yet</p>
-          <span>Upload a file to get started.</span>
         </div>
       )}
+      {!collection && <Busy>Loading source files…</Busy>}
+      {collection && !collection.error && documents.length === 0 && (
+        <EmptyState title="No source files yet">Upload a file to get started.</EmptyState>
+      )}
       {documents.length > 0 && (
-        <ul className="source-list">
-          {documents.map((document) => {
-            const id = document.documentVersionId;
-            const busy = action.pending === id;
-            const ready = document.latestRun?.status === "ready";
-            const processing = document.latestRun?.status === "processing";
-            const status = statusLabel(document);
-            return (
-              <li key={id} className="source-row">
-                <div className="source-name">
-                  <span className="file-icon small" aria-hidden="true" />
-                  <div>
-                    <p title={document.filename}>{document.filename}</p>
-                    <small>
-                      {fileSize(document.sizeBytes)} · Version {document.version}
-                      {ready && document.latestRun?.chunkCount != null
-                        ? " · " +
-                          document.latestRun.chunkCount +
-                          (document.latestRun.chunkCount === 1 ? " chunk" : " chunks")
-                        : ""}
-                    </small>
-                  </div>
-                </div>
-                <span
-                  className={
-                    "status " +
-                    (document.deletedAt ? "failed" : (document.latestRun?.status ?? "uploaded"))
-                  }
+        <div className="columns">
+          <div className="table-frame wide">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">
+                    {documents.length} {documents.length === 1 ? "file" : "files"}
+                  </th>
+                  <th scope="col">Chunks</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {documents.map((document) => (
+                  <SourceRow
+                    key={document.documentVersionId}
+                    document={document}
+                    selected={document === inspected}
+                    pending={action.pending}
+                    onSelect={() => setInspectingId(document.documentVersionId)}
+                    onProcess={() => process(document)}
+                    onRemove={() => setRemoving(document)}
+                    onCleanup={() => remove(document)}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {inspected && (
+            <DocumentInspector key={inspected.documentVersionId} path={path} document={inspected} />
+          )}
+        </div>
+      )}
+      {removing && (
+        <ConfirmDialog
+          title="Remove this file?"
+          confirm="Remove file"
+          pending={!!action.pending}
+          onConfirm={() => remove(removing)}
+          onClose={() => setRemoving(undefined)}
+        >
+          <strong>{removing.filename}</strong> will be removed. Indexes that use it become
+          unavailable.
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
+function SourceRow({
+  document,
+  selected,
+  pending,
+  onSelect,
+  onProcess,
+  onRemove,
+  onCleanup,
+}: {
+  document: SourceDocument;
+  selected: boolean;
+  pending?: string;
+  onSelect: () => void;
+  onProcess: () => void;
+  onRemove: () => void;
+  onCleanup: () => void;
+}) {
+  const { latestRun } = document;
+  const status = documentStatus(document);
+  const busy = pending === document.documentVersionId;
+  const processing = latestRun?.status === "processing";
+
+  return (
+    <tr className={selected ? "selected" : undefined}>
+      <th scope="row">
+        <button
+          className="row-button"
+          type="button"
+          aria-pressed={selected}
+          disabled={!!document.deletedAt}
+          onClick={onSelect}
+        >
+          {document.filename}
+          <small>
+            {fileSize(document.sizeBytes)}, version {document.version}
+          </small>
+        </button>
+      </th>
+      <td>{document.deletedAt ? "—" : (latestRun?.chunkCount ?? "—")}</td>
+      <td>
+        <span aria-live="polite">
+          <Chip tone={status.tone}>{status.label}</Chip>
+        </span>
+      </td>
+      <td>
+        <div className="button-row end">
+          {document.deletedAt ? (
+            <button className="button" type="button" disabled={!!pending} onClick={onCleanup}>
+              {busy ? "Cleaning…" : "Retry cleanup"}
+            </button>
+          ) : (
+            <>
+              {latestRun?.status !== "ready" && (
+                <button
+                  className="button"
+                  type="button"
+                  disabled={processing || !!pending}
+                  onClick={onProcess}
                 >
-                  {status}
-                </span>
-                <div className="source-actions">
-                  {document.deletedAt ? (
-                    <button
-                      className="button"
-                      type="button"
-                      disabled={!!action.pending}
-                      onClick={() => remove(document)}
-                    >
-                      {busy ? "Cleaning…" : "Retry cleanup"}
-                    </button>
-                  ) : confirming === id ? (
-                    <>
-                      <button
-                        className="text-button"
-                        type="button"
-                        disabled={!!action.pending}
-                        onClick={() => setConfirming("")}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        className="button danger-fill"
-                        type="button"
-                        disabled={!!action.pending}
-                        onClick={() => remove(document)}
-                      >
-                        {busy ? "Deleting…" : "Confirm removal"}
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        className="button"
-                        type="button"
-                        aria-label={"Inspect " + document.filename}
-                        aria-expanded={inspectingId === id}
-                        onClick={(event) => {
-                          inspectButton.current = event.currentTarget;
-                          setInspectingId(id);
-                        }}
-                      >
-                        Inspect
-                      </button>
-                      {!ready && (
-                        <button
-                          className="button"
-                          type="button"
-                          disabled={processing || !!action.pending}
-                          onClick={() => process(document)}
-                        >
-                          {busy || processing
-                            ? "Processing…"
-                            : document.latestRun?.status === "failed"
-                              ? "Retry"
-                              : "Process"}
-                        </button>
-                      )}
-                      <button
-                        className="text-button danger-text"
-                        aria-label={"Remove " + document.filename}
-                        type="button"
-                        disabled={!!action.pending}
-                        onClick={() => setConfirming(id)}
-                      >
-                        Remove
-                      </button>
-                    </>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {inspected && (
-        <DocumentInspector
-          key={inspected.documentVersionId}
-          path={path}
-          document={inspected}
-          onClose={() => {
-            setInspectingId("");
-            inspectButton.current?.focus();
-          }}
-        />
-      )}
-    </div>
+                  {busy || processing
+                    ? "Processing…"
+                    : latestRun?.status === "failed"
+                      ? "Retry"
+                      : "Process"}
+                </button>
+              )}
+              <button
+                className="button danger"
+                aria-label={"Remove " + document.filename}
+                type="button"
+                disabled={!!pending}
+                onClick={onRemove}
+              >
+                Remove
+              </button>
+            </>
+          )}
+        </div>
+      </td>
+    </tr>
   );
 }

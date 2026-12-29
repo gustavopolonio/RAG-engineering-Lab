@@ -2,8 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import { request, type KnowledgeBase } from "../knowledge-base/api";
-import { LoadError } from "../knowledge-base/feedback";
 import { messageFor, useAction, useCollection } from "../knowledge-base/use-api";
+import { Dialog } from "../ui/dialog";
+import { Busy, LoadError } from "../ui/feedback";
 import { ImportFormatReference } from "./import-format";
 import type { DatasetVersion } from "./types";
 
@@ -12,12 +13,12 @@ const maxImportBytes = 100 * 1024;
 export function ImportDatasetVersion({
   projectPath,
   versionsPath,
-  onCancel,
+  onClose,
   onPublished,
 }: {
   projectPath: string;
   versionsPath: string;
-  onCancel: () => void;
+  onClose: () => void;
   onPublished: (version: DatasetVersion) => void;
 }) {
   const { collection, refresh } = useCollection<KnowledgeBase>(projectPath + "/knowledge-bases");
@@ -51,64 +52,18 @@ export function ImportDatasetVersion({
   }
 
   return (
-    <section className="retrieval-card pipeline-card" aria-labelledby="import-dataset-heading">
-      <div className="section-heading">
-        <h3 id="import-dataset-heading">Import test cases</h3>
-        <button className="button" type="button" onClick={onCancel} disabled={!!action.pending}>
-          Cancel
-        </button>
-      </div>
-      <p className="muted">
-        Upload a JSON file containing a cases array. A successful import publishes a new dataset
-        version.
-      </p>
-      <form onSubmit={submit}>
-        <fieldset className="retrieval-form" disabled={!!action.pending}>
-          <label className="retrieval-field">
-            JSON file (up to 100 KiB)
-            <input
-              type="file"
-              accept=".json,application/json"
-              required
-              onChange={(event) => {
-                setFile(event.target.files?.[0]);
-                setError("");
-              }}
-            />
-          </label>
-          {oversized && <p className="danger-text">The file exceeds the 100 KiB import limit.</p>}
-          <label className="retrieval-field">
-            Knowledge base for filename references (optional)
-            <select
-              value={knowledgeBaseId}
-              onChange={(event) => {
-                setKnowledgeBaseId(event.target.value);
-                setError("");
-              }}
-            >
-              <option value="">No filename resolution</option>
-              {collection?.items.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {!collection && (
-            <p className="muted" role="status">
-              Loading knowledge bases…
-            </p>
-          )}
-          {collection?.error && <LoadError message={collection.error} retry={refresh} />}
-          <p className="evaluation-form-hint muted">
-            Choose a knowledge base if the file uses filenames and version numbers. Direct
-            document-version UUIDs require only a matching project.
-          </p>
-          {error && (
-            <div className="notice error" role="alert">
-              {error}
-            </div>
-          )}
+    <Dialog
+      title="Import test cases"
+      description="A successful import publishes a new dataset version."
+      size="large"
+      locked={!!action.pending}
+      onClose={onClose}
+      onSubmit={submit}
+      footer={
+        <>
+          <button className="button" type="button" disabled={!!action.pending} onClick={onClose}>
+            Cancel
+          </button>
           <button
             className="button primary"
             type="submit"
@@ -116,9 +71,59 @@ export function ImportDatasetVersion({
           >
             {action.pending ? "Importing…" : "Import and publish"}
           </button>
-        </fieldset>
-      </form>
-      <ImportFormatReference />
-    </section>
+        </>
+      }
+    >
+      <div className="stack">
+        <label className="field">
+          <span>JSON file, up to 100 KiB</span>
+          <input
+            type="file"
+            accept=".json,application/json"
+            data-autofocus
+            disabled={!!action.pending}
+            onChange={(event) => {
+              setFile(event.target.files?.[0]);
+              setError("");
+            }}
+          />
+        </label>
+        {oversized && (
+          <p className="notice red" role="alert">
+            The file exceeds the 100 KiB import limit.
+          </p>
+        )}
+        <label className="field">
+          <span>Knowledge base for filename references (optional)</span>
+          <select
+            value={knowledgeBaseId}
+            disabled={!!action.pending}
+            onChange={(event) => {
+              setKnowledgeBaseId(event.target.value);
+              setError("");
+            }}
+          >
+            <option value="">No filename resolution</option>
+            {collection?.items.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <small>
+            Choose one if the file names documents by filename and version. Document-version UUIDs
+            only need to be in this project.
+          </small>
+        </label>
+        {!collection && <Busy>Loading knowledge bases…</Busy>}
+        {collection?.error && <LoadError message={collection.error} retry={refresh} />}
+        {error && (
+          <p className="notice red" role="alert">
+            {error}
+          </p>
+        )}
+        <ImportFormatReference />
+      </div>
+    </Dialog>
   );
 }

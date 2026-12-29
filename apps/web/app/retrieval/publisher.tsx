@@ -1,34 +1,41 @@
 "use client";
 
-import type { FormEvent } from "react";
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
 import { jsonRequest, request } from "../knowledge-base/api";
-import { LoadError } from "../knowledge-base/feedback";
 import { useAction, useCollection } from "../knowledge-base/use-api";
+import { PanelHeading } from "../ui/display";
+import { Busy, LoadError } from "../ui/feedback";
+import { formatDate } from "../ui/format";
 import type { IndexCandidate } from "./types";
 
 export function IndexPublisher({
   path,
+  sourcesHref,
   onPublished,
+  onCancel,
 }: {
   path: string;
+  sourcesHref: string;
   onPublished: (indexVersionId: string) => void;
+  onCancel: () => void;
 }) {
   const { collection, refresh } = useCollection<IndexCandidate>(path + "/candidates");
+  const [error, setError] = useState("");
   const action = useAction();
-  const documents = new Map<string, IndexCandidate[]>();
-  for (const run of collection?.items ?? []) {
-    const runs = documents.get(run.documentId);
-    if (runs) runs.push(run);
-    else documents.set(run.documentId, [run]);
-  }
+  const documents = Map.groupBy(collection?.items ?? [], ({ documentId }) => documentId);
 
   function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const ingestionRunIds = new FormData(event.currentTarget)
       .getAll("ingestionRunId")
       .filter(Boolean);
+    if (!ingestionRunIds.length) {
+      setError("Select at least one ingestion run.");
+      return;
+    }
+    setError("");
     void action.run("publish", async () => {
-      if (!ingestionRunIds.length) throw new Error("Select at least one ingestion run.");
       const index = await request<{ indexVersionId: string; reused: boolean }>(
         path,
         jsonRequest("POST", { ingestionRunIds }),
@@ -38,50 +45,64 @@ export function IndexPublisher({
     });
   }
 
+  if (!collection) return <Busy>Loading ready ingestion runs…</Busy>;
+  if (collection.error) return <LoadError message={collection.error} retry={refresh} />;
+  if (documents.size === 0) {
+    return (
+      <div className="notice">
+        <span>Process a source file to publish an index.</span>
+        <Link className="text-link" href={sourcesHref}>
+          Open knowledge bases
+        </Link>
+      </div>
+    );
+  }
+
   return (
-    <div className="retrieval-card">
-      {!collection && <p role="status">Loading ready ingestion runs…</p>}
-      {collection?.error && <LoadError message={collection.error} retry={refresh} />}
-      {collection && !collection.error && documents.size === 0 && (
-        <p className="muted">Process a source file to publish an index.</p>
-      )}
-      {!!documents.size && !collection?.error && (
-        <form onSubmit={publish}>
-          <fieldset className="retrieval-form" disabled={!!action.pending}>
-            <legend>Choose one ready run per source, using the same embedding model</legend>
-            {[...documents.values()]
-              .sort((left, right) => left[0].filename.localeCompare(right[0].filename))
-              .map((runs) => {
-                const ordered = runs.toSorted(
-                  (left, right) =>
-                    right.version - left.version || right.startedAt.localeCompare(left.startedAt),
-                );
-                const source = ordered[0];
-                return (
-                  <div className="retrieval-field" key={source.documentId}>
-                    <label htmlFor={`index-source-${source.documentId}`}>{source.filename}</label>
-                    <select
-                      id={`index-source-${source.documentId}`}
-                      name="ingestionRunId"
-                      defaultValue={source.ingestionRunId}
-                    >
-                      <option value="">Skip this source</option>
-                      {ordered.map((run) => (
-                        <option key={run.ingestionRunId} value={run.ingestionRunId}>
-                          v{run.version} · {run.sizeTokens} tokens · overlap {run.overlapTokens} ·{" "}
-                          {run.embeddingModel} · {new Date(run.startedAt).toLocaleString()}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                );
-              })}
-            <button className="button primary" type="submit">
-              {action.pending ? "Publishing…" : "Publish index"}
-            </button>
-          </fieldset>
-        </form>
-      )}
-    </div>
+    <form className="panel" onSubmit={publish}>
+      <PanelHeading title="Publish an index">
+        Choose one ready run for each source. All runs must use the same embedding model.
+      </PanelHeading>
+      <fieldset className="stack" disabled={!!action.pending}>
+        <div className="two-columns large">
+          {[...documents.values()]
+            .sort((left, right) => left[0].filename.localeCompare(right[0].filename))
+            .map((runs) => {
+              const ordered = runs.toSorted(
+                (left, right) =>
+                  right.version - left.version || right.startedAt.localeCompare(left.startedAt),
+              );
+              const source = ordered[0];
+              return (
+                <label className="field" key={source.documentId}>
+                  <span>{source.filename}</span>
+                  <select name="ingestionRunId" defaultValue={source.ingestionRunId}>
+                    <option value="">Skip this source</option>
+                    {ordered.map((run) => (
+                      <option key={run.ingestionRunId} value={run.ingestionRunId}>
+                        Version {run.version}, {run.sizeTokens} tokens, {run.overlapTokens} overlap,{" "}
+                        {run.embeddingModel}, {formatDate(run.startedAt)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              );
+            })}
+        </div>
+        {error && (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="button-row">
+          <button className="button primary" type="submit">
+            {action.pending ? "Publishing…" : "Publish index"}
+          </button>
+          <button className="button" type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </fieldset>
+    </form>
   );
 }

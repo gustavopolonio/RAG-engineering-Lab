@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { Facts, PanelHeading, Segments } from "../ui/display";
+import { Busy, LoadError } from "../ui/feedback";
+import { formatDate, plural } from "../ui/format";
 import { request, type IngestionRun, type SourceDocument } from "./api";
-import { LoadError } from "./feedback";
 import { messageFor } from "./use-api";
 
 type Run = IngestionRun & {
@@ -38,8 +40,8 @@ const stageLabels = {
   complete: "Complete",
 };
 const failureLabels: Record<string, string> = {
-  interrupted: "Ingestion was interrupted.",
-  processing_failed: "Ingestion failed.",
+  interrupted: "Ingestion was interrupted. You can retry this file.",
+  processing_failed: "Ingestion failed. Check the API configuration and retry.",
 };
 
 function useInspection<T>(path: string, revision = "") {
@@ -63,129 +65,93 @@ function useInspection<T>(path: string, revision = "") {
   return { ...current, loading: !current, refresh: () => setRetry((value) => value + 1) };
 }
 
-export function DocumentInspector({
-  path,
-  document,
-  onClose,
-}: {
-  path: string;
-  document: SourceDocument;
-  onClose: () => void;
-}) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  const [runId, setRunId] = useState("");
+export function DocumentInspector({ path, document }: { path: string; document: SourceDocument }) {
+  const [view, setView] = useState<"runs" | "text">("runs");
   const versionPath = path + "/" + encodeURIComponent(document.documentVersionId);
-  const content = useInspection<{ text: string }>(versionPath + "/content");
   const contentLabel =
     document.mediaType === "application/pdf" ? "Extracted text" : "Original text";
-  const history = useInspection<{ runs: Run[] }>(
-    versionPath + "/ingestion-runs",
-    JSON.stringify(document.latestRun),
+
+  return (
+    <section className="panel sticky" aria-label="File details">
+      <PanelHeading title={document.filename}>
+        Version {document.version}, {document.sizeBytes.toLocaleString("en")} bytes, uploaded{" "}
+        {formatDate(document.createdAt)}
+      </PanelHeading>
+      <div className="stack">
+        <Segments
+          label="File view"
+          choices={[
+            { id: "runs", label: "Runs and chunks" },
+            { id: "text", label: contentLabel },
+          ]}
+          value={view}
+          onChange={setView}
+        />
+        {view === "text" ? (
+          <DocumentText path={versionPath + "/content"} label={contentLabel} />
+        ) : (
+          <IngestionRuns path={versionPath} revision={JSON.stringify(document.latestRun)} />
+        )}
+      </div>
+    </section>
   );
+}
+
+function DocumentText({ path, label }: { path: string; label: string }) {
+  const content = useInspection<{ text: string }>(path);
+  if (content.loading) return <Busy>Loading {label.toLowerCase()}…</Busy>;
+  if (content.error) return <LoadError message={content.error} retry={content.refresh} />;
+  return (
+    <pre className="source-text scroll" tabIndex={0}>
+      {content.value?.text}
+    </pre>
+  );
+}
+
+function IngestionRuns({ path, revision }: { path: string; revision: string }) {
+  const [runId, setRunId] = useState("");
+  const history = useInspection<{ runs: Run[] }>(path + "/ingestion-runs", revision);
   const runs = history.value?.runs ?? [];
   const selected =
     runs.find((run) => run.id === runId) ?? runs.find((run) => run.status === "ready") ?? runs[0];
 
-  useEffect(() => {
-    heading.current?.focus();
-  }, []);
+  if (history.loading) return <Busy>Loading ingestion runs…</Busy>;
+  if (history.error) return <LoadError message={history.error} retry={history.refresh} />;
+  if (!selected) return <p className="notice">Process this file to inspect its chunks.</p>;
 
   return (
-    <section
-      id="document-inspector"
-      className="document-inspector"
-      aria-labelledby="inspector-title"
-    >
-      <header className="inspector-heading">
-        <div>
-          <h3 id="inspector-title" ref={heading} tabIndex={-1}>
-            {document.filename}
-          </h3>
-          <p>
-            Version {document.version} · {document.sizeBytes.toLocaleString()} bytes · Uploaded{" "}
-            {new Date(document.createdAt).toLocaleString()}
-          </p>
-        </div>
-        <button type="button" className="button" onClick={onClose}>
-          Close inspector
-        </button>
-      </header>
-
-      <details className="inspector-section" open>
-        <summary>{contentLabel}</summary>
-        {content.loading && <p role="status">Loading {contentLabel.toLowerCase()}…</p>}
-        {content.error && <LoadError message={content.error} retry={content.refresh} />}
-        {content.value && <pre className="source-text">{content.value.text}</pre>}
-      </details>
-
-      <section className="inspector-section" aria-labelledby="ingestion-heading">
-        <h4 id="ingestion-heading">Ingestion runs</h4>
-        {history.loading && <p role="status">Loading ingestion runs…</p>}
-        {history.error && <LoadError message={history.error} retry={history.refresh} />}
-        {history.value && runs.length === 0 && <p>Process this file to inspect its chunks.</p>}
-        {selected && (
-          <>
-            <label htmlFor="inspection-run" className="sr-only">
-              Ingestion run
-            </label>
-            <select
-              id="inspection-run"
-              value={selected.id}
-              onChange={(event) => setRunId(event.target.value)}
-            >
-              {runs.map((run) => (
-                <option key={run.id} value={run.id}>
-                  {statusLabels[run.status]} · {run.sizeTokens} tokens · {run.embeddingModel} ·{" "}
-                  {new Date(run.startedAt).toLocaleString()}
-                </option>
-              ))}
-            </select>
-            <dl className="inspector-metadata">
-              <div>
-                <dt>Status</dt>
-                <dd>{statusLabels[selected.status]}</dd>
-              </div>
-              <div>
-                <dt>Stage</dt>
-                <dd>{stageLabels[selected.stage]}</dd>
-              </div>
-              <div>
-                <dt>Chunk size</dt>
-                <dd>{selected.sizeTokens} tokens</dd>
-              </div>
-              <div>
-                <dt>Overlap</dt>
-                <dd>
-                  {selected.overlapTokens} {selected.overlapTokens === 1 ? "token" : "tokens"}
-                </dd>
-              </div>
-              <div>
-                <dt>Embedding model</dt>
-                <dd>{selected.embeddingModel}</dd>
-              </div>
-              <div>
-                <dt>Chunks</dt>
-                <dd>
-                  {selected.chunkCount ?? "—"}
-                  {selected.reused && " · reused"}
-                </dd>
-              </div>
-            </dl>
-            {selected.failureReason && (
-              <p>{failureLabels[selected.failureReason] ?? "The run failed."}</p>
-            )}
-            {selected.status === "ready" && (
-              <ChunkInspector
-                key={selected.id}
-                path={
-                  versionPath + "/ingestion-runs/" + encodeURIComponent(selected.id) + "/chunks"
-                }
-              />
-            )}
-          </>
-        )}
-      </section>
-    </section>
+    <>
+      <label className="field">
+        <span>Ingestion run</span>
+        <select value={selected.id} onChange={(event) => setRunId(event.target.value)}>
+          {runs.map((run) => (
+            <option key={run.id} value={run.id}>
+              {statusLabels[run.status]}, {run.sizeTokens} tokens, {run.embeddingModel},{" "}
+              {formatDate(run.startedAt)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Facts
+        items={[
+          ["Status", statusLabels[selected.status]],
+          ["Stage", stageLabels[selected.stage]],
+          ["Chunk size", plural(selected.sizeTokens, "token")],
+          ["Overlap", plural(selected.overlapTokens, "token")],
+          ["Embedding model", selected.embeddingModel],
+          ["Chunks", (selected.chunkCount ?? "—") + (selected.reused ? ", reused" : "")],
+        ]}
+      />
+      {selected.failureReason && (
+        <p className="notice red">{failureLabels[selected.failureReason] ?? "The run failed."}</p>
+      )}
+      {selected.status === "ready" && (
+        <ChunkInspector
+          key={selected.id}
+          path={path + "/ingestion-runs/" + encodeURIComponent(selected.id) + "/chunks"}
+        />
+      )}
+    </>
   );
 }
 
@@ -193,84 +159,98 @@ function ChunkInspector({ path }: { path: string }) {
   const [offset, setOffset] = useState(0);
   const [position, setPosition] = useState<number>();
   const page = useInspection<ChunkPage>(path + "?offset=" + offset);
-  const chunks = page.value?.chunks ?? [];
+
+  if (page.loading) return <Busy>Loading chunks…</Busy>;
+  if (page.error) return <LoadError message={page.error} retry={page.refresh} />;
+  if (!page.value) return null;
+
+  const { chunks, nextOffset, pageSize, total } = page.value;
   const selected = chunks.find((chunk) => chunk.position === position) ?? chunks[0];
-  const overlap = selected && chunks.find((chunk) => chunk.position === selected.position - 1);
 
   return (
-    <section className="inspector-chunks" aria-labelledby="chunks-heading">
-      <h5 id="chunks-heading">Chunks</h5>
-      {page.loading && <p role="status">Loading chunks…</p>}
-      {page.error && <LoadError message={page.error} retry={page.refresh} />}
-      {page.value && (
-        <>
-          <div className="chunk-pagination">
-            <span>
-              {chunks.length
-                ? page.value.offset +
-                  1 +
-                  "–" +
-                  (page.value.offset + chunks.length) +
-                  " of " +
-                  page.value.total
-                : "No chunks on this page"}
-            </span>
-            <div className="button-row">
-              <button
-                className="button"
-                type="button"
-                disabled={offset === 0}
-                onClick={() => setOffset(Math.max(0, offset - (page.value?.pageSize ?? 0)))}
-              >
-                Previous
-              </button>
-              <button
-                className="button"
-                type="button"
-                disabled={page.value.nextOffset === null}
-                onClick={() => {
-                  if (page.value?.nextOffset != null) setOffset(page.value.nextOffset);
-                }}
-              >
-                Next
-              </button>
-            </div>
-          </div>
-          {selected && (
-            <div className="chunk-browser">
-              <ul aria-label="Chunks in document order">
-                {chunks.map((chunk) => (
-                  <li key={chunk.position}>
-                    <button
-                      type="button"
-                      aria-pressed={selected.position === chunk.position}
-                      onClick={() => setPosition(chunk.position)}
-                    >
-                      <strong>Chunk {chunk.position + 1}</strong>
-                      <span>{chunk.content.trim().slice(0, 84) || "Whitespace"}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <div className="chunk-detail">
-                <p>
-                  <strong>Chunk {selected.position + 1}</strong> · {selected.tokenCount} tokens
-                </p>
-                <p>
-                  Normalized bytes [{selected.startByte}, {selected.endByte})
-                </p>
-                {overlap && (
-                  <p>
-                    {Math.max(0, overlap.endByte - selected.startByte)} bytes overlap with the
-                    previous chunk
-                  </p>
-                )}
-                <pre className="source-text">{selected.content}</pre>
-              </div>
-            </div>
-          )}
-        </>
-      )}
-    </section>
+    <>
+      <div className="split-row muted">
+        <span>
+          {chunks.length
+            ? `Chunks ${page.value.offset + 1}–${page.value.offset + chunks.length} of ${total}`
+            : "No chunks on this page"}
+        </span>
+        <div className="button-row">
+          <button
+            className="button"
+            type="button"
+            disabled={offset === 0}
+            onClick={() => setOffset(Math.max(0, offset - pageSize))}
+          >
+            Previous
+          </button>
+          <button
+            className="button"
+            type="button"
+            disabled={nextOffset === null}
+            onClick={() => {
+              if (nextOffset !== null) setOffset(nextOffset);
+            }}
+          >
+            Next
+          </button>
+        </div>
+      </div>
+      <ul className="stack tight" aria-label="Chunks in document order">
+        {chunks.map((chunk) => (
+          <li key={chunk.position}>
+            <ChunkItem
+              chunk={chunk}
+              previous={chunks.find(({ position }) => position === chunk.position - 1)}
+              selected={chunk === selected}
+              onSelect={() => setPosition(chunk.position)}
+            />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function ChunkItem({
+  chunk,
+  previous,
+  selected,
+  onSelect,
+}: {
+  chunk: Chunk;
+  previous?: Chunk;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const heading = (
+    <span className="split-row">
+      <strong>Chunk {chunk.position + 1}</strong>
+      <span className="muted small">{plural(chunk.tokenCount, "token")}</span>
+    </span>
+  );
+
+  if (!selected) {
+    return (
+      <button className="chunk" type="button" aria-expanded={false} onClick={onSelect}>
+        {heading}
+        <span className="chunk-preview">
+          {chunk.content.trim().slice(0, 84) || "Whitespace"}
+          {chunk.content.trim().length > 84 && "…"}
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <div className="chunk selected">
+      {heading}
+      <pre className="passage-text">{chunk.content}</pre>
+      <p className="passage-meta">
+        Normalized bytes [{chunk.startByte}, {chunk.endByte})
+        {previous &&
+          `, ${Math.max(0, previous.endByte - chunk.startByte)} bytes overlap with the previous chunk`}
+      </p>
+    </div>
   );
 }

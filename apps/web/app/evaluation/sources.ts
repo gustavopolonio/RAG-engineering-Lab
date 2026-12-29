@@ -47,5 +47,5 @@ export function useEvaluationSources(projectPath: string) {
 }
 
 export function sourceLabel(source: EvaluationSource) {
-  return source.knowledgeBase + " / " + source.filename + " · v" + source.version;
+  return `${source.knowledgeBase} / ${source.filename}, version ${source.version}`;
 }

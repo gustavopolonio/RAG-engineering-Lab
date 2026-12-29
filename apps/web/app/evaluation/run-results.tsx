@@ -1,356 +1,345 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { request } from "../knowledge-base/api";
-import { LoadError } from "../knowledge-base/feedback";
-import { messageFor } from "../knowledge-base/use-api";
+import { useState, type ReactNode } from "react";
+import { useResource } from "../knowledge-base/use-api";
+import { Dialog } from "../ui/dialog";
+import { Facts, Identifiers, PanelHeading, Segments } from "../ui/display";
+import { Busy, Chip, LoadError } from "../ui/feedback";
+import {
+  codeLabel,
+  formatCost,
+  formatCount,
+  formatLatency,
+  formatPercent,
+  modelLabel,
+} from "../ui/format";
+import { MetricTiles } from "../ui/metric-tiles";
+import { SafetyChip, ScoreChip } from "./score-chips";
 import type { CaseResult, EvaluationDetail, TestCase } from "./types";
 
-const numberFormat = new Intl.NumberFormat("en");
-const percentFormat = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 });
+const caseStatuses: Record<CaseResult["status"], string> = {
+  completed: "completed",
+  running: "running",
+  pending: "pending",
+  execution_failed: "execution failed",
+  not_run: "not run",
+};
 
-function percentage(value: number | null | undefined) {
-  return value == null ? "Unavailable" : percentFormat.format(value);
-}
+export function RunResults({
+  path,
+  name,
+  cases,
+  actions,
+}: {
+  path: string;
+  name: string;
+  cases: TestCase[];
+  actions: ReactNode;
+}) {
+  const { resource, refresh } = useResource<EvaluationDetail>(path);
+  const result = resource?.value;
 
-function count(value: number | null | undefined) {
-  return value == null ? "Unavailable" : numberFormat.format(value);
-}
-
-function duration(value: number | null | undefined) {
-  return value == null ? "Unavailable" : numberFormat.format(value) + " ms";
-}
-
-function cost(estimate: { amount: number; currency: string } | null | undefined) {
-  if (!estimate) return "Unavailable";
-  return new Intl.NumberFormat("en", {
-    style: "currency",
-    currency: estimate.currency,
-    currencyDisplay: "code",
-    maximumFractionDigits: 8,
-  }).format(estimate.amount);
-}
-
-function caseStatus(status: CaseResult["status"]) {
-  switch (status) {
-    case "completed":
-      return "Completed";
-    case "running":
-      return "Running";
-    case "pending":
-      return "Pending";
-    case "execution_failed":
-      return "Failed";
-    case "not_run":
-      return "Not run";
-  }
-}
-
-export function RunResults({ path, cases }: { path: string; cases: TestCase[] }) {
-  const [result, setResult] = useState<EvaluationDetail>();
-  const [error, setError] = useState("");
-  const [revision, setRevision] = useState(0);
-
-  function refresh() {
-    setResult(undefined);
-    setError("");
-    setRevision((value) => value + 1);
-  }
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void request<EvaluationDetail>(path, { signal: controller.signal })
-      .then((detail) => {
-        if (!controller.signal.aborted) setResult(detail);
-      })
-      .catch((failure: unknown) => {
-        if (!controller.signal.aborted) setError(messageFor(failure));
-      });
-    return () => controller.abort();
-  }, [path, revision]);
-
-  if (error) return <LoadError message={error} retry={refresh} />;
-  if (!result)
-    return (
-      <p role="status" className="muted">
-        Loading evaluation results…
-      </p>
-    );
   return (
-    <div className="evaluation-run-results">
-      <div className="section-heading">
-        <h4>Evaluation result</h4>
-        <button className="text-button" type="button" onClick={refresh}>
-          Refresh result
-        </button>
-      </div>
-      <dl className="pipeline-settings">
-        <div>
-          <dt>Status</dt>
-          <dd>
-            <span
-              className={`status ${result.status === "completed" ? "ready" : result.status === "running" ? "processing" : "failed"}`}
-            >
-              {result.status}
+    <>
+      <section className="panel" aria-label="Evaluation result">
+        <PanelHeading
+          title="Evaluation result"
+          aside={<div className="button-row">{actions}</div>}
+        />
+        <div className="stack">
+          {!resource && <Busy>Loading evaluation results…</Busy>}
+          {resource?.error !== undefined && <LoadError message={resource.error} retry={refresh} />}
+          {result && <ResultSummary result={result} />}
+        </div>
+      </section>
+      {result && !result.redactedAt && result.cases.length > 0 && (
+        <CaseResults name={name} results={result.cases} cases={cases} />
+      )}
+    </>
+  );
+}
+
+function ResultSummary({ result }: { result: EvaluationDetail }) {
+  const { summary } = result;
+  return (
+    <>
+      <div className="split-row muted">
+        <span className="button-row">
+          <Chip
+            tone={
+              result.status === "completed" ? "green" : result.status === "running" ? "blue" : "red"
+            }
+          >
+            {codeLabel(result.status)}
+          </Chip>
+          {summary && (
+            <span>
+              {summary.completedCases} completed, {summary.failedCases} failed,{" "}
+              {summary.notRunCases} not run, {summary.scorerFailures} scorer{" "}
+              {summary.scorerFailures === 1 ? "failure" : "failures"}
             </span>
-          </dd>
-        </div>
-        <div>
-          <dt>Judge model</dt>
-          <dd>{result.judgeModel}</dd>
-        </div>
-        <div>
-          <dt>Concurrency</dt>
-          <dd>{result.concurrency}</dd>
-        </div>
-        <div>
-          <dt>Batch duration</dt>
-          <dd>{duration(result.durationMs)}</dd>
-        </div>
-      </dl>
-      <details className="retrieval-identifiers">
-        <summary>Run identifiers</summary>
-        <p>Run ID {result.runId}</p>
-        <p>Pipeline version {result.pipelineVersionId}</p>
-      </details>
+          )}
+        </span>
+        <span>
+          Judged by {modelLabel(result.judgeModel)}, {result.concurrency} at a time
+          {result.durationMs !== null && `, in ${formatLatency(result.durationMs)}`}
+        </span>
+      </div>
       {result.redactedAt && (
-        <div className="notice">
+        <p className="notice amber">
           Source content was deleted. Stored evaluation evidence and scores are unavailable.
-        </div>
+        </p>
       )}
       {result.failureCode && (
-        <div className="notice error" role="status">
-          {result.failureCode.replaceAll("_", " ")}
+        <div className="notice red" role="status">
+          <span>The batch stopped before it finished.</span>
+          <code>{result.failureCode}</code>
         </div>
       )}
-      {result.summary && <Summary summary={result.summary} />}
-      <div className="section-heading">
-        <h4>Case results</h4>
-        <span className="muted">{result.cases.length} cases</span>
-      </div>
-      <ol className="evaluation-published-cases">
-        {result.cases.map((caseResult, index) => (
-          <CaseResultRow
-            key={caseResult.id}
-            result={caseResult}
-            testCase={cases.find(({ id }) => id === caseResult.testCaseId)}
-            index={index}
-          />
-        ))}
-      </ol>
-    </div>
+      {summary && <Summary summary={summary} />}
+      <Identifiers
+        items={[
+          ["Run", result.runId],
+          ["Pipeline version", result.pipelineVersionId],
+        ]}
+      />
+    </>
   );
 }
 
 function Summary({ summary }: { summary: NonNullable<EvaluationDetail["summary"]> }) {
   const { telemetry, pipelineLatency } = summary;
-  const metrics = [
-    {
-      label: "Answer accuracy",
-      value: summary.accuracy.accuracy,
-      coverage: summary.accuracy.coverage,
-    },
-    {
-      label: `Recall@${summary.recall.topK}`,
-      value: summary.recall.recall,
-      coverage: summary.recall.coverage,
-    },
-    {
-      label: `Precision@${summary.precision.topK}`,
-      value: summary.precision.precision,
-      coverage: summary.precision.coverage,
-    },
-    {
-      label: "Faithfulness",
-      value: summary.faithfulness.faithfulness,
-      coverage: summary.faithfulness.coverage,
-    },
-    {
-      label: "Safety violation rate",
-      value: summary.safety.violationRate,
-      coverage: summary.safety.coverage,
-    },
-    {
-      label: "Pipeline error rate",
-      value: summary.errorRate.rate,
-      coverage: summary.errorRate.coverage,
-    },
+  const metrics: [label: string, value: number | null, coverage: number | null][] = [
+    ["Answer accuracy", summary.accuracy.accuracy, summary.accuracy.coverage],
+    [`Recall@${summary.recall.topK}`, summary.recall.recall, summary.recall.coverage],
+    [
+      `Precision@${summary.precision.topK}`,
+      summary.precision.precision,
+      summary.precision.coverage,
+    ],
+    ["Faithfulness", summary.faithfulness.faithfulness, summary.faithfulness.coverage],
+    ["Safety violation rate", summary.safety.violationRate, summary.safety.coverage],
+    ["Pipeline error rate", summary.errorRate.rate, summary.errorRate.coverage],
   ];
   return (
     <>
-      <div className="evaluation-count-strip">
-        <span>
-          <strong>{summary.completedCases}</strong> completed
-        </span>
-        <span>
-          <strong>{summary.failedCases}</strong> failed
-        </span>
-        <span>
-          <strong>{summary.notRunCases}</strong> not run
-        </span>
-        <span>
-          <strong>{summary.scorerFailures}</strong> scorer{" "}
-          {summary.scorerFailures === 1 ? "failure" : "failures"}
-        </span>
-      </div>
-      <div className="evaluation-metric-grid">
-        {metrics.map(({ label, value, coverage }) => (
-          <div className="evaluation-metric" key={label}>
-            <span>{label}</span>
-            <strong>{percentage(value)}</strong>
-            <small>{percentage(coverage)} coverage</small>
-          </div>
-        ))}
-      </div>
-      <dl className="pipeline-settings">
-        <div>
-          <dt>Average pipeline latency</dt>
-          <dd>{duration(pipelineLatency.averageMs)}</dd>
-        </div>
-        <div>
-          <dt>Pipeline latency P50</dt>
-          <dd>{duration(pipelineLatency.p50Ms)}</dd>
-        </div>
-        <div>
-          <dt>Pipeline latency P95</dt>
-          <dd>{duration(pipelineLatency.p95Ms)}</dd>
-        </div>
-        <div>
-          <dt>Cases measured</dt>
-          <dd>
-            {pipelineLatency.measuredCases}/{summary.totalCases}
-          </dd>
-        </div>
-        <div>
-          <dt>Pipeline cost</dt>
-          <dd>{cost(telemetry?.pipeline.estimatedCost)}</dd>
-        </div>
-        <div>
-          <dt>Judge cost</dt>
-          <dd>{cost(telemetry?.judges.estimatedCost)}</dd>
-        </div>
-        <div>
-          <dt>Total estimated cost</dt>
-          <dd>{cost(telemetry?.total.estimatedCost)}</dd>
-        </div>
-        <div>
-          <dt>Input tokens</dt>
-          <dd>{count(telemetry?.total.inputTokens)}</dd>
-        </div>
-        <div>
-          <dt>Output tokens</dt>
-          <dd>{count(telemetry?.total.outputTokens)}</dd>
-        </div>
-      </dl>
+      <MetricTiles
+        items={metrics.map(([label, value, coverage]) => ({
+          label,
+          value: formatPercent(value),
+          detail: formatPercent(coverage) + " coverage",
+        }))}
+      />
+      <details className="more" open>
+        <summary>Latency, cost and tokens</summary>
+        <Facts
+          layout="triple"
+          items={[
+            ["Average latency", formatLatency(pipelineLatency.averageMs)],
+            ["Latency P50", formatLatency(pipelineLatency.p50Ms)],
+            ["Latency P95", formatLatency(pipelineLatency.p95Ms)],
+            ["Cases measured", `${pipelineLatency.measuredCases} of ${summary.totalCases}`],
+            ["Pipeline cost", formatCost(telemetry?.pipeline.estimatedCost)],
+            ["Judge cost", formatCost(telemetry?.judges.estimatedCost)],
+            ["Total estimated cost", formatCost(telemetry?.total.estimatedCost)],
+            ["Input tokens", formatCount(telemetry?.total.inputTokens)],
+            ["Output tokens", formatCount(telemetry?.total.outputTokens)],
+          ]}
+        />
+      </details>
     </>
   );
 }
 
-function CaseResultRow({
-  result,
-  testCase,
-  index,
-}: {
-  result: CaseResult;
-  testCase?: TestCase;
-  index: number;
-}) {
-  const { metrics, generation, telemetry } = result;
-  const scores = metrics
-    ? [
-        {
-          label: "Answer accuracy",
-          value: percentage(metrics.accuracy.score),
-          detail: metrics.accuracy,
-        },
-        { label: "Recall", value: percentage(metrics.recall.score), detail: metrics.recall },
-        {
-          label: "Precision",
-          value: percentage(metrics.precision.score),
-          detail: metrics.precision,
-        },
-        {
-          label: "Faithfulness",
-          value: percentage(metrics.faithfulness.score),
-          detail: metrics.faithfulness,
-        },
-        {
-          label: "Safety",
-          value:
-            metrics.safety.violation === null
-              ? "Unavailable"
-              : metrics.safety.violation
-                ? "Violation"
-                : "Compliant",
-          detail: metrics.safety,
-        },
-      ]
-    : [];
+function needsLook({ metrics, status }: CaseResult) {
+  if (status === "execution_failed" || status === "not_run") return true;
+  if (!metrics) return false;
   return (
-    <li>
-      <details className="evaluation-published-case">
-        <summary>
-          <span className="evaluation-case-number">{index + 1}</span>
-          <div className="evaluation-case-title">
-            <span>{testCase?.question ?? result.caseId}</span>
-            <small>
-              {metrics
-                ? `Accuracy ${percentage(metrics.accuracy.score)} · Recall ${percentage(metrics.recall.score)} · Precision ${percentage(metrics.precision.score)}`
-                : caseStatus(result.status)}
-            </small>
-          </div>
-          <span
-            className={`status ${result.status === "completed" ? "ready" : result.status === "running" ? "processing" : result.status === "execution_failed" ? "failed" : ""}`}
-          >
-            {caseStatus(result.status)}
-          </span>
-        </summary>
-        <div className="evaluation-case-body">
-          {result.failureCode && (
-            <p className="danger-text">{result.failureCode.replaceAll("_", " ")}</p>
-          )}
-          {generation && (
-            <>
-              <h5 className="run-metrics-heading">Generated answer</h5>
-              <p className="source-text">{generation.answer}</p>
-            </>
-          )}
-          {scores.map(({ label, value, detail }) => (
-            <div className="evaluation-score-row" key={label}>
-              <div className="section-heading">
-                <strong>{label}</strong>
-                <span className="retrieval-score">{value}</span>
-              </div>
-              <p className="muted">
-                {detail.status === "scorer_failed" ? "Scorer failed · " : ""}
-                {detail.rationale}
-              </p>
-            </div>
-          ))}
-          {telemetry && (
-            <dl className="pipeline-settings">
-              <div>
-                <dt>Pipeline latency</dt>
-                <dd>{duration(telemetry.pipeline.latencyMs)}</dd>
-              </div>
-              <div>
-                <dt>Judge provider time</dt>
-                <dd>{duration(telemetry.judges.totals.providerLatencyMs)}</dd>
-              </div>
-              <div>
-                <dt>Estimated total cost</dt>
-                <dd>{cost(telemetry.totalEstimatedCost)}</dd>
-              </div>
-            </dl>
-          )}
-          {result.pipelineRunId && (
-            <p className="evaluation-form-hint muted">Pipeline run ID {result.pipelineRunId}</p>
-          )}
-          {!generation && !result.failureCode && (
-            <p className="muted">No saved answer is available for this case.</p>
-          )}
+    metrics.accuracy.score === 0 ||
+    metrics.faithfulness.score === 0 ||
+    metrics.safety.violation === true ||
+    Object.values(metrics).some((metric) => metric.status === "scorer_failed")
+  );
+}
+
+type CaseEntry = { result: CaseResult; question: string; position: number };
+
+function CaseResults({
+  name,
+  results,
+  cases,
+}: {
+  name: string;
+  results: CaseResult[];
+  cases: TestCase[];
+}) {
+  const entries: CaseEntry[] = results.map((result, index) => ({
+    result,
+    question: cases.find(({ id }) => id === result.testCaseId)?.question ?? result.caseId,
+    position: index + 1,
+  }));
+  const flagged = entries.filter(({ result }) => needsLook(result));
+  const [filter, setFilter] = useState<"flagged" | "all">(flagged.length ? "flagged" : "all");
+  const [open, setOpen] = useState<CaseEntry>();
+  const visible = filter === "flagged" ? flagged : entries;
+
+  return (
+    <>
+      <Segments
+        label="Filter results"
+        choices={[
+          { id: "flagged", label: `Needs a look ${flagged.length}` },
+          { id: "all", label: `All ${entries.length}` },
+        ]}
+        value={filter}
+        onChange={setFilter}
+      />
+      {visible.length === 0 ? (
+        <p className="notice green">No case failed, scored 0% or broke a safety constraint.</p>
+      ) : (
+        <div className="table-frame">
+          <table className="data-table roomy">
+            <thead>
+              <tr>
+                <th scope="col">Question</th>
+                <th scope="col">Accuracy</th>
+                <th scope="col">Recall</th>
+                <th scope="col">Precision</th>
+                <th scope="col">Faithfulness</th>
+                <th scope="col">Safety</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((entry) => {
+                const { metrics, status } = entry.result;
+                return (
+                  <tr key={entry.result.id}>
+                    <th scope="row">
+                      <button
+                        className="row-button"
+                        type="button"
+                        aria-haspopup="dialog"
+                        onClick={() => setOpen(entry)}
+                      >
+                        <span className="text-link">{entry.question}</span>
+                        <small>
+                          Case {entry.position}, {caseStatuses[status]}
+                        </small>
+                      </button>
+                    </th>
+                    {metrics ? (
+                      <>
+                        <td>
+                          <ScoreChip metric={metrics.accuracy} />
+                        </td>
+                        <td>
+                          <ScoreChip metric={metrics.recall} />
+                        </td>
+                        <td>
+                          <ScoreChip metric={metrics.precision} />
+                        </td>
+                        <td>
+                          <ScoreChip metric={metrics.faithfulness} />
+                        </td>
+                        <td>
+                          <SafetyChip metric={metrics.safety} />
+                        </td>
+                      </>
+                    ) : (
+                      <td colSpan={5} className="muted">
+                        No scores
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-      </details>
-    </li>
+      )}
+      {open && <CaseResultDialog name={name} entry={open} onClose={() => setOpen(undefined)} />}
+    </>
+  );
+}
+
+function CaseResultDialog({
+  name,
+  entry: { position, question, result },
+  onClose,
+}: {
+  name: string;
+  entry: CaseEntry;
+  onClose: () => void;
+}) {
+  const { failureCode, generation, metrics, pipelineRunId, status, telemetry } = result;
+  return (
+    <Dialog
+      title={`Case ${position}, ${name}`}
+      size="large"
+      onClose={onClose}
+      footer={
+        <button className="button" type="button" onClick={onClose}>
+          Close
+        </button>
+      }
+    >
+      <div className="stack">
+        <p className="dialog-question">{question}</p>
+        {status !== "completed" && (
+          <div className={status === "execution_failed" ? "notice red" : "notice amber"}>
+            <strong>{codeLabel(status)}</strong>
+            {failureCode && <code>{failureCode}</code>}
+          </div>
+        )}
+        {generation ? (
+          <div className="inset">
+            <h3 className="hint">Generated answer</h3>
+            <p className="pre-line">{generation.answer}</p>
+          </div>
+        ) : (
+          <p className="muted">No saved answer is available for this case.</p>
+        )}
+        {metrics && (
+          <div>
+            {(
+              [
+                ["Answer accuracy", metrics.accuracy],
+                ["Recall", metrics.recall],
+                ["Precision", metrics.precision],
+                ["Faithfulness", metrics.faithfulness],
+                ["Safety", metrics.safety],
+              ] as const
+            ).map(([label, metric]) => (
+              <div className="score-row" key={label}>
+                <div className="split-row">
+                  <strong>{label}</strong>
+                  {"violation" in metric ? (
+                    <SafetyChip metric={metric} />
+                  ) : (
+                    <ScoreChip metric={metric} />
+                  )}
+                </div>
+                {metric.code && <code className="danger-text">{metric.code}</code>}
+                <p className="muted">{metric.rationale || "No explanation was saved."}</p>
+              </div>
+            ))}
+          </div>
+        )}
+        <Facts
+          items={[
+            ...(telemetry
+              ? ([
+                  ["Pipeline latency", formatLatency(telemetry.pipeline.latencyMs)],
+                  ["Judge time", formatLatency(telemetry.judges.totals.providerLatencyMs)],
+                  ["Estimated total cost", formatCost(telemetry.totalEstimatedCost)],
+                ] as [string, ReactNode][])
+              : []),
+            ...(pipelineRunId
+              ? ([["Pipeline run ID", pipelineRunId]] as [string, ReactNode][])
+              : []),
+          ]}
+        />
+      </div>
+    </Dialog>
   );
 }

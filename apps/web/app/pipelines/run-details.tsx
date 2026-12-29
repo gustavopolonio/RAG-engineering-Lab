@@ -1,43 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { request } from "../knowledge-base/api";
-import { LoadError } from "../knowledge-base/feedback";
-import { messageFor } from "../knowledge-base/use-api";
+import { useResource } from "../knowledge-base/use-api";
 import { RankedMatches } from "../retrieval/ranked-matches";
-import type { SearchResult } from "../retrieval/types";
-import { RunMetrics, type GenerationMetrics } from "./run-metrics";
-import type { Citation } from "./types";
+import { Facts, PanelHeading, Segments } from "../ui/display";
+import { Busy, Chip, LoadError } from "../ui/feedback";
+import { codeLabel, formatCost, formatCount, formatDuration } from "../ui/format";
+import { MetricTiles } from "../ui/metric-tiles";
+import {
+  indexUnavailable,
+  isInsufficient,
+  RunAnswer,
+  RunContext,
+  showContextSource,
+  type SavedRetrieval,
+  type SavedRunDetails,
+} from "./run-evidence";
 
-type SavedRetrieval = {
-  status: StageStatus;
-  reasonCode: string | null;
-  settings: { metric: "cosine"; topK: number; minSimilarity?: number } | null;
-  matchCount: number | null;
-  matches: SearchResult["matches"] | null;
-};
-
-type StageStatus = "pending" | "running" | "completed" | "failed" | "skipped" | "unavailable";
-
-type ContextSource = Citation & { content: string };
-type SavedGeneration = {
-  status: StageStatus;
-  reasonCode: string | null;
-  result: {
-    status: "answered" | "insufficient_evidence";
-    answer: string;
-    citations: Citation[];
-    telemetry?: GenerationMetrics;
-  } | null;
-};
-
-export type SavedRunDetails = {
-  indexVersionId: string;
-  durationMs: number | null;
-  retrieval: SavedRetrieval;
-  context: { status: StageStatus; reasonCode: string | null; sources: ContextSource[] | null };
-  generation: SavedGeneration;
-};
+type EvidenceView = "context" | "chunks" | "trace";
 
 export function PipelineRunDetails({
   path,
@@ -52,138 +32,115 @@ export function PipelineRunDetails({
   query: string;
   failed: boolean;
 }) {
-  const [state, setState] = useState<SavedRunDetails | { error: string }>();
-  const [revision, setRevision] = useState(0);
+  const { resource, refresh } = useResource<SavedRunDetails>(path);
+  const [view, setView] = useState<EvidenceView>("context");
+  const [cited, setCited] = useState<{ sourceId: string }>();
 
   useEffect(() => {
-    const controller = new AbortController();
-    void request<SavedRunDetails>(path, { signal: controller.signal }).then(
-      (result) => {
-        if (!controller.signal.aborted) setState(result);
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) setState({ error: messageFor(error) });
-      },
-    );
-    return () => controller.abort();
-  }, [path, revision]);
+    if (cited) showContextSource(runId, cited.sourceId);
+  }, [cited, runId]);
 
-  if (!state) {
+  if (!resource) return <Busy>Loading saved run details…</Busy>;
+  if (resource.error !== undefined) {
     return (
-      <p className="muted" role="status">
-        Loading saved run details…
-      </p>
-    );
-  }
-  if ("error" in state) {
-    return (
-      <LoadError
-        message={state.error}
-        retry={() => {
-          setState(undefined);
-          setRevision((value) => value + 1);
-        }}
-      />
-    );
-  }
-
-  return (
-    <>
-      {failed ? (
-        <p className="muted">
+      <>
+        <LoadError message={resource.error} retry={refresh} />
+        <p className="hint">
           Run ID <code>{runId}</code>
         </p>
-      ) : (
-        <RunAnswer
-          generation={state.generation}
-          sources={state.context.sources}
-          runId={runId}
-          description={`Version ${versionNumber} · ${query}`}
-        />
-      )}
-      <RunMetrics
-        durationMs={state.durationMs}
-        generationStatus={state.generation.status}
-        telemetry={state.generation.result?.telemetry}
-      />
-      <RunRetrieval indexVersionId={state.indexVersionId} retrieval={state.retrieval} />
-      <RunContext sources={state.context.sources} runId={runId} />
-    </>
-  );
-}
+      </>
+    );
+  }
 
-function contextAnchor(runId: string, sourceId: string) {
-  return `run-${runId}-source-${sourceId}`;
-}
-
-export function RunAnswer({
-  generation,
-  sources,
-  runId,
-  description,
-}: {
-  generation: SavedGeneration;
-  sources: ContextSource[] | null;
-  runId: string;
-  description?: string;
-}) {
-  const { result } = generation;
-  const skipped = generation.status === "skipped" && generation.reasonCode === "EMPTY_CONTEXT";
-  const insufficient = skipped || result?.status === "insufficient_evidence";
-  const bySourceId = new Map(sources?.map(({ sourceId, chunkId }) => [sourceId, chunkId]));
+  const { context, durationMs, generation, indexVersionId, retrieval } = resource.value;
+  const unavailable = generation.reasonCode === indexUnavailable;
+  const insufficient = isInsufficient(generation);
+  const telemetry = generation.result?.telemetry;
 
   return (
-    <section className="retrieval-card pipeline-card" aria-labelledby="pipeline-answer-heading">
-      <h3 id="pipeline-answer-heading">{insufficient ? "Insufficient evidence" : "Answer"}</h3>
-      {description && <p className="muted">{description}</p>}
-      {result && <p className="playground-answer">{result.answer}</p>}
-      {skipped && !result && (
-        <p className="muted">There were no context passages to support an answer.</p>
-      )}
-      {!result && !skipped && (
-        <p className="muted">
-          {generation.reasonCode === "INDEX_VERSION_UNAVAILABLE"
-            ? "A source was deleted from this run’s index. The saved answer is unavailable."
-            : "A saved answer is unavailable for this run."}
-        </p>
-      )}
-      {!!result?.citations.length && (
-        <div>
-          <h4 className="run-citations-heading">Citations</h4>
-          <ul className="run-citations">
-            {result.citations.map(({ sourceId, filename, chunkId }) => {
-              const label = `${sourceId} · ${filename}`;
-              return (
-                <li key={sourceId}>
-                  {bySourceId.get(sourceId) === chunkId ? (
-                    <a href={`#${contextAnchor(runId, sourceId)}`}>{label}</a>
-                  ) : (
-                    label
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+    <div className="columns">
+      <section className="panel wide-answer" aria-label="Answer">
+        <PanelHeading
+          title={insufficient ? "Insufficient evidence" : "Answer"}
+          aside={
+            failed ? (
+              <Chip tone="red">Failed</Chip>
+            ) : unavailable || !(generation.result || insufficient) ? (
+              <Chip tone="red">Unavailable</Chip>
+            ) : insufficient ? (
+              <Chip tone="amber">Abstained</Chip>
+            ) : (
+              <Chip tone="green">Answered</Chip>
+            )
+          }
+        >
+          Version {versionNumber}, “{query}”
+        </PanelHeading>
+        <div className="stack">
+          <RunAnswer
+            generation={generation}
+            sources={context.sources}
+            onCite={(sourceId) => {
+              setView("context");
+              setCited({ sourceId });
+            }}
+          />
+          <MetricTiles
+            items={[
+              { label: "Run duration", value: formatDuration(durationMs) },
+              ...(generation.status === "skipped"
+                ? []
+                : [
+                    { label: "Generation time", value: formatDuration(telemetry?.latencyMs) },
+                    { label: "Input tokens", value: formatCount(telemetry?.inputTokens) },
+                    { label: "Output tokens", value: formatCount(telemetry?.outputTokens) },
+                    { label: "Estimated cost", value: formatCost(telemetry?.estimatedCost) },
+                  ]),
+            ]}
+          />
+          {generation.status === "skipped" && (
+            <p className="muted">Generation was skipped for this run.</p>
+          )}
+          <p className="hint">
+            Run ID <code>{runId}</code>
+          </p>
         </div>
-      )}
-      <p className="muted">
-        Run ID <code>{runId}</code>
-      </p>
-    </section>
+      </section>
+      <section className="panel stack" aria-label="Evidence">
+        <Segments<EvidenceView>
+          label="Evidence view"
+          choices={[
+            { id: "context", label: "Sent to model" },
+            { id: "chunks", label: "All retrieved" },
+            { id: "trace", label: "Retrieval trace" },
+          ]}
+          value={view}
+          onChange={setView}
+        />
+        {view === "context" && (
+          <RunContext
+            sources={context.sources}
+            citations={generation.result?.citations}
+            selectedId={cited?.sourceId}
+            runId={runId}
+          />
+        )}
+        {view === "chunks" &&
+          (retrieval.matches?.length ? (
+            <RankedMatches matches={retrieval.matches} />
+          ) : (
+            <p className="notice">{retrievalMessage(retrieval)}</p>
+          ))}
+        {view === "trace" && (
+          <RetrievalTrace indexVersionId={indexVersionId} retrieval={retrieval} />
+        )}
+      </section>
+    </div>
   );
 }
 
-const retrievalStatus = {
-  pending: "Pending",
-  running: "Running",
-  completed: "Completed",
-  failed: "Failed",
-  skipped: "Skipped",
-  unavailable: "Unavailable",
-} satisfies Record<StageStatus, string>;
-
 function retrievalMessage({ matches, reasonCode, status }: SavedRetrieval) {
-  if (reasonCode === "INDEX_VERSION_UNAVAILABLE") {
+  if (reasonCode === indexUnavailable) {
     return "A source was deleted from this run’s index. The saved retrieval results are unavailable.";
   }
   if (reasonCode === "PIPELINE_RUN_INTERRUPTED") return "The pipeline run was interrupted.";
@@ -193,97 +150,39 @@ function retrievalMessage({ matches, reasonCode, status }: SavedRetrieval) {
   if (matches.length === 0) return "No chunks matched this run.";
 }
 
-function RunRetrieval({
+function RetrievalTrace({
   indexVersionId,
   retrieval,
 }: {
   indexVersionId: string;
   retrieval: SavedRetrieval;
 }) {
-  const { matches, matchCount, settings, status } = retrieval;
+  const { matchCount, reasonCode, settings, status } = retrieval;
   const message = retrievalMessage(retrieval);
-
   return (
-    <section
-      className="retrieval-card pipeline-card retrieval-results"
-      aria-labelledby="run-retrieval-heading"
-    >
-      <h4 id="run-retrieval-heading">Retrieval trace</h4>
-      <dl className="pipeline-settings">
-        <div>
-          <dt>Index version</dt>
-          <dd>{indexVersionId}</dd>
-        </div>
-        <div>
-          <dt>Similarity metric</dt>
-          <dd>{settings?.metric === "cosine" ? "Cosine similarity" : "Unavailable"}</dd>
-        </div>
-        <div>
-          <dt>Top K</dt>
-          <dd>{settings?.topK ?? "Unavailable"}</dd>
-        </div>
-        <div>
-          <dt>Minimum similarity</dt>
-          <dd>{settings ? (settings.minSimilarity ?? "No cutoff") : "Unavailable"}</dd>
-        </div>
-        <div>
-          <dt>Matches returned</dt>
-          <dd>{matchCount ?? "Unavailable"}</dd>
-        </div>
-        <div>
-          <dt>Retrieval status</dt>
-          <dd>{retrievalStatus[status]}</dd>
-        </div>
-      </dl>
-      {message && <p className="muted">{message}</p>}
-      {retrieval.reasonCode && (
+    <>
+      <Facts
+        items={[
+          ["Retrieval status", codeLabel(status)],
+          ["Matches returned", matchCount ?? "Unavailable"],
+          ["Index version", indexVersionId],
+          [
+            "Similarity metric",
+            settings?.metric === "cosine" ? "Cosine similarity" : "Unavailable",
+          ],
+          ["Top K", settings?.topK ?? "Unavailable"],
+          [
+            "Minimum similarity",
+            settings ? (settings.minSimilarity ?? "No cutoff") : "Unavailable",
+          ],
+        ]}
+      />
+      {message && <p className="notice">{message}</p>}
+      {reasonCode && (
         <p className="muted">
-          Reason code <code>{retrieval.reasonCode}</code>
+          Reason code <code>{reasonCode}</code>
         </p>
       )}
-      {!!matches?.length && (
-        <>
-          <h5 className="run-citations-heading">Retrieved chunks</h5>
-          <RankedMatches matches={matches} />
-        </>
-      )}
-    </section>
-  );
-}
-
-export function RunContext({ sources, runId }: { sources: ContextSource[] | null; runId: string }) {
-  return (
-    <section
-      className="retrieval-card pipeline-card retrieval-results"
-      aria-labelledby="run-context-heading"
-    >
-      <h4 id="run-context-heading">Model context</h4>
-      {sources === null && (
-        <p className="muted">Saved model context is unavailable for this run.</p>
-      )}
-      {sources?.length === 0 && <p className="muted">No passages were sent to the model.</p>}
-      {!!sources?.length && (
-        <ol>
-          {sources.map(({ sourceId, filename, startByte, endByte, content }) => (
-            <li
-              key={sourceId}
-              id={contextAnchor(runId, sourceId)}
-              className="retrieval-card retrieval-match run-context-source"
-              tabIndex={-1}
-            >
-              <div className="retrieval-match-heading">
-                <h5>
-                  {sourceId} · {filename}
-                </h5>
-                <span className="muted">
-                  Bytes [{startByte}, {endByte})
-                </span>
-              </div>
-              <pre className="source-text">{content}</pre>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
+    </>
   );
 }

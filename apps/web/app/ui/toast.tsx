@@ -26,10 +26,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setNotifications((current) => current.filter((notification) => notification.id !== id));
   }, []);
 
+  const viewport = useRef<HTMLDivElement>(null);
+  const newest = notifications.at(-1)?.id;
+
+  useEffect(() => {
+    const element = viewport.current;
+    if (!element || newest === undefined) return;
+    // Reopening moves the popover above any dialog opened since the last notification.
+    element.showPopover();
+    return () => element.hidePopover();
+  }, [newest]);
+
   return (
     <ToastContext.Provider value={notify}>
       {children}
-      <div className="toast-viewport">
+      <div ref={viewport} className="toast-viewport" popover="manual">
         {notifications.map((notification) => (
           <Toast key={notification.id} notification={notification} dismiss={dismiss} />
         ))}

@@ -1,172 +1,157 @@
-import { useState, type FormEvent } from "react";
-import { LoadError } from "../knowledge-base/feedback";
-import { NameForm } from "../knowledge-base/name-form";
-import type { ChunkingOptions, PipelineVersion } from "./types";
-
-export function chunkingSummary(settings: ChunkingOptions[]) {
-  const pairs = settings.map(
-    ({ sizeTokens, overlapTokens }) => `${sizeTokens} tokens, ${overlapTokens} overlap`,
-  );
-  return [...new Set(pairs)].join(" · ") || "Unavailable";
-}
+import Link from "next/link";
+import { useProjectIndexes } from "../retrieval/use-project-indexes";
+import { Facts, PanelHeading } from "../ui/display";
+import { formatCount, formatDate, modelLabel } from "../ui/format";
+import type { PipelineVersion } from "./types";
+import { describeChanges, minimumSimilarity, versionChunking } from "./versions";
 
 export function VersionHistory({
   versions,
   selectedId,
   onSelect,
-  loading,
-  error,
-  retry,
-  pipelineName,
+  projectPath,
+  playgroundHref,
   onDuplicate,
-  duplicatePending,
 }: {
   versions: PipelineVersion[];
   selectedId: string;
   onSelect: (id: string) => void;
-  loading: boolean;
-  error?: string;
-  retry: () => void;
-  pipelineName: string;
-  onDuplicate: (versionId: string, name: string) => void;
-  duplicatePending: boolean;
+  projectPath: string;
+  playgroundHref: (versionId: string) => string;
+  onDuplicate: (version: PipelineVersion) => void;
 }) {
   const selected = versions.find(({ id }) => id === selectedId) ?? versions[0];
+  const previous = versions
+    .filter(({ version }) => version < selected.version)
+    .reduce<PipelineVersion | undefined>(
+      (latest, item) => (latest && latest.version > item.version ? latest : item),
+      undefined,
+    );
 
   return (
-    <section className="retrieval-card pipeline-card" aria-labelledby="pipeline-history-heading">
-      <h3 id="pipeline-history-heading">Published versions</h3>
-      {error && <LoadError message={error} retry={retry} />}
-      {loading && !selected && <p role="status">Loading versions…</p>}
-      {!loading && !error && !selected && <p className="muted">No versions published yet.</p>}
-      {selected && (
-        <>
-          <div className="retrieval-field">
-            <label htmlFor="pipeline-version">Version</label>
-            <select
-              id="pipeline-version"
-              value={selected.id}
-              onChange={(event) => onSelect(event.target.value)}
-              disabled={duplicatePending}
-            >
-              {versions.map(({ id, version, createdAt }) => (
-                <option key={id} value={id}>
-                  Version {version} · {new Date(createdAt).toLocaleString()}
-                </option>
-              ))}
-            </select>
-          </div>
-          <VersionDetails version={selected} />
-          {selected.indexVersionId && (
-            <DuplicateVersionForm
-              key={selected.id}
-              version={selected.version}
-              pipelineName={pipelineName}
-              pending={duplicatePending}
-              onDuplicate={(name) => onDuplicate(selected.id, name)}
-            />
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
-function DuplicateVersionForm({
-  version,
-  pipelineName,
-  pending,
-  onDuplicate,
-}: {
-  version: number;
-  pipelineName: string;
-  pending: boolean;
-  onDuplicate: (name: string) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
-    if (name) onDuplicate(name);
-  }
-
-  return (
-    <div className="retrieval-form">
-      <button
-        className="button"
-        type="button"
-        aria-expanded={editing}
-        disabled={pending}
-        onClick={() => setEditing(!editing)}
-      >
-        {editing ? "Cancel duplication" : `Duplicate version ${version}`}
-      </button>
-      {editing && (
-        <NameForm
-          label="New pipeline name"
-          value={`${pipelineName} copy`}
-          submit="Duplicate pipeline"
-          pending={pending}
-          onSubmit={submit}
-        />
-      )}
+    <div className="columns">
+      <div className="table-frame wide">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Version</th>
+              <th scope="col">Top K</th>
+              <th scope="col">Chunking</th>
+              <th scope="col">Generation model</th>
+            </tr>
+          </thead>
+          <tbody>
+            {versions.map((version) => (
+              <tr key={version.id} className={version === selected ? "selected" : undefined}>
+                <th scope="row">
+                  <button
+                    className="row-button"
+                    type="button"
+                    aria-pressed={version === selected}
+                    onClick={() => onSelect(version.id)}
+                  >
+                    Version {version.version}
+                    <small>{formatDate(version.createdAt)}</small>
+                  </button>
+                </th>
+                <td>{version.configuration.retrieval?.topK ?? "Unavailable"}</td>
+                <td>{versionChunking(version.configuration)}</td>
+                <td>{modelLabel(version.configuration.generation?.model)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <VersionDetails
+        version={selected}
+        changes={describeChanges(selected, previous)}
+        projectPath={projectPath}
+        playgroundHref={playgroundHref(selected.id)}
+        onDuplicate={() => onDuplicate(selected)}
+      />
     </div>
   );
 }
 
-function VersionDetails({ version }: { version: PipelineVersion }) {
-  const { embedding, chunking, generation, prompt, retrieval } = version.configuration;
+function VersionDetails({
+  version,
+  changes,
+  projectPath,
+  playgroundHref,
+  onDuplicate,
+}: {
+  version: PipelineVersion;
+  changes: string;
+  projectPath: string;
+  playgroundHref: string;
+  onDuplicate: () => void;
+}) {
+  const indexes = useProjectIndexes(projectPath);
+  const { configuration, indexVersionId } = version;
+  const { embedding, generation, prompt, retrieval } = configuration;
+  const source = indexVersionId ? indexes.get(indexVersionId) : undefined;
+
   return (
-    <>
-      <dl className="pipeline-settings">
-        <div>
-          <dt>Index version</dt>
-          <dd>{version.indexVersionId ?? "Unbound"}</dd>
-        </div>
-        {embedding && (
+    <section className="panel" aria-label="Version details">
+      <PanelHeading title={`Version ${version.version}`}>
+        Published {formatDate(version.createdAt)}
+      </PanelHeading>
+      <div className="stack">
+        <Facts
+          items={[
+            ["Knowledge base", source?.knowledgeBase ?? (indexVersionId ? "Unavailable" : "None")],
+            [
+              "Index version",
+              !indexVersionId ? (
+                "Unbound"
+              ) : (
+                <span title={indexVersionId}>
+                  {source
+                    ? `${formatDate(source.index.createdAt)} (${indexVersionId.slice(0, 8)})`
+                    : indexVersionId}
+                </span>
+              ),
+            ],
+            [
+              "Embedding",
+              embedding
+                ? `${embedding.model}, ${formatCount(embedding.dimensions)} dimensions`
+                : "Unavailable",
+            ],
+            ["Chunking", versionChunking(configuration)],
+            ["Top K", retrieval?.topK ?? "Unavailable"],
+            ["Minimum similarity", minimumSimilarity(configuration)],
+            ["Generation model", modelLabel(generation?.model)],
+            [
+              "Prompt",
+              prompt
+                ? `${prompt.customInstructions ? "Custom instructions" : "Default grounding"}, v${prompt.version}`
+                : "Unavailable",
+            ],
+          ]}
+        />
+        {prompt?.customInstructions && (
           <div>
-            <dt>Embedding</dt>
-            <dd>
-              {embedding.model} · {embedding.dimensions} dimensions
-            </dd>
+            <h3 className="hint">Custom instructions</h3>
+            <pre className="source-text">{prompt.customInstructions}</pre>
           </div>
         )}
-        {chunking && (
-          <div>
-            <dt>Chunking</dt>
-            <dd>{chunkingSummary("variants" in chunking ? chunking.variants : [chunking])}</dd>
+        <p className="inset">{changes}</p>
+        {indexVersionId ? (
+          <div className="button-row">
+            <Link className="button primary" href={playgroundHref}>
+              Try in Playground
+            </Link>
+            <button className="button" type="button" onClick={onDuplicate}>
+              Duplicate
+            </button>
           </div>
+        ) : (
+          <p className="notice amber">
+            This version has no index, so it can’t be run or duplicated.
+          </p>
         )}
-        {generation && (
-          <div>
-            <dt>Generation model</dt>
-            <dd>{generation.model}</dd>
-          </div>
-        )}
-        {retrieval && (
-          <div>
-            <dt>Top K</dt>
-            <dd>{retrieval.topK}</dd>
-          </div>
-        )}
-        {retrieval && (
-          <div>
-            <dt>Minimum similarity</dt>
-            <dd>{retrieval.minSimilarity ?? "No cutoff"}</dd>
-          </div>
-        )}
-        {prompt && (
-          <div>
-            <dt>Prompt</dt>
-            <dd>
-              {prompt.customInstructions ? "Custom instructions" : "Default grounding instructions"}{" "}
-              · v{prompt.version}
-            </dd>
-          </div>
-        )}
-      </dl>
-      {prompt?.customInstructions && <pre className="source-text">{prompt.customInstructions}</pre>}
-    </>
+      </div>
+    </section>
   );
 }

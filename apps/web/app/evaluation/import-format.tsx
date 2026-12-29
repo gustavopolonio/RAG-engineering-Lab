@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Segments } from "../ui/display";
 import { useToast } from "../ui/toast";
 
 const question = "What is the standard return window?";
@@ -124,22 +125,19 @@ function JsonCode({ value }: { value: object }) {
     /("(?:\\.|[^"\\])*"\s*:|"(?:\\.|[^"\\])*"|\b(?:true|false|null|-?\d+)\b)/g,
   );
   return (
-    <pre className="import-json-code" tabIndex={0}>
+    <pre className="json-code" tabIndex={0}>
       <code>
         {tokens.map((token, index) => {
           if (token.startsWith('"')) {
             return (
-              <span
-                key={index}
-                className={token.trimEnd().endsWith(":") ? "import-json-key" : "import-json-string"}
-              >
+              <span key={index} className={token.trimEnd().endsWith(":") ? "key" : "string"}>
                 {token}
               </span>
             );
           }
           if (/^(?:true|false|null|-?\d+)$/.test(token)) {
             return (
-              <span key={index} className="import-json-value">
+              <span key={index} className="value">
                 {token}
               </span>
             );
@@ -169,44 +167,28 @@ export function ImportFormatReference() {
   }
 
   return (
-    <section className="import-reference" aria-labelledby="import-reference-heading">
-      <div>
-        <h4 id="import-reference-heading">JSON format reference</h4>
-        <p className="muted">
-          The root object contains a nonempty <code>cases</code> array. Each case requires a
-          nonblank question. All other case fields are optional.
+    <details className="more">
+      <summary>JSON format reference</summary>
+      <div className="stack">
+        <p>
+          The root object contains a nonempty <code>cases</code> array. Each case needs a nonblank
+          question. Every other field is optional.
         </p>
-      </div>
-      <div className="import-example">
-        <div className="import-example-header">
-          <div className="import-example-switcher" role="group" aria-label="JSON examples">
-            {examples.map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={exampleId === id}
-                onClick={() => setExampleId(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <button
-            className="button import-copy-button"
-            type="button"
-            onClick={() => void copyExample()}
-          >
+        <div className="split-row">
+          <Segments
+            label="JSON examples"
+            choices={examples}
+            value={exampleId}
+            onChange={setExampleId}
+          />
+          <button className="button" type="button" onClick={() => void copyExample()}>
             Copy JSON
           </button>
         </div>
         <JsonCode value={example.value} />
-        <p className="import-example-caption">{example.description}</p>
-      </div>
-
-      <div>
-        <h5 className="import-reference-subheading">Case fields</h5>
-        <div className="import-field-scroll">
-          <table className="import-field-table">
+        <p className="muted">{example.description}</p>
+        <div className="table-frame">
+          <table className="data-table">
             <thead>
               <tr>
                 <th scope="col">Field</th>
@@ -219,7 +201,7 @@ export function ImportFormatReference() {
                 <tr key={field.name}>
                   <th scope="row">
                     <code>{field.name}</code>
-                    {field.required && <span className="import-required">Required</span>}
+                    {field.required && <small>Required</small>}
                   </th>
                   <td>
                     <code>{field.type}</code>
@@ -230,29 +212,25 @@ export function ImportFormatReference() {
             </tbody>
           </table>
         </div>
-        <p className="import-reference-note">
+        <p>
           Use either <code>expectedRelevantSourceIds</code> or <code>expectedRelevantSources</code>{" "}
-          for a case. Omission or <code>null</code> means unlabeled. An empty array <code>[]</code>{" "}
-          explicitly expects zero relevant sources. Additional fields are rejected.
+          for a case. Leaving it out or using <code>null</code> means unlabeled. An empty array{" "}
+          <code>[]</code> expects no relevant sources. Additional fields are rejected.
         </p>
-      </div>
-
-      <details className="import-scoring-reference">
-        <summary>Scoring configuration options</summary>
-        <p className="muted">
+        <h3>Scoring options</h3>
+        <p>
           Set <code>scoringConfig</code> to one of these objects. Omit it or use <code>null</code>{" "}
-          to leave answer accuracy unconfigured.
+          to leave answer accuracy unscored.
         </p>
-        <div className="import-scoring-examples">
-          {scoringExamples.map(({ name, description, value }) => (
-            <section key={name}>
-              <h6>{name}</h6>
-              <p className="muted">{description}</p>
-              <JsonCode value={value} />
-            </section>
-          ))}
-        </div>
-      </details>
-    </section>
+        {scoringExamples.map(({ name, description, value }) => (
+          <div className="stack tight" key={name}>
+            <p>
+              <strong>{name}.</strong> {description}
+            </p>
+            <JsonCode value={value} />
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }

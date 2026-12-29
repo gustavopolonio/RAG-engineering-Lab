@@ -1,10 +1,14 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { ApiRequestError, jsonRequest, request } from "../knowledge-base/api";
-import { LoadError } from "../knowledge-base/feedback";
-import { useAction, useCollection } from "../knowledge-base/use-api";
+import { useAction, useCollection, useNestedCollection } from "../knowledge-base/use-api";
 import type { Pipeline, PipelineVersion } from "../pipelines/types";
+import { Facts, PanelHeading } from "../ui/display";
+import { Busy, EmptyState, LoadError } from "../ui/feedback";
+import { formatDate, modelLabel, plural } from "../ui/format";
+import { readRunOptions, RunOptions } from "./run-options";
 import { RunResults } from "./run-results";
 import type {
   DatasetVersion,
@@ -14,33 +18,53 @@ import type {
   TestCase,
 } from "./types";
 
+type RunRequest = {
+  pipelineId: string;
+  pipelineVersionId: string;
+  judgeModel: string;
+  concurrency: number;
+};
+
 export function EvaluationRunPanel({
   dataset,
   version,
+  versionPicker,
   cases,
   projectPath,
+  pagePath,
 }: {
   dataset: EvaluationDataset;
   version: DatasetVersion;
+  versionPicker?: ReactNode;
   cases: TestCase[];
   projectPath: string;
+  pagePath: string;
 }) {
-  const pipelinesPath = projectPath + "/pipelines";
   const evaluationsPath = projectPath + "/evaluations";
-  const { collection: pipelines, refresh: refreshPipelines } =
-    useCollection<Pipeline>(pipelinesPath);
+  const pipelines = useNestedCollection<Pipeline, PipelineVersion>(
+    projectPath + "/pipelines",
+    "versions",
+  );
   const { collection: history, refresh: refreshHistory } =
     useCollection<EvaluationRun>(evaluationsPath);
-  const [pipelineId, setPipelineId] = useState("");
   const [runId, setRunId] = useState("");
   const [resultRevision, setResultRevision] = useState(0);
   const action = useAction();
-  const pipeline = pipelines?.items.find(({ id }) => id === pipelineId) ?? pipelines?.items[0];
   const runs = (history?.items ?? []).filter((run) => run.datasetVersionId === version.id);
   const selectedRunId = runId || runs[0]?.runId;
 
-  function evaluate(pipelineVersionId: string, judgeModel: string, concurrency: number) {
-    if (!pipeline) return;
+  function pipelineName({ pipelineId, pipelineVersionId }: EvaluationRun) {
+    const group = pipelines.collection?.items.find(({ parent }) => parent.id === pipelineId);
+    const number = group?.items.find(({ id }) => id === pipelineVersionId)?.version;
+    return (group?.parent.name ?? "Pipeline") + (number ? " v" + number : "");
+  }
+
+  function refreshResults() {
+    refreshHistory();
+    setResultRevision((value) => value + 1);
+  }
+
+  function evaluate(options: RunRequest) {
     void action.run("evaluate", async () => {
       try {
         const result = await request<EvaluationDetail>(
@@ -48,10 +72,7 @@ export function EvaluationRunPanel({
           jsonRequest("POST", {
             datasetId: dataset.id,
             datasetVersionId: version.id,
-            pipelineId: pipeline.id,
-            pipelineVersionId,
-            judgeModel,
-            concurrency,
+            ...options,
           }),
         );
         setRunId(result.runId);
@@ -65,206 +86,171 @@ export function EvaluationRunPanel({
         }
         throw error;
       } finally {
-        refreshHistory();
-        setResultRevision((value) => value + 1);
+        refreshResults();
       }
     });
   }
 
+  const selectedRun = runs.find((run) => run.runId === selectedRunId);
+
   return (
-    <div className="evaluation-run-panel">
-      <section
-        className="retrieval-card pipeline-card"
-        aria-labelledby="evaluation-execute-heading"
-      >
-        <div className="section-heading">
-          <div>
-            <h3 id="evaluation-execute-heading">Run evaluation</h3>
-            <p className="muted">
-              Dataset v{version.version} · {cases.length} {cases.length === 1 ? "case" : "cases"}
-            </p>
-          </div>
-        </div>
-        {pipelines?.error && <LoadError message={pipelines.error} retry={refreshPipelines} />}
-        {!pipelines && (
-          <p className="muted" role="status">
-            Loading pipelines…
+    <div className="columns">
+      <section className="panel" aria-label="Run evaluation">
+        <PanelHeading title="Run evaluation">
+          Dataset version {version.version}, {plural(cases.length, "case")}.
+        </PanelHeading>
+        <div className="stack">
+          {versionPicker}
+          {!pipelines.collection && <Busy>Loading pipelines…</Busy>}
+          {pipelines.collection?.error && (
+            <LoadError message={pipelines.collection.error} retry={pipelines.refresh} />
+          )}
+          {pipelines.collection &&
+            !pipelines.collection.error &&
+            (pipelines.collection.items.length ? (
+              <RunForm
+                pipelines={pipelines.collection.items}
+                pending={!!action.pending}
+                caseCount={cases.length}
+                onEvaluate={evaluate}
+              />
+            ) : (
+              <div className="notice">
+                <span>Create and publish a pipeline before running an evaluation.</span>
+                <Link className="text-link" href={pagePath + "/pipelines"}>
+                  Open pipelines
+                </Link>
+              </div>
+            ))}
+          {action.pending && (
+            <Busy>Evaluating test cases. The batch may take several minutes.</Busy>
+          )}
+          <p className="muted">
+            To compare several versions,{" "}
+            <Link className="text-link" href={pagePath + "/experiments"}>
+              create an experiment
+            </Link>
+            .
           </p>
-        )}
-        {pipelines && !pipelines.error && !pipeline && (
-          <p className="muted">Create and publish a pipeline before running an evaluation.</p>
-        )}
-        {pipeline && (
-          <>
-            <label className="retrieval-field">
-              Pipeline
-              <select
-                value={pipeline.id}
-                disabled={!!action.pending}
-                onChange={(event) => setPipelineId(event.target.value)}
-              >
-                {pipelines?.items.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <RunForm
-              key={pipeline.id}
-              versionsPath={pipelinesPath + "/" + encodeURIComponent(pipeline.id) + "/versions"}
-              pending={!!action.pending}
-              caseCount={cases.length}
-              onEvaluate={evaluate}
-            />
-          </>
-        )}
-        {action.pending && (
-          <div className="notice evaluation-progress" role="status">
-            <span className="evaluation-spinner" aria-hidden="true" />
-            Evaluating test cases. The batch may take several minutes.
-          </div>
-        )}
+        </div>
       </section>
-      <section
-        className="retrieval-card pipeline-card"
-        aria-labelledby="evaluation-history-heading"
-      >
-        <div className="section-heading">
-          <h3 id="evaluation-history-heading">Run history</h3>
-          <button className="text-button" type="button" onClick={refreshHistory}>
-            Refresh history
-          </button>
-        </div>
-        {!history && (
-          <p role="status" className="muted">
-            Loading evaluation history…
-          </p>
-        )}
+      <div className="wider stack">
+        {!history && <Busy>Loading evaluation history…</Busy>}
         {history?.error && <LoadError message={history.error} retry={refreshHistory} />}
-        {history && !history.error && runs.length === 0 && !selectedRunId && (
-          <p className="muted">This dataset version has no evaluation runs yet.</p>
+        {history && !history.error && !selectedRunId && (
+          <EmptyState
+            title="No evaluation runs yet"
+            action={
+              <button className="button" type="button" onClick={refreshResults}>
+                Refresh
+              </button>
+            }
+          >
+            Run this dataset version against a pipeline to see its scores.
+          </EmptyState>
         )}
         {selectedRunId && (
-          <>
-            <label className="retrieval-field">
-              Evaluation run
-              <select value={selectedRunId} onChange={(event) => setRunId(event.target.value)}>
-                {!runs.some((run) => run.runId === selectedRunId) && (
-                  <option value={selectedRunId}>Current evaluation</option>
-                )}
-                {runs.map((run) => (
-                  <option key={run.runId} value={run.runId}>
-                    {pipelines?.items.find(({ id }) => id === run.pipelineId)?.name ?? "Pipeline"} ·{" "}
-                    {run.status}
-                    {run.redactedAt ? " (evidence unavailable)" : ""} ·{" "}
-                    {new Date(run.startedAt).toLocaleString()}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <RunResults
-              key={selectedRunId + ":" + resultRevision}
-              path={evaluationsPath + "/" + encodeURIComponent(selectedRunId)}
-              cases={cases}
-            />
-          </>
+          <RunResults
+            key={selectedRunId + ":" + resultRevision}
+            path={evaluationsPath + "/" + encodeURIComponent(selectedRunId)}
+            name={selectedRun ? pipelineName(selectedRun) : "Current evaluation"}
+            cases={cases}
+            actions={
+              <>
+                <select
+                  className="picker"
+                  aria-label="Evaluation run"
+                  value={selectedRunId}
+                  onChange={(event) => setRunId(event.target.value)}
+                >
+                  {!selectedRun && <option value={selectedRunId}>Current evaluation</option>}
+                  {runs.map((run) => (
+                    <option key={run.runId} value={run.runId}>
+                      {pipelineName(run)}, {formatDate(run.startedAt)}, {run.status}
+                      {run.redactedAt ? " (evidence unavailable)" : ""}
+                    </option>
+                  ))}
+                </select>
+                <button className="button" type="button" onClick={refreshResults}>
+                  Refresh
+                </button>
+              </>
+            }
+          />
         )}
-      </section>
+      </div>
     </div>
   );
 }
 
 function RunForm({
-  versionsPath,
+  pipelines,
   pending,
   caseCount,
   onEvaluate,
 }: {
-  versionsPath: string;
+  pipelines: { parent: Pipeline; items: PipelineVersion[] }[];
   pending: boolean;
   caseCount: number;
-  onEvaluate: (versionId: string, judgeModel: string, concurrency: number) => void;
+  onEvaluate: (options: RunRequest) => void;
 }) {
-  const { collection, refresh } = useCollection<PipelineVersion>(versionsPath);
-  const [selectedId, setSelectedId] = useState("");
-  const versions = (collection?.items ?? []).filter(
-    ({ indexVersionId }) => indexVersionId !== null,
-  );
-  const selected = versions.find(({ id }) => id === selectedId) ?? versions[0];
+  const [pipelineId, setPipelineId] = useState("");
+  const [versionId, setVersionId] = useState("");
+  const group = pipelines.find(({ parent }) => parent.id === pipelineId) ?? pipelines[0];
+  const versions = group.items.filter(({ indexVersionId }) => indexVersionId !== null);
+  const selected = versions.find(({ id }) => id === versionId) ?? versions[0];
   const validCaseCount = caseCount > 0 && caseCount <= 50;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selected || !validCaseCount) return;
-    const form = new FormData(event.currentTarget);
-    onEvaluate(selected.id, String(form.get("judgeModel")), Number(form.get("concurrency")));
+    onEvaluate({
+      pipelineId: group.parent.id,
+      pipelineVersionId: selected.id,
+      ...readRunOptions(new FormData(event.currentTarget)),
+    });
   }
 
   return (
     <form onSubmit={submit}>
-      <fieldset className="retrieval-form" disabled={pending}>
-        {collection?.error && <LoadError message={collection.error} retry={refresh} />}
-        {!collection && (
-          <p className="muted" role="status">
-            Loading pipeline versions…
-          </p>
-        )}
-        {collection && !collection.error && !selected && (
-          <p className="muted">This pipeline has no version with a published index.</p>
-        )}
-        <label className="retrieval-field">
-          Pipeline version
-          <select
-            value={selected?.id ?? ""}
-            disabled={!selected}
-            onChange={(event) => setSelectedId(event.target.value)}
-          >
-            {!selected && <option value="">Choose a published version</option>}
-            {versions.map(({ id, version }) => (
-              <option key={id} value={id}>
-                Version {version}
+      <fieldset className="stack" disabled={pending}>
+        <label className="field">
+          <span>Pipeline</span>
+          <select value={group.parent.id} onChange={(event) => setPipelineId(event.target.value)}>
+            {pipelines.map(({ parent }) => (
+              <option key={parent.id} value={parent.id}>
+                {parent.name}
               </option>
             ))}
           </select>
         </label>
-        {selected && (
-          <dl className="pipeline-settings">
-            <div>
-              <dt>Generation model</dt>
-              <dd>{selected.configuration.generation?.model ?? "Unavailable"}</dd>
+        {selected ? (
+          <>
+            <label className="field">
+              <span>Pipeline version</span>
+              <select value={selected.id} onChange={(event) => setVersionId(event.target.value)}>
+                {versions.map(({ id, version }) => (
+                  <option key={id} value={id}>
+                    Version {version}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="inset">
+              <Facts
+                items={[
+                  ["Generation model", modelLabel(selected.configuration.generation?.model)],
+                  ["Top K", selected.configuration.retrieval?.topK ?? "Unavailable"],
+                ]}
+              />
             </div>
-            <div>
-              <dt>Top K</dt>
-              <dd>{selected.configuration.retrieval?.topK ?? "Unavailable"}</dd>
-            </div>
-          </dl>
+          </>
+        ) : (
+          <p className="notice">This pipeline has no version with a published index.</p>
         )}
-        <div className="evaluation-run-options">
-          <label className="retrieval-field">
-            Judge model
-            <select name="judgeModel" defaultValue="gpt-6-luna">
-              <option value="gpt-6-luna">GPT-6 Luna</option>
-              <option value="gpt-6.1-terra">GPT-6.1 Terra</option>
-            </select>
-          </label>
-          <label className="retrieval-field">
-            Concurrent cases
-            <select name="concurrency" defaultValue="4">
-              {[1, 2, 3, 4].map((count) => (
-                <option key={count} value={count}>
-                  {count}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        {!validCaseCount && <p className="danger-text">An evaluation requires 1–50 test cases.</p>}
-        <button
-          className="button primary"
-          type="submit"
-          disabled={pending || !selected || !validCaseCount || !!collection?.error}
-        >
+        <RunOptions />
+        {!validCaseCount && <p className="notice red">An evaluation requires 1–50 test cases.</p>}
+        <button className="button primary" type="submit" disabled={!selected || !validCaseCount}>
           {pending ? "Evaluating…" : "Run evaluation"}
         </button>
       </fieldset>

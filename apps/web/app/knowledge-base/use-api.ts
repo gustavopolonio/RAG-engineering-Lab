@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "../ui/toast";
 import { request } from "./api";
 
-type Collection<T> = { items: T[]; error?: string };
+type Collection<T> = { path: string; items: T[]; error?: string };
 
 export function useCollection<T>(path: string, eventsPath?: string) {
   const [collection, setCollection] = useState<Collection<T>>();
@@ -53,10 +53,14 @@ export function useCollection<T>(path: string, eventsPath?: string) {
     async function load() {
       try {
         const items = await request<T[]>(path, { signal: controller.signal });
-        if (!controller.signal.aborted) setCollection({ items });
+        if (!controller.signal.aborted) setCollection({ path, items });
       } catch (error) {
         if (!controller.signal.aborted) {
-          setCollection((previous) => ({ items: previous?.items ?? [], error: messageFor(error) }));
+          setCollection((previous) => ({
+            path,
+            items: previous?.path === path ? previous.items : [],
+            error: messageFor(error),
+          }));
         }
       }
     }
@@ -64,7 +68,48 @@ export function useCollection<T>(path: string, eventsPath?: string) {
     return () => controller.abort();
   }, [path, revision]);
 
-  return { collection, refresh, updatesPaused };
+  return {
+    collection: collection?.path === path ? collection : undefined,
+    refresh,
+    updatesPaused,
+  };
+}
+
+/** Loads every item at a path together with one collection that each item owns. */
+export function useNestedCollection<Parent extends { id: string }, Child>(
+  path: string,
+  child: string,
+) {
+  const [collection, setCollection] = useState<Collection<{ parent: Parent; items: Child[] }>>();
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision((value) => value + 1), []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      const parents = await request<Parent[]>(path, { signal });
+      return Promise.all(
+        parents.map(async (parent) => ({
+          parent,
+          items: await request<Child[]>(`${path}/${encodeURIComponent(parent.id)}/${child}`, {
+            signal,
+          }),
+        })),
+      );
+    }
+    load().then(
+      (items) => {
+        if (!signal.aborted) setCollection({ path, items });
+      },
+      (error: unknown) => {
+        if (!signal.aborted) setCollection({ path, items: [], error: messageFor(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [path, child, revision]);
+
+  return { collection: collection?.path === path ? collection : undefined, refresh };
 }
 
 export function messageFor(error: unknown) {
